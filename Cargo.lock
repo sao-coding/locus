@@ -4824,6 +4824,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "locus-git"
+version = "0.3.2"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
