@@ -48,8 +48,8 @@ simplelog = { version = "=0.12.2", default-features = false }
 sys-locale = "=0.3.2"
 windows-sys = "=0.59.0"
 embed-resource = "=3.0.12"
-bigdecimal = { version = "=0.4.8", default-features = false }
-russh = { version = "=0.65.2", default-features = false, features = ["ring", "flate2", "rsa"] }
+bigdecimal = { version = "=0.4.11", default-features = false }
+russh = { version = "=0.65.4", default-features = false, features = ["ring", "flate2", "rsa"] }
 csv = "=1.4.0"
 encoding_rs = "=0.8.44"
 imagesize = "=0.14.0"
@@ -57,15 +57,15 @@ encoding_rs_io = "=0.1.8"
 chardetng = "=1.0.0"
 calamine = { version = "=0.38.0", default-features = false }
 rust_xlsxwriter = { version = "=0.103.0", features = ["constant_memory"] }
-jiff = "=1.0.1"
+jiff = "=1.0.2"
 semver = "=1.0.28"
 # Checks the minisign signature of an update before it is installed.
 minisign-verify = "=0.3.0"
 # Update check only. native-tls (schannel, like the database drivers) with the Windows root
 # store, and the Windows system proxy as well as the *_PROXY variables.
-ureq = { version = "=3.5.1", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+ureq = { version = "=3.5.2", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
 parking_lot = "=0.13.0"
-uuid = { version = "=1.29.2", features = ["v7"] }
+uuid = { version = "=1.29.3", features = ["v7"] }
 hex = "=0.4.3"
 sha2 = "=0.11.1"
 futures = { version = "=0.3.34", default-features = false, features = ["executor", "std"] }
