@@ -60,6 +60,7 @@ pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::SaveQuery, "sq.act_save"),
     (Shortcut::OpenSaved, "sq.act_open"),
     (Shortcut::ShowVariables, "vars.act_show"),
+    (Shortcut::RenameObject, "rename.act"),
 ];
 
 /// What Enter does with an entry.
