@@ -1058,6 +1058,9 @@ impl Locus {
         cx: &mut Context<Self>,
     ) {
         match target {
+            Target::Command(Shortcut::RenameObject) => {
+                self.rename_selected(true, window, cx);
+            }
             Target::Command(s) => {
                 self.perform(s, false, window, cx);
             }

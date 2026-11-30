@@ -259,7 +259,7 @@ impl Locus {
             Shortcut::SaveQuery => self.save_query_dialog(window, cx),
             Shortcut::OpenSaved => self.open_saved(window, cx),
             Shortcut::ShowVariables => self.show_variables(window, cx),
-            Shortcut::RenameObject => return self.rename_selected(window, cx),
+            Shortcut::RenameObject => return self.rename_selected(false, window, cx),
         }
         cx.notify();
         true

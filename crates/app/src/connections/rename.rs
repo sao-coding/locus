@@ -23,19 +23,36 @@ async fn run_text(driver: &locus_core::driver::AnyDriver, sql: String) -> Result
 }
 
 impl Locus {
-    /// The palette command: renames the table selected in the Schema panel.
-    /// False when nothing is selected (the key then goes on).
-    pub(crate) fn rename_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    /// F2 or the palette command: renames the table selected in the Schema panel. False when
+    /// nothing is selected (a toast says so).
+    /// `from_palette`: the palette's dialog is still fading out.
+    pub(crate) fn rename_selected(
+        &mut self,
+        from_palette: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.objects.read(cx).has_selection() {
+            crate::shell::toast::show(t!("rename.select_first").to_string(), cx);
+            return false;
+        }
         if self.right_panel != Some(RightPanel::Schema) {
             self.set_right_panel(Some(RightPanel::Schema), cx);
         }
-        let started = self.objects.update(cx, |o, cx| o.begin_rename(window, cx));
-        if !started {
-            crate::shell::toast::show(t!("rename.select_first").to_string(), cx);
-        }
-        started
+        // From the palette: its dialog hands the focus back to what it covered while it fades
+        // out, which would take it from the new field, so the field opens after that.
+        let wait = if from_palette { 350 } else { 30 };
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(wait))
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.objects.update(cx, |o, cx| o.begin_rename(window, cx));
+            });
+        })
+        .detach();
+        true
     }
-
     /// The tree committed a new name. Open Manual transactions on the connection end first (the
     /// DDL would wait on their locks, or commit them behind their back), then the gate.
     pub(crate) fn rename_object(

@@ -2088,6 +2088,11 @@ impl ObjectTree {
         }
     }
 
+    /// Whether a table or view is selected (and still listed).
+    pub fn has_selection(&self) -> bool {
+        self.selected_ix().is_some()
+    }
+
     /// F2 / "Rename…": the selected row's name becomes a text field with the whole name
     /// selected. Returns false when there is nothing to rename.
     pub fn begin_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -2110,15 +2115,7 @@ impl ObjectTree {
             window,
             |this, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::PressEnter { .. } => this.commit_rename(window, cx),
-                InputEvent::Blur => {
-                    // A dialog (the Production confirmation) takes the focus on purpose;
-                    // while the statement runs the field stays as it is.
-                    let keep = this.edit.as_ref().is_some_and(|e| e.running)
-                        || window.has_active_dialog(cx);
-                    if !keep {
-                        this.drop_edit(window, cx);
-                    }
-                }
+                InputEvent::Blur => this.blur_rename(window, cx),
                 _ => {}
             },
         );
@@ -2155,6 +2152,31 @@ impl ObjectTree {
             new,
         };
         cx.emit(ObjectsEvent::Rename(req));
+    }
+
+    /// The field lost the keyboard: leaving it cancels the rename. A dialog (the Production
+    /// confirmation) takes the focus on purpose, and the field gets it back when the dialog
+    /// closes, so the decision waits a moment and looks again.
+    fn blur_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.edit.as_ref().map(|e| e.input.entity_id()) else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(150))
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(e) = this.edit.as_ref() else { return };
+                if e.input.entity_id() == id
+                    && !e.running
+                    && !window.has_active_dialog(cx)
+                    && !e.input.read(cx).focus_handle(cx).is_focused(window)
+                {
+                    this.drop_edit(window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// Esc (through the shell): closes the field. False when none was open.
