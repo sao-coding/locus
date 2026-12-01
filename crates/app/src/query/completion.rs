@@ -390,6 +390,16 @@ impl SqlCompletions {
             items.sort_by_key(|i| rank(expect, i));
         }
         items.dedup_by(|a, b| a.label == b.label && a.kind == b.kind);
+        // Schemas matching a typed prefix are few: keep them ahead of the cut, or a
+        // large schema's tables (Oracle EBS: hundreds of `MS*` names) push `MSI` out.
+        if !p.is_empty() {
+            let lead = items.iter().take_while(|i| rank(expect, i) == 0).count();
+            let (schemas, rest): (Vec<_>, Vec<_>) = items
+                .drain(lead..)
+                .partition(|i| i.kind == Some(CompletionItemKind::MODULE));
+            items.extend(schemas);
+            items.extend(rest);
+        }
         items.truncate(200);
         (items, needs)
     }
@@ -1165,6 +1175,32 @@ mod catalog_tests {
         a.by_prefix = false;
         a.fold = Fold::Keep;
         assert_eq!(labels(&p.answer("c", &a).0), ["Orders", "Items"]);
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_typed_prefix_keeps_the_matching_schema_in_a_long_list() {
+        let p = provider();
+        {
+            let mut g = p.cache.lock();
+            let c = g.get_mut("c").unwrap();
+            c.schemas.as_mut().unwrap().push("MSI".into());
+            let mut s = PrefixSlices::default();
+            s.insert(
+                "ms",
+                ObjectSlice {
+                    objects: (0..300)
+                        .map(|n| obj(&format!("MS_T{n:03}"), ObjectKind::Table))
+                        .collect(),
+                    complete: true,
+                },
+            );
+            c.slices.insert("APPS".into(), s);
+        }
+        let (items, needs) = p.answer("c", &ask(None, "ms", "select * from "));
+        assert!(needs.is_empty(), "{needs:?}");
+        assert_eq!(items.len(), 200);
+        assert_eq!(items[0].label, "MSI");
+        assert_eq!(items[0].kind, Some(CompletionItemKind::MODULE));
     }
 }
 
