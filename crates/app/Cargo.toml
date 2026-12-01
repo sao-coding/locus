@@ -19,7 +19,7 @@ locus-git.workspace = true
 notify = { version = "=8.2.2", default-features = false }
 locus-core.workspace = true
 lsp-types = { version = "=0.97.0", features = ["proposed"] }
-anyhow = "=1.0.104"
+anyhow = "=1.0.105"
 gpui-kit.workspace = true
 tokio.workspace = true
 db-redis.workspace = true
