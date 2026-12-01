@@ -251,8 +251,10 @@ dependencies = [
  "gpui-kit",
  "locus-core",
  "locus-mcp",
+ "locus-git",
  "log",
  "lsp-types",
+ "notify",
  "parking_lot 0.13.0",
  "rust-i18n",
  "serde",
@@ -4849,6 +4851,10 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-util",
+name = "locus-git"
+version = "0.4.0"
+dependencies = [
+ "regex",
 ]
 
 [[package]]

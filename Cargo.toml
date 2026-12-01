@@ -11,6 +11,7 @@ members = [
     "crates/db-sidecar-client",
     "crates/er-diagram",
     "crates/mcp",
+    "crates/git",
 ]
 default-members = ["crates/app"]
 
@@ -31,6 +32,7 @@ db-sqlite = { path = "crates/db-sqlite" }
 db-redis = { path = "crates/db-redis" }
 db-sidecar-client = { path = "crates/db-sidecar-client" }
 er-diagram = { path = "crates/er-diagram" }
+locus-git = { path = "crates/git" }
 locus-core = { path = "crates/locus-core" }
 locus-mcp = { path = "crates/mcp" }
 gpui-kit = { version = "=0.9.1", features = ["tree-sitter-sql", "gpui-fast"] }
