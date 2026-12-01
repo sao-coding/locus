@@ -67,6 +67,7 @@ pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::GitFetch, "git.act_fetch"),
     (Shortcut::GitSwitchBranch, "git.act_branch"),
     (Shortcut::GitRefresh, "git.act_refresh"),
+    (Shortcut::RenameObject, "rename.act"),
 ];
 
 /// What Enter does with an entry.
@@ -1064,6 +1065,9 @@ impl Locus {
         cx: &mut Context<Self>,
     ) {
         match target {
+            Target::Command(Shortcut::RenameObject) => {
+                self.rename_selected(true, window, cx);
+            }
             Target::Command(s) => {
                 self.perform(s, false, window, cx);
             }

@@ -71,6 +71,8 @@ pub(crate) enum Shortcut {
     GitFetch,
     GitSwitchBranch,
     GitRefresh,
+    /// F2 in the schema tree / palette: rename the selected table or view.
+    RenameObject,
 }
 
 impl Locus {
@@ -109,6 +111,10 @@ impl Locus {
         // Esc on the Space popover closes it, keeping the colours it previews.
         if s == Shortcut::Cancel && self.space_pop.is_some() {
             self.close_space_popover(cx);
+            return true;
+        }
+        // Esc closes the schema tree's rename field first.
+        if s == Shortcut::Cancel && self.objects.update(cx, |o, cx| o.cancel_rename(window, cx)) {
             return true;
         }
         if s == Shortcut::Cancel && self.renaming.is_some() {
@@ -273,6 +279,7 @@ impl Locus {
             | Shortcut::GitFetch
             | Shortcut::GitSwitchBranch
             | Shortcut::GitRefresh => self.git_command(s, window, cx),
+            Shortcut::RenameObject => return self.rename_selected(false, window, cx),
         }
         cx.notify();
         true
