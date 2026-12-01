@@ -88,6 +88,7 @@ mod tests {
             user: "u".into(),
             database: None,
             tls: Tls::Disabled,
+            allow_legacy_certs: false,
             color: None,
             icon: None,
             env,
