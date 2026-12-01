@@ -13,6 +13,7 @@ repository.workspace = true
 [dependencies]
 db-core.workspace = true
 locus-core.workspace = true
+locus-log.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
 log.workspace = true
