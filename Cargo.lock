@@ -250,8 +250,8 @@ dependencies = [
  "er-diagram",
  "gpui-kit",
  "locus-core",
- "locus-mcp",
  "locus-git",
+ "locus-mcp",
  "log",
  "lsp-types",
  "notify",
@@ -4834,6 +4834,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "locus-git"
+version = "0.4.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "locus-mcp"
 version = "0.4.0"
 dependencies = [
@@ -4851,10 +4858,6 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-util",
-name = "locus-git"
-version = "0.4.0"
-dependencies = [
- "regex",
 ]
 
 [[package]]
