@@ -4867,7 +4867,6 @@ dependencies = [
  "hyper-util",
  "locus-core",
  "locus-log",
- "log",
  "parking_lot 0.13.0",
  "rmcp",
  "serde_json",
