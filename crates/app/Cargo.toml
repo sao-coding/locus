@@ -16,7 +16,7 @@ db-core.workspace = true
 er-diagram.workspace = true
 locus-core.workspace = true
 lsp-types = { version = "=0.97.0", features = ["proposed"] }
-anyhow = "=1.0.104"
+anyhow = "=1.0.105"
 gpui-kit.workspace = true
 tokio.workspace = true
 db-redis.workspace = true
