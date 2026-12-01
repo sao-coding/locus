@@ -241,7 +241,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "app"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "db-core",
@@ -259,7 +259,7 @@ dependencies = [
  "serde_json",
  "simplelog",
  "tokio",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1664,9 +1664,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -1704,7 +1704,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "db-core"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "futures",
  "tokio",
@@ -1712,17 +1712,17 @@ dependencies = [
 
 [[package]]
 name = "db-mysql"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "db-core",
  "mysql_async",
  "tokio",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "db-postgres"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "bytes",
  "db-core",
@@ -1732,12 +1732,12 @@ dependencies = [
  "postgres-native-tls",
  "tokio",
  "tokio-postgres",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "db-redis"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "redis",
  "tokio",
@@ -1745,19 +1745,19 @@ dependencies = [
 
 [[package]]
 name = "db-sidecar-client"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "db-core",
  "db-mysql",
  "mysql_async",
  "parking_lot 0.13.0",
  "tokio",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "db-sqlite"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "db-core",
  "parking_lot 0.13.0",
@@ -2176,7 +2176,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "er-diagram"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "db-core",
  "db-mysql",
@@ -2185,7 +2185,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4797,7 +4797,7 @@ dependencies = [
 
 [[package]]
 name = "locus-core"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "bigdecimal",
  "calamine",
@@ -4828,7 +4828,7 @@ dependencies = [
  "tokio",
  "ureq",
  "uuid",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -10363,15 +10363,6 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
-dependencies = [
- "windows-targets 0.52.6",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets 0.52.6",
 ]
