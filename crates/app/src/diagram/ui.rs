@@ -28,7 +28,13 @@ fn head_bucket(w: f32) -> (bool, bool) {
 
 /// A ghost 28 px toolbar button: icon and label, or the icon alone (label in
 /// the tooltip) when `compact`.
-fn tool_button(id: &'static str, icon: &'static str, label: String, compact: bool) -> Button {
+fn tool_button(
+    id: &'static str,
+    icon: &'static str,
+    label: String,
+    compact: bool,
+    cx: &App,
+) -> Button {
     let b = Button::new(id)
         .ghost()
         .small()
@@ -38,7 +44,7 @@ fn tool_button(id: &'static str, icon: &'static str, label: String, compact: boo
     if compact {
         b.w(px(H_CONTROL))
     } else {
-        b.px(px(S4)).label(label)
+        b.px(px(S4)).child(bar_text(label, TX_BASE, cx))
     }
 }
 
@@ -120,8 +126,8 @@ impl Locus {
             .min_w_0()
             .overflow_hidden()
             .gap(px(S3))
-            .items_center()
-            .text_size(px(TX_BASE));
+            .h(px(H_CONTROL))
+            .items_center();
         let full_path = match conn {
             Some(c) => format!("{} › {schema} › {title} · {scope}", c.name),
             None => format!("{schema} › {title} · {scope}"),
@@ -131,12 +137,11 @@ impl Locus {
             if !narrow {
                 crumb = crumb
                     .child(
-                        div()
+                        bar_text(c.name.clone(), TX_BASE, cx)
                             .min_w(px(40.))
                             .flex_shrink(2.)
                             .truncate()
-                            .text_color(t.tx3)
-                            .child(c.name.clone()),
+                            .text_color(t.tx3),
                     )
                     .child(chevron());
             }
@@ -144,12 +149,11 @@ impl Locus {
         if !narrow {
             crumb = crumb
                 .child(
-                    div()
+                    bar_text(schema, TX_BASE, cx)
                         .min_w(px(32.))
                         .flex_shrink(2.)
                         .truncate()
-                        .text_color(t.tx3)
-                        .child(schema),
+                        .text_color(t.tx3),
                 )
                 .child(chevron());
         }
@@ -170,24 +174,20 @@ impl Locus {
                             .text_color(col),
                     )
                     .child(
-                        div()
+                        bar_text(title, TX_MD, cx)
                             .min_w_0()
                             .truncate()
-                            .text_size(px(TX_MD))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.tx1)
-                            .child(title),
+                            .text_color(t.tx1),
                     ),
             )
             .when(!narrow, |c| {
                 c.child(
-                    div()
+                    bar_text(scope, TX_SM, cx)
                         .min_w_0()
                         .flex_shrink(10.)
                         .truncate()
-                        .text_size(px(TX_SM))
-                        .text_color(t.tx3)
-                        .child(scope),
+                        .text_color(t.tx3),
                 )
             })
     }
@@ -246,6 +246,7 @@ impl Locus {
             "download",
             t!("erv3.export").to_string(),
             compact,
+            cx,
         )
         .disabled(!loaded)
         .dropdown_menu(move |menu, _, _| {
@@ -313,7 +314,7 @@ impl Locus {
                     .h(px(H_CONTROL))
                     .px(px(S4))
                     .dropdown_caret(true)
-                    .label(depth_label(d))
+                    .child(bar_text(depth_label(d), TX_BASE, cx))
                     .tooltip(t!("erv3.depth_hint").to_string())
                     .dropdown_menu(move |mut menu, _, _| {
                         for opt in [Depth::Hops(1), Depth::Hops(2), Depth::All] {
@@ -339,6 +340,7 @@ impl Locus {
                     "schema",
                     t!("erv3.show_whole").to_string(),
                     compact,
+                    cx,
                 )
                 .on_click(move |_, _, cx| tab.update(cx, |t, cx| t.diagram_show_whole(cx))),
             );
@@ -351,6 +353,7 @@ impl Locus {
                     "eye",
                     t!("erv3.show_hidden").to_string(),
                     compact,
+                    cx,
                 )
                 .on_click(move |_, _, cx| tab.update(cx, |t, cx| t.diagram_show_hidden(cx))),
             );
@@ -376,14 +379,18 @@ impl Locus {
                 .on_click(move |_, _, cx| t_out.update(cx, |t, cx| t.diagram_zoom(-1, cx))),
             )
             .child(
-                div()
+                h_flex()
                     .flex_none()
                     .w(px(44.))
-                    .text_center()
-                    .text_size(px(TX_XS))
-                    .font_family(cx.theme().mono_font_family.clone())
+                    .h(px(H_CONTROL))
+                    .items_center()
+                    .justify_center()
                     .text_color(t.tx2)
-                    .child(zoom.map(|z| format!("{z}%")).unwrap_or_else(|| "—".into())),
+                    .child(bar_mono(
+                        zoom.map(|z| format!("{z}%")).unwrap_or_else(|| "—".into()),
+                        TX_XS,
+                        cx,
+                    )),
             )
             .child(
                 ib(
@@ -466,50 +473,54 @@ impl Locus {
                 .on_click(move |_, _, cx| t_join.update(cx, |t, cx| t.diagram_join_path(cx))),
             )
             .child(
-                tool_button("er-view", "layers", t!("erv3.view").to_string(), compact)
-                    .dropdown_menu(move |mut menu, _, _| {
-                        menu = menu.label(t!("erv3.density").to_string());
-                        for opt in [Density::Full, Density::Keys, Density::Header] {
-                            let weak = weak.clone();
-                            menu = menu.item(
-                                PopupMenuItem::new(density_label(opt))
-                                    .checked(d == opt)
-                                    .on_click(move |_, _, cx| {
-                                        let _ =
-                                            weak.update(cx, |t, cx| t.diagram_set_density(opt, cx));
-                                    }),
-                            );
-                        }
-                        menu = menu.separator().label(t!("erv3.edge_style").to_string());
-                        for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
-                            let weak = weak.clone();
-                            menu = menu.item(
-                                PopupMenuItem::new(edge_label(opt))
-                                    .checked(style == opt)
-                                    .on_click(move |_, _, cx| {
-                                        let _ = weak
-                                            .update(cx, |t, cx| t.diagram_set_edge_style(opt, cx));
-                                    }),
-                            );
-                        }
-                        let (w1, w2) = (weak.clone(), weak.clone());
-                        menu.separator()
-                            .item(
-                                PopupMenuItem::new(t!("erv3.show_inferred").to_string())
-                                    .checked(inferred)
-                                    .on_click(move |_, _, cx| {
-                                        let _ =
-                                            w1.update(cx, |t, cx| t.diagram_toggle_inferred(cx));
-                                    }),
-                            )
-                            .item(
-                                PopupMenuItem::new(t!("erv3.color_groups").to_string())
-                                    .checked(groups)
-                                    .on_click(move |_, _, cx| {
-                                        let _ = w2.update(cx, |t, cx| t.diagram_toggle_groups(cx));
-                                    }),
-                            )
-                    }),
+                tool_button(
+                    "er-view",
+                    "layers",
+                    t!("erv3.view").to_string(),
+                    compact,
+                    cx,
+                )
+                .dropdown_menu(move |mut menu, _, _| {
+                    menu = menu.label(t!("erv3.density").to_string());
+                    for opt in [Density::Full, Density::Keys, Density::Header] {
+                        let weak = weak.clone();
+                        menu = menu.item(
+                            PopupMenuItem::new(density_label(opt))
+                                .checked(d == opt)
+                                .on_click(move |_, _, cx| {
+                                    let _ = weak.update(cx, |t, cx| t.diagram_set_density(opt, cx));
+                                }),
+                        );
+                    }
+                    menu = menu.separator().label(t!("erv3.edge_style").to_string());
+                    for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
+                        let weak = weak.clone();
+                        menu = menu.item(
+                            PopupMenuItem::new(edge_label(opt))
+                                .checked(style == opt)
+                                .on_click(move |_, _, cx| {
+                                    let _ =
+                                        weak.update(cx, |t, cx| t.diagram_set_edge_style(opt, cx));
+                                }),
+                        );
+                    }
+                    let (w1, w2) = (weak.clone(), weak.clone());
+                    menu.separator()
+                        .item(
+                            PopupMenuItem::new(t!("erv3.show_inferred").to_string())
+                                .checked(inferred)
+                                .on_click(move |_, _, cx| {
+                                    let _ = w1.update(cx, |t, cx| t.diagram_toggle_inferred(cx));
+                                }),
+                        )
+                        .item(
+                            PopupMenuItem::new(t!("erv3.color_groups").to_string())
+                                .checked(groups)
+                                .on_click(move |_, _, cx| {
+                                    let _ = w2.update(cx, |t, cx| t.diagram_toggle_groups(cx));
+                                }),
+                        )
+                }),
             )
             .child(
                 ib(

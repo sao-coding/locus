@@ -2,6 +2,7 @@
 //! list, Space switcher) and the work area (one or more split panes, each a
 //! query tab with its own editor, results and status bar).
 
+pub(crate) mod bartext;
 pub(crate) mod dnd;
 pub(crate) mod files;
 pub(crate) mod groups;
@@ -63,6 +64,7 @@ pub(crate) use rust_i18n::t;
 pub(crate) use std::sync::Arc;
 pub(crate) use std::time::Duration;
 
+pub(crate) use bartext::{bar_mono, bar_text};
 pub(crate) use dnd::DropZone;
 pub(crate) use layout::Layout;
 pub(crate) use locus_core::workspace::groups::Groups;

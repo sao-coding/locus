@@ -611,7 +611,6 @@ pub(crate) fn section_label(
         .gap(px(scale::S3))
         .items_center()
         .rounded(px(scale::R_SM))
-        .text_size(px(scale::TX_XS))
         .font_weight(FontWeight::MEDIUM)
         .text_color(t.tx3)
         .cursor_pointer()
@@ -619,11 +618,10 @@ pub(crate) fn section_label(
         .children(open.map(|o| {
             crate::shell::icons::icon(if o { "caret-down" } else { "chevron-right" }).size(px(10.))
         }))
-        .child(text)
+        .child(bar_text(text, scale::TX_XS, cx))
         .child(
-            div()
+            bar_text(n.to_string(), scale::TX_XS, cx)
                 .font_weight(FontWeight::NORMAL)
-                .text_color(t.tx4)
-                .child(n.to_string()),
+                .text_color(t.tx4),
         )
 }

@@ -384,7 +384,7 @@ impl Locus {
                     }),
                 ));
             }
-            let seg = seg(segs, cx);
+            let seg = seg_fill(segs, cx);
             let (me, id, then, mode, reason2) = (
                 me.clone(),
                 c.id.clone(),

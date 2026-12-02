@@ -2,7 +2,7 @@
 //! the changes list, the history list and the dialogs of the panel.
 use super::*;
 use crate::shell::scale::*;
-use crate::shell::seg::{SegItem, seg};
+use crate::shell::seg::{SegItem, seg_fill};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::checkbox::Checkbox;
 use locus_git::status::Entry;
@@ -475,7 +475,7 @@ impl GitPanel {
             .pb(px(S4))
             .gap(px(S4))
             .items_center()
-            .child(div().flex_1().child(seg(items, cx)))
+            .child(div().flex_1().child(seg_fill(items, cx)))
             .when(view == View::History, |d| {
                 d.child(
                     ib(

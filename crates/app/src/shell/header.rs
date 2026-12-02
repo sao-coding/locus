@@ -50,14 +50,13 @@ impl Locus {
         let state = conn.as_ref().map(|c| {
             let (s, label) = self.conn_state(&c.id, cx);
             h_flex()
+                .h(px(scale::H_CONTROL))
                 .min_w_0()
                 .overflow_hidden()
                 .flex_shrink(8.)
                 .gap(px(scale::S3))
                 .items_center()
-                .text_size(px(scale::TX_BASE))
                 .text_color(t.tx3)
-                .whitespace_nowrap()
                 .child(
                     div()
                         .flex_none()
@@ -65,7 +64,7 @@ impl Locus {
                         .rounded_full()
                         .bg(crate::shell::theme::state_color(s, cx)),
                 )
-                .child(div().min_w_0().truncate().child(label))
+                .child(bar_text(label, scale::TX_BASE, cx).min_w_0().truncate())
         });
 
         // Run split button (Stop while a query runs or is paused).
@@ -160,17 +159,17 @@ impl Locus {
             .dropdown_caret(true)
             .children(conn.as_ref().map(|c| self.conn_badge(c, cx)))
             .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(scale::TX_BASE))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(t.tx1)
-                    .child(
-                        conn.as_ref()
-                            .map(|c| short_label(&c.name, 28))
-                            .unwrap_or_else(|| t!("toolbar.pick_connection").into_owned()),
-                    ),
+                bar_text(
+                    conn.as_ref()
+                        .map(|c| short_label(&c.name, 28))
+                        .unwrap_or_else(|| t!("toolbar.pick_connection").into_owned()),
+                    scale::TX_BASE,
+                    cx,
+                )
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(t.tx1),
             )
             .tooltip(t!("toolbar.pick_connection_hint").to_string())
             .dropdown_menu(move |mut menu, _, _| {
@@ -218,10 +217,8 @@ impl Locus {
             )
             .when(!tight, |b| {
                 b.child(
-                    div()
-                        .text_size(px(scale::TX_BASE))
-                        .text_color(t.tx2)
-                        .child(short_label(db_file_name(&database), 24)),
+                    bar_text(short_label(db_file_name(&database), 24), scale::TX_BASE, cx)
+                        .text_color(t.tx2),
                 )
             })
             .tooltip(database)
@@ -270,13 +267,11 @@ impl Locus {
                     .child(chevron())
                     .child(kind_icon(kind).size(px(14.)).text_color(col).flex_none())
                     .child(
-                        div()
+                        bar_text(title, scale::TX_BASE, cx)
                             .min_w_0()
                             .truncate()
-                            .text_size(px(scale::TX_BASE))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.tx1)
-                            .child(title),
+                            .text_color(t.tx1),
                     )
                     // Unsaved: just the dot; the words live in the tooltip.
                     .when(modified, |c| {
@@ -311,17 +306,16 @@ impl Locus {
             .hover(|s| s.bg(t.hv))
             .tooltip(tip(t!("toolbar.cancel_hint").into_owned()))
             .child(crate::shell::style::spinner(t.red_text))
-            .child(if stopping {
-                t!("runview.status_cancelling").into_owned()
-            } else {
-                t!("shell.stop").into_owned()
-            })
-            .child(
-                div()
-                    .opacity(0.6)
-                    .child(kbd("Esc", cx))
-                    .text_color(t.red_text),
-            )
+            .child(bar_text(
+                if stopping {
+                    t!("runview.status_cancelling").into_owned()
+                } else {
+                    t!("shell.stop").into_owned()
+                },
+                scale::TX_BASE,
+                cx,
+            ))
+            .child(bar_mono("Esc", scale::TX_XS, cx).opacity(0.6))
             .on_click(cx.listener(move |_, _, _, cx| tab.update(cx, |t, cx| t.cancel(cx))))
             .into_any_element()
     }
@@ -424,14 +418,8 @@ impl Locus {
                     })
                     .tooltip(tip(t!("toolbar.run_hint").into_owned()))
                     .child(crate::shell::icons::icon("play").size(px(12.)))
-                    .child(t!("toolbar.run").into_owned())
-                    .child(
-                        div()
-                            .opacity(0.55)
-                            .text_size(px(scale::TX_XS))
-                            .font_family(cx.theme().mono_font_family.clone())
-                            .child("Ctrl+Enter"),
-                    )
+                    .child(bar_text(t!("toolbar.run").into_owned(), scale::TX_BASE, cx))
+                    .child(bar_mono("Ctrl+Enter", scale::TX_XS, cx).opacity(0.55))
                     .when(can_run, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
                             this.run_tab(tab_a.clone(), RunMode::Current, None, window, cx)
@@ -489,7 +477,13 @@ impl Locus {
                         .hover(|s| s.bg(t.hv))
                         .tooltip(tip(t!("explain.tooltip").into_owned()))
                         .child(crate::shell::icons::icon("explain").size(px(14.)))
-                        .when(!tight, |d| d.child(t!("explain.button").into_owned()))
+                        .when(!tight, |d| {
+                            d.child(bar_text(
+                                t!("explain.button").into_owned(),
+                                scale::TX_BASE,
+                                cx,
+                            ))
+                        })
                         .on_click(
                             cx.listener(|this, _, window, cx| this.explain(false, window, cx)),
                         ),
