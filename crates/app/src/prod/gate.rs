@@ -77,7 +77,8 @@ impl Locus {
             UnlockMode::UntilDisconnect => "until_disconnect".into(),
         };
         let mut e = audit::Entry::new(&c.name, env_str(c.env), "unlock");
-        e.reason = Some(reason);
+        // Optional: an empty reason leaves the field out of the entry.
+        e.reason = guard::unlock_reason(reason);
         e.duration = Some(&dur);
         audit::append(&e);
         self.prod.unlocked.insert(

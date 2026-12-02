@@ -96,39 +96,45 @@ impl Locus {
             .filter(|c| !s.connections.contains(&c.id))
             .map(|c| (c.id.clone(), c.name.clone()))
             .collect();
-        let add_conn = Button::new("add-conn")
-            .ghost()
-            .xsmall()
-            .icon(crate::shell::icons::icon("plus").size(px(13.)))
-            .tooltip(t!("sidebar.add").to_string())
-            .dropdown_menu(move |mut menu, _, _| {
-                let me1 = me.clone();
-                menu = menu.item(
-                    PopupMenuItem::new(t!("sidebar.add_new").to_string()).on_click(
-                        move |_, window, cx| {
-                            let _ = me1.update(cx, |this, cx| this.open_form(None, window, cx));
-                        },
-                    ),
-                );
-                if !others.is_empty() {
-                    menu = menu
-                        .separator()
-                        .label(t!("sidebar.add_existing").to_string());
-                }
-                for (id, name) in others.clone() {
-                    let me = me.clone();
-                    menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
-                        let _ = me.update(cx, |this, cx| this.add_conn_to_space(&id, cx));
-                    }));
-                }
-                menu
-            });
+        // `+` opens the new-connection form at once (its left column also lists
+        // other Spaces' connections to reuse); right-click keeps the quick
+        // "add an existing connection" menu.
+        let add_conn = ib(
+            "add-conn",
+            crate::shell::icons::icon("plus"),
+            scale::H_CONTROL,
+            false,
+            cx,
+        )
+        .tooltip(tip(t!("sidebar.add").into_owned()))
+        .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx)))
+        .context_menu(move |mut menu: PopupMenu, _, _| {
+            let me1 = me.clone();
+            menu = menu.item(
+                PopupMenuItem::new(t!("sidebar.add_new").to_string()).on_click(
+                    move |_, window, cx| {
+                        let _ = me1.update(cx, |this, cx| this.open_form(None, window, cx));
+                    },
+                ),
+            );
+            if !others.is_empty() {
+                menu = menu
+                    .separator()
+                    .label(t!("sidebar.add_existing").to_string());
+            }
+            for (id, name) in others.clone() {
+                let me = me.clone();
+                menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                    let _ = me.update(cx, |this, cx| this.add_conn_to_space(&id, cx));
+                }));
+            }
+            menu
+        });
         let conn_head = h_flex()
             .flex_none()
             .h(px(scale::H_CONTROL))
             .mx(px(scale::S4))
             .pl(px(scale::S1))
-            .pr(px(scale::S2))
             .items_center()
             .child(
                 section_label(

@@ -37,7 +37,10 @@ impl SegItem {
     }
 }
 
-/// Build the control; more than `WRAP_AFTER` items wrap into extra rows.
+/// Build the control. The items share out whatever width the parent gives the
+/// row (a form field or dialog stretches it up to `W_SEG_MAX`), so the row
+/// never ends in an empty strip; in a toolbar the row is just as wide as its
+/// items. Items that do not fit in `W_SEG_MAX` wrap into extra rows.
 pub(crate) fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
     let t = super::theme::tokens(cx);
     let mut row = h_flex()
@@ -55,9 +58,12 @@ pub(crate) fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
             div()
                 .id(it.id)
                 .h(px(H_CONTROL - 2.0 * S1))
+                .flex_grow_1()
                 .px(px(S5))
                 .flex()
                 .items_center()
+                .justify_center()
+                .whitespace_nowrap()
                 .rounded(px(R_SM - S1))
                 .text_size(px(TX_SM))
                 .cursor_pointer()

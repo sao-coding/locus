@@ -197,6 +197,9 @@ pub struct Locus {
     pub(crate) conn_meta: std::collections::HashMap<String, crate::connections::meta::ConnMeta>,
     /// Production lock state (memory only).
     pub(crate) prod: crate::prod::ProdState,
+    /// Last measured width of the card header (`shell/header.rs`,
+    /// `diagram/ui.rs`), so its tools can drop labels when it gets narrow.
+    pub(crate) card_head_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub(crate) _subs: Vec<Subscription>,
 }
 
@@ -369,6 +372,7 @@ impl Locus {
             schema_search,
             conn_meta: Default::default(),
             prod: Default::default(),
+            card_head_w: Default::default(),
             _subs: subs,
         };
         this.init_prod_locks();

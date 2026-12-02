@@ -344,14 +344,16 @@ impl Locus {
             s => t!("prod.dur_seconds", n = s.to_string()),
         }
         .into_owned();
+        let copied = Rc::new(Cell::new(false));
         window.open_pop_dialog(cx, move |dialog, window, cx| {
             let t = crate::shell::theme::tokens(cx);
             if first.replace(false) {
-                reason_in.read(cx).focus_handle(cx).focus(window, cx);
+                // The name is the one required field; the reason is optional.
+                name_in.read(cx).focus_handle(cx).focus(window, cx);
             }
             let typed = name_in.read(cx).value().to_string();
             let reason = reason_in.read(cx).value().to_string();
-            let ok = guard::unlock_ok(&typed, &c.name, &reason);
+            let ok = guard::unlock_ok(&typed, &c.name);
             let warn = t!(
                 "prod.unlock_warn",
                 name = c.name.clone(),
@@ -410,12 +412,12 @@ impl Locus {
                                 .px(px(crate::shell::scale::S5))
                                 .into_any_element(),
                         ))
-                        .child(field(
-                            t!("prod.type_name", name = c.name.clone()).into_owned(),
-                            Input::new(&name_in)
-                                .px(px(crate::shell::scale::S5))
-                                .into_any_element(),
-                        ))
+                        .child(
+                            v_flex()
+                                .gap(px(S3))
+                                .child(name_to_type(&c.name, copied.clone(), t, cx))
+                                .child(Input::new(&name_in).px(px(crate::shell::scale::S5))),
+                        )
                         .child(
                             h_flex()
                                 .gap(px(S4))
@@ -493,6 +495,60 @@ fn warn_box(icon: &str, text: String, t: &crate::shell::theme::Tokens, _cx: &App
                 .whitespace_normal()
                 .text_size(px(TX_BASE))
                 .child(text),
+        )
+}
+
+/// "Type the connection name to confirm:" followed by the name as a chip that
+/// copies it on click (a check replaces the copy icon once it was copied), so
+/// the user can paste it instead of retyping.
+fn name_to_type(
+    name: &str,
+    copied: Rc<Cell<bool>>,
+    t: &crate::shell::theme::Tokens,
+    cx: &App,
+) -> Div {
+    let done = copied.get();
+    let text = name.to_string();
+    h_flex()
+        .flex_wrap()
+        .gap(px(S3))
+        .items_center()
+        .text_size(px(TX_SM))
+        .child(
+            div()
+                .text_color(t.tx2)
+                .child(t!("prod.type_name").into_owned()),
+        )
+        .child(
+            h_flex()
+                .id("unlock-name-copy")
+                .min_w_0()
+                .max_w_full()
+                .h(px(H_BADGE + S1))
+                .px(px(S3))
+                .gap(px(S3))
+                .items_center()
+                .rounded(px(R_XS))
+                .border_1()
+                .border_color(t.ln2)
+                .bg(t.hv)
+                .text_color(t.tx1)
+                .font_family(cx.theme().mono_font_family.clone())
+                .cursor_pointer()
+                .hover(|s| s.bg(t.on))
+                .tooltip(tip(t!("prod.copy_name").into_owned()))
+                .child(div().min_w_0().truncate().child(text.clone()))
+                .child(
+                    crate::shell::icons::icon(if done { "check" } else { "copy" })
+                        .size(px(12.))
+                        .flex_none()
+                        .text_color(if done { t.grn_text } else { t.tx3 }),
+                )
+                .on_click(move |_, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                    copied.set(true);
+                    cx.refresh_windows();
+                }),
         )
 }
 
