@@ -98,6 +98,12 @@ pub fn set_embedded_sidecar(bytes: &'static [u8]) {
     }
 }
 
+/// Whether this build carries `sidecar.exe` (the single-file exe). The updater uses it to
+/// fetch the same kind of download.
+pub fn has_embedded_sidecar() -> bool {
+    EMBEDDED_SIDECAR.get().is_some()
+}
+
 /// Where `sidecar.exe` is, first match wins:
 ///
 /// 1. `LOCUS_SIDECAR`, taken as given (the handshake still refuses a

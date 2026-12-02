@@ -1,7 +1,9 @@
 //! Downloading and installing a release found by [`crate::update::update`].
 //!
-//! - What: the file this copy is made of ([`asset_name`]): the setup for an installed copy,
-//!   the exe for a portable one. A Scoop copy is Scoop's to update, so nothing here.
+//! - What: the file this copy is made of ([`asset_name`], by [`Install`]): the setup for an
+//!   installed copy, the portable zip for a zip copy, the single exe (sidecar embedded) for a
+//!   single-exe copy. So a zip or installed copy never turns into the single exe, which unpacks
+//!   an exe at run time and trips antivirus heuristics. A Scoop copy is Scoop's to update.
 //! - Trust: every release file has a minisign signature (`<file>.minisig`, made by the release
 //!   workflow, `scripts/ci/sign.ps1`). The file is kept only when the signature is from
 //!   [`PUBLIC_KEY`] and its trusted comment (which the key signs too) is exactly
@@ -9,12 +11,17 @@
 //!   passed off as this one. Releases made before signing have no `.minisig`: they can only be
 //!   downloaded by hand.
 //! - Where: `%LOCALAPPDATA%\Locus\updates` (`LOCUS_DATA_DIR\updates` in UI tests). A download
-//!   goes to `<file>.part` and is renamed only after the check.
+//!   goes to `<file>.part` and is renamed only after the check. The zip is then unpacked
+//!   (only `locus.exe` and `sidecar.exe`) into the folder `locus-<version>-windows-x64-portable`
+//!   next to it, which is what gets installed.
 //! - Install ([`apply`], called while Locus quits): the setup runs silently and starts Locus
-//!   again (`/RELAUNCH=1`, see `installer/locus.iss`); a portable exe is swapped in place
-//!   (`locus.exe` -> `locus.exe.old`, put back if the swap fails) and started with
-//!   `--after-update <pid>`, which waits for this process to end. `.old` goes at the next start
-//!   ([`cleanup`]).
+//!   again (`/RELAUNCH=1`, see `installer/locus.iss`); it replaces the files under Program
+//!   Files itself, Locus never writes there. A single exe, or the zip's `locus.exe` and
+//!   `sidecar.exe` together, are swapped in place ([`swap_all`]: each new file is first copied
+//!   next to its target as `<name>.new`, then each target goes to `<name>.old` and the new one
+//!   takes its name; Windows lets a running exe be renamed, not overwritten). Any failure puts
+//!   every old file back. The new `locus.exe` is started with `--after-update <pid>`, which
+//!   waits for this process to end. `.old` files go at the next start ([`cleanup`]).
 
 use crate::update::update::{Install, REPO};
 use std::io::{Read, Write};
@@ -31,11 +38,15 @@ const MAX_SIZE: u64 = 512 << 20;
 /// Release file that updates a copy installed as `install`.
 pub fn asset_name(version: &str, install: Install) -> Option<String> {
     match install {
-        Install::Portable => Some(format!("locus-{version}-windows-x64.exe")),
+        Install::SingleExe => Some(format!("locus-{version}-windows-x64.exe")),
+        Install::PortableZip => Some(format!("locus-{version}-windows-x64-portable.zip")),
         Install::Installer => Some(format!("locus-{version}-windows-x64-setup.exe")),
         Install::Scoop => None,
     }
 }
+
+/// The files a portable zip copy is made of, replaced together.
+const ZIP_FILES: [&str; 2] = ["locus.exe", "sidecar.exe"];
 
 pub use locus_paths::updates_dir;
 
@@ -101,9 +112,82 @@ impl std::fmt::Display for DlError {
     }
 }
 
-/// Downloads and checks the file that updates `install` to `version`; returns its path. A file
-/// already downloaded and still valid is reused. Blocking (network): call it off the UI thread.
+/// Downloads and checks the file that updates `install` to `version`; returns what [`apply`]
+/// installs: the file, or for the portable zip the folder it was unpacked into. A file already
+/// downloaded and still valid is reused. Blocking (network): call it off the UI thread.
 pub fn download(version: &str, install: Install, progress: &Progress) -> Result<PathBuf, DlError> {
+    let file = download_file(version, install, progress)?;
+    if install != Install::PortableZip {
+        return Ok(file);
+    }
+    let dest = portable_dir(&file);
+    unpack(&file, &dest).map_err(|e| {
+        locus_log::error!(LOG => "update unpack failed path={} err={}", file.display(), e);
+        DlError::Failed(e)
+    })?;
+    locus_log::info!(LOG => "update unpacked version={} path={}", version, dest.display());
+    Ok(dest)
+}
+
+/// Unpacks `locus.exe` and `sidecar.exe` from the (signature-checked) zip into `dest`,
+/// through `<dest>.part`; both must be there. Other entries are skipped, and only top-level
+/// names are taken, so nothing can be written outside `dest`.
+fn unpack(zip_path: &Path, dest: &Path) -> Result<(), String> {
+    let file = std::fs::File::open(zip_path).map_err(|e| format!("{}: {e}", zip_path.display()))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("not a zip file: {e}"))?;
+    // Not `with_extension`: the version's dots would count as one.
+    let part = suffixed(dest, ".part");
+    let _ = std::fs::remove_dir_all(&part);
+    std::fs::create_dir_all(&part).map_err(|e| format!("{}: {e}", part.display()))?;
+    let result = (|| {
+        let mut found = 0;
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
+            let Some(name) = ZIP_FILES
+                .iter()
+                .find(|n| entry.is_file() && entry.name().is_ok_and(|s| s.eq_ignore_ascii_case(n)))
+            else {
+                continue;
+            };
+            let to = part.join(name);
+            let mut out =
+                std::fs::File::create(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+            let n = std::io::copy(&mut (&mut entry).take(MAX_SIZE), &mut out)
+                .map_err(|e| format!("{name}: {e}"))?;
+            if n != entry.size() {
+                return Err(format!("{name}: unpacked {n} of {} bytes", entry.size()));
+            }
+            out.sync_all().map_err(|e| e.to_string())?;
+            found += 1;
+        }
+        match ZIP_FILES.iter().find(|n| !part.join(n).is_file()) {
+            Some(missing) => Err(format!("the zip has no {missing}")),
+            None if found == ZIP_FILES.len() => Ok(()),
+            None => Err("the zip lists a file twice".into()),
+        }
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(e);
+    }
+    let _ = std::fs::remove_dir_all(dest);
+    std::fs::rename(&part, dest).map_err(|e| format!("{}: {e}", dest.display()))
+}
+
+/// `...\locus-<v>-windows-x64-portable.zip` -> `...\locus-<v>-windows-x64-portable`.
+fn portable_dir(zip: &Path) -> PathBuf {
+    let s = zip.to_string_lossy();
+    PathBuf::from(s.strip_suffix(".zip").unwrap_or(&s).to_string())
+}
+
+/// `path` with `suffix` appended to its last component (`locus.exe` -> `locus.exe.old`).
+fn suffixed(path: &Path, suffix: &str) -> PathBuf {
+    let mut s = path.as_os_str().to_owned();
+    s.push(suffix);
+    PathBuf::from(s)
+}
+
+fn download_file(version: &str, install: Install, progress: &Progress) -> Result<PathBuf, DlError> {
     let failed = |e: String| DlError::Failed(e);
     let name = asset_name(version, install)
         .ok_or_else(|| failed("this copy is updated by its package manager".into()))?;
@@ -206,11 +290,15 @@ fn fetch(agent: &ureq::Agent, url: &str, to: &Path, progress: &Progress) -> Resu
     file.sync_all().map_err(|e| e.to_string())
 }
 
-/// At start: removes `locus.exe.old` left by a swap, and downloads that are not for `keep`
-/// (the newer version still waiting, if any).
+/// At start: removes the `locus.exe.old*` / `sidecar.exe.old*` a swap left next to the exe
+/// (one still running, an old sidecar, stays until a later start), and downloads that are not
+/// for `keep` (the newer version still waiting, if any), unpacked folders included.
 pub fn cleanup(keep: Option<&str>) {
-    if let Ok(exe) = std::env::current_exe() {
-        let _ = std::fs::remove_file(old_path(&exe));
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
+        remove_old_files(&dir);
     }
     let Some(dir) = updates_dir() else { return };
     let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -223,19 +311,57 @@ pub fn cleanup(keep: Option<&str>) {
             .as_deref()
             .is_some_and(|p| name.starts_with(p) && !name.ends_with(".part"));
         if !kept {
+            let p = e.path();
+            let _ = if p.is_dir() {
+                std::fs::remove_dir_all(&p)
+            } else {
+                std::fs::remove_file(&p)
+            };
+        }
+    }
+}
+
+/// Best effort: the `.old` files of [`swap_all`] in `dir`.
+fn remove_old_files(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        if ZIP_FILES
+            .iter()
+            .any(|f| name.starts_with(&format!("{f}.old")))
+        {
             let _ = std::fs::remove_file(e.path());
         }
     }
 }
 
 fn old_path(exe: &Path) -> PathBuf {
-    exe.with_extension("exe.old")
+    suffixed(exe, ".old")
 }
 
-/// Installs the checked download `file` for a copy installed as `install`. Called while Locus
-/// quits; `relaunch` starts the new version afterwards.
+/// What replaces what for a copy swapped in place: (file next to `exe`, its new version).
+/// `file` is the single exe, or for the zip the folder [`download`] unpacked it into.
+fn swap_plan(exe: &Path, file: &Path, install: Install) -> Vec<(PathBuf, PathBuf)> {
+    match install {
+        Install::PortableZip => {
+            let dir = exe.parent().unwrap_or(Path::new("."));
+            // locus.exe under the running exe's own name, sidecar.exe next to it.
+            vec![
+                (exe.to_path_buf(), file.join(ZIP_FILES[0])),
+                (dir.join(ZIP_FILES[1]), file.join(ZIP_FILES[1])),
+            ]
+        }
+        _ => vec![(exe.to_path_buf(), file.to_path_buf())],
+    }
+}
+
+/// Installs the checked download `file` (see [`download`]) for a copy installed as
+/// `install`. Called while Locus quits; `relaunch` starts the new version afterwards.
 pub fn apply(file: &Path, install: Install, relaunch: bool) -> Result<(), String> {
     match install {
+        // The setup replaces the installed files (Program Files included) itself.
         Install::Installer => {
             let mut cmd = std::process::Command::new(file);
             cmd.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]);
@@ -246,9 +372,9 @@ pub fn apply(file: &Path, install: Install, relaunch: bool) -> Result<(), String
                 .map(drop)
                 .map_err(|e| format!("cannot start the installer: {e}"))
         }
-        Install::Portable => {
+        Install::SingleExe | Install::PortableZip => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            swap(&exe, file)?;
+            swap_all(&swap_plan(&exe, file, install))?;
             if relaunch {
                 std::process::Command::new(&exe)
                     .args(["--after-update", &std::process::id().to_string()])
@@ -278,22 +404,65 @@ pub fn can_swap() -> Result<(), String> {
     Ok(())
 }
 
-/// Puts `new` in place of `exe` (which may be running: Windows lets a running exe be renamed).
-/// The old file stays as `<exe>.old`; on a failure the old exe is put back.
-fn swap(exe: &Path, new: &Path) -> Result<(), String> {
-    let staged = exe.with_extension("exe.new");
-    std::fs::copy(new, &staged)
-        .map_err(|e| format!("cannot write next to {}: {e}", exe.display()))?;
-    let old = old_path(exe);
-    let _ = std::fs::remove_file(&old);
-    if let Err(e) = std::fs::rename(exe, &old) {
-        let _ = std::fs::remove_file(&staged);
-        return Err(format!("cannot move {} aside: {e}", exe.display()));
+/// Puts each `(target, new)` pair's `new` in place of `target`, all or none. Targets may be
+/// running (Windows lets a running exe be renamed, not overwritten) or missing (then there is
+/// nothing to keep).
+///
+/// 1. Stage: every `new` is copied to `<target>.new`, so the slow part and a full disk fail
+///    before anything is touched.
+/// 2. Aside: every existing target is renamed to `<target>.old` (`.old-<pid>` when an older
+///    `.old` is still running and can't be removed).
+/// 3. In place: every `<target>.new` is renamed to `<target>`.
+///
+/// A failure in 2 or 3 removes what was put in place and renames every old file back.
+fn swap_all(pairs: &[(PathBuf, PathBuf)]) -> Result<(), String> {
+    let staged: Vec<PathBuf> = pairs.iter().map(|(t, _)| suffixed(t, ".new")).collect();
+    let unstage = || {
+        for s in &staged {
+            let _ = std::fs::remove_file(s);
+        }
+    };
+    for ((target, new), s) in pairs.iter().zip(&staged) {
+        if let Err(e) = std::fs::copy(new, s) {
+            unstage();
+            return Err(format!("cannot write next to {}: {e}", target.display()));
+        }
     }
-    if let Err(e) = std::fs::rename(&staged, exe) {
-        let _ = std::fs::rename(&old, exe);
-        let _ = std::fs::remove_file(&staged);
-        return Err(format!("cannot put the new version in place: {e}"));
+    // (target, where the old one went), for the roll back.
+    let mut aside: Vec<(&Path, PathBuf)> = Vec::new();
+    let restore = |aside: &[(&Path, PathBuf)]| {
+        for (t, old) in aside.iter().rev() {
+            let _ = std::fs::rename(old, t);
+        }
+    };
+    for (target, _) in pairs {
+        if !target.exists() {
+            continue;
+        }
+        let mut old = old_path(target);
+        if std::fs::remove_file(&old).is_err() && old.exists() {
+            old = suffixed(target, &format!(".old-{}", std::process::id()));
+            let _ = std::fs::remove_file(&old);
+        }
+        if let Err(e) = std::fs::rename(target, &old) {
+            restore(&aside);
+            unstage();
+            return Err(format!("cannot move {} aside: {e}", target.display()));
+        }
+        aside.push((target, old));
+    }
+    for (i, ((target, _), s)) in pairs.iter().zip(&staged).enumerate() {
+        if let Err(e) = std::fs::rename(s, target) {
+            for (t, _) in &pairs[..i] {
+                let _ = std::fs::remove_file(t);
+            }
+            restore(&aside);
+            unstage();
+            return Err(format!(
+                "cannot put the new {} in place: {e}",
+                target.display()
+            ));
+        }
     }
     Ok(())
 }
@@ -351,8 +520,12 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
     #[test]
     fn asset_per_install_kind() {
         assert_eq!(
-            asset_name("0.2.0", Install::Portable).as_deref(),
+            asset_name("0.2.0", Install::SingleExe).as_deref(),
             Some("locus-0.2.0-windows-x64.exe")
+        );
+        assert_eq!(
+            asset_name("0.2.0", Install::PortableZip).as_deref(),
+            Some("locus-0.2.0-windows-x64-portable.zip")
         );
         assert_eq!(
             asset_name("0.2.0-rc.1", Install::Installer).as_deref(),
@@ -370,6 +543,10 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    fn swap(exe: &Path, new: &Path) -> Result<(), String> {
+        swap_all(&swap_plan(exe, new, Install::SingleExe))
     }
 
     #[test]
@@ -403,6 +580,176 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
     }
 
     #[test]
+    fn swap_plan_per_install_kind() {
+        let exe = Path::new(r"D:\Locus\locus.exe");
+        let staged = Path::new(r"C:\u\locus-1.0.0-windows-x64-portable");
+        assert_eq!(
+            swap_plan(exe, staged, Install::PortableZip),
+            vec![
+                (exe.to_path_buf(), staged.join("locus.exe")),
+                (
+                    PathBuf::from(r"D:\Locus\sidecar.exe"),
+                    staged.join("sidecar.exe")
+                ),
+            ]
+        );
+        let single = Path::new(r"C:\u\locus-1.0.0-windows-x64.exe");
+        assert_eq!(
+            swap_plan(exe, single, Install::SingleExe),
+            vec![(exe.to_path_buf(), single.to_path_buf())]
+        );
+        assert_eq!(
+            portable_dir(Path::new(r"C:\u\locus-1.0.0-rc.1-windows-x64-portable.zip")),
+            PathBuf::from(r"C:\u\locus-1.0.0-rc.1-windows-x64-portable")
+        );
+    }
+
+    /// A zip copy: locus.exe and sidecar.exe are replaced together, both olds kept aside.
+    #[test]
+    fn swap_all_replaces_both_zip_files() {
+        let d = temp("swap-zip");
+        let (app, staged) = (d.join("app"), d.join("staged"));
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(&staged).unwrap();
+        let exe = app.join("locus.exe");
+        std::fs::write(&exe, b"old app").unwrap();
+        std::fs::write(app.join("sidecar.exe"), b"old sidecar").unwrap();
+        std::fs::write(staged.join("locus.exe"), b"new app").unwrap();
+        std::fs::write(staged.join("sidecar.exe"), b"new sidecar").unwrap();
+
+        swap_all(&swap_plan(&exe, &staged, Install::PortableZip)).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new app");
+        assert_eq!(
+            std::fs::read(app.join("sidecar.exe")).unwrap(),
+            b"new sidecar"
+        );
+        assert_eq!(
+            std::fs::read(app.join("locus.exe.old")).unwrap(),
+            b"old app"
+        );
+        assert_eq!(
+            std::fs::read(app.join("sidecar.exe.old")).unwrap(),
+            b"old sidecar"
+        );
+        assert!(!app.join("locus.exe.new").exists() && !app.join("sidecar.exe.new").exists());
+
+        // The next start clears the .old files.
+        remove_old_files(&app);
+        let mut left: Vec<_> = std::fs::read_dir(&app)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["locus.exe", "sidecar.exe"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// No sidecar.exe beside the exe yet (a dev build, or one deleted): it is just added.
+    #[test]
+    fn swap_all_adds_a_missing_sidecar() {
+        let d = temp("swap-add");
+        let staged = d.join("staged");
+        std::fs::create_dir_all(&staged).unwrap();
+        let exe = d.join("locus.exe");
+        std::fs::write(&exe, b"old").unwrap();
+        std::fs::write(staged.join("locus.exe"), b"new").unwrap();
+        std::fs::write(staged.join("sidecar.exe"), b"sc").unwrap();
+        swap_all(&swap_plan(&exe, &staged, Install::PortableZip)).unwrap();
+        assert_eq!(std::fs::read(d.join("sidecar.exe")).unwrap(), b"sc");
+        assert!(!d.join("sidecar.exe.old").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// sidecar.exe can't be moved (opened without delete sharing): locus.exe, already moved
+    /// aside, is put back, and nothing new is left behind.
+    #[test]
+    fn swap_all_rolls_back_when_one_file_is_locked() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = temp("swap-locked");
+        let staged = d.join("staged");
+        std::fs::create_dir_all(&staged).unwrap();
+        let exe = d.join("locus.exe");
+        let sidecar = d.join("sidecar.exe");
+        std::fs::write(&exe, b"old app").unwrap();
+        std::fs::write(&sidecar, b"old sidecar").unwrap();
+        std::fs::write(staged.join("locus.exe"), b"new app").unwrap();
+        std::fs::write(staged.join("sidecar.exe"), b"new sidecar").unwrap();
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ only: no rename
+            .open(&sidecar)
+            .unwrap();
+
+        let e = swap_all(&swap_plan(&exe, &staged, Install::PortableZip)).unwrap_err();
+        assert!(e.contains("sidecar.exe"), "{e}");
+        drop(lock);
+        assert_eq!(std::fs::read(&exe).unwrap(), b"old app");
+        assert_eq!(std::fs::read(&sidecar).unwrap(), b"old sidecar");
+        for leftover in [
+            "locus.exe.old",
+            "locus.exe.new",
+            "sidecar.exe.old",
+            "sidecar.exe.new",
+        ] {
+            assert!(!d.join(leftover).exists(), "{leftover}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, data) in entries {
+            w.start_file(*name, opts).unwrap();
+            w.write_all(data).unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    #[test]
+    fn unpack_takes_only_the_two_exes() {
+        let d = temp("unpack");
+        let zip = d.join("locus-1.0.0-windows-x64-portable.zip");
+        write_zip(
+            &zip,
+            &[
+                ("LICENSE", b"agpl"),
+                ("locus.exe", b"app"),
+                ("../evil.exe", b"x"),
+                ("sub/sidecar.exe", b"nested"),
+                ("Sidecar.exe", b"sc"),
+            ],
+        );
+        let dest = portable_dir(&zip);
+        unpack(&zip, &dest).unwrap();
+        assert_eq!(std::fs::read(dest.join("locus.exe")).unwrap(), b"app");
+        assert_eq!(std::fs::read(dest.join("sidecar.exe")).unwrap(), b"sc");
+        let n = std::fs::read_dir(&dest).unwrap().count();
+        assert_eq!(n, 2);
+        assert!(!d.join("evil.exe").exists());
+        assert!(!suffixed(&dest, ".part").exists());
+        // Again over the earlier result (a reused download).
+        unpack(&zip, &dest).unwrap();
+        assert_eq!(std::fs::read(dest.join("locus.exe")).unwrap(), b"app");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn unpack_refuses_a_zip_without_the_sidecar() {
+        let d = temp("unpack-miss");
+        let zip = d.join("p.zip");
+        write_zip(&zip, &[("locus.exe", b"app")]);
+        let dest = d.join("p");
+        let e = unpack(&zip, &dest).unwrap_err();
+        assert!(e.contains("sidecar.exe"), "{e}");
+        assert!(!dest.exists() && !suffixed(&dest, ".part").exists());
+        std::fs::write(&zip, b"not a zip").unwrap();
+        assert!(unpack(&zip, &dest).unwrap_err().contains("not a zip"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn progress_percent() {
         let p = Progress::default();
         assert_eq!(p.percent(), None);
@@ -417,7 +764,7 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
     #[test]
     #[ignore = "network"]
     fn update_download_unsigned_live() {
-        let e = download("0.1.2", Install::Portable, &Progress::default()).unwrap_err();
+        let e = download("0.1.2", Install::SingleExe, &Progress::default()).unwrap_err();
         assert_eq!(e, DlError::Unsigned);
     }
 }

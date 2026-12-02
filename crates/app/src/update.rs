@@ -315,7 +315,7 @@ impl Updates {
         let Dl::Ready { path, .. } = self.dl_for_available().clone() else {
             return Err(t!("upd.not_ready").into_owned());
         };
-        if self.install == Install::Portable {
+        if self.install.swaps_in_place() {
             inst::can_swap().map_err(|e| t!("upd.cannot_write", msg = e).into_owned())?;
         }
         self.pending = Some(path.clone());

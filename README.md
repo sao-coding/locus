@@ -158,7 +158,10 @@ folder too to remove everything.
 About once a day Locus asks GitHub whether a newer release exists (only `User-Agent: Locus/<version>`
 is sent) and shows it in the status bar. A new version is downloaded in the background and installed
 only when you pick Restart and update; it is installed only if its minisign signature is from the
-key in `minisign.pub`. A Scoop install is left to `scoop update`. Both are switched in Settings › About.
+key in `minisign.pub`. Each copy gets the same kind of download it came from: an installed copy
+runs the new setup, a zip copy replaces `locus.exe` and `sidecar.exe` from the new zip, and the
+single exe replaces itself. A Scoop install is left to `scoop update`. Both are switched in
+Settings › About.
 
 ## Keyboard
 

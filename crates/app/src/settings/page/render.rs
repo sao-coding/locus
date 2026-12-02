@@ -187,8 +187,9 @@ impl SettingsPage {
         rows
     }
 
-    /// About › Updates: what the check knows and the next step. A newer release opens its
-    /// page (installer, portable exe) or offers the command (Scoop owns its copy).
+    /// About › Updates: what the check knows and the next step. A newer release is downloaded
+    /// and installed by Locus (installer, portable zip, single exe) or offers the command
+    /// (Scoop owns its copy).
     fn update_row(
         &self,
         u: &Entity<crate::update::Updates>,

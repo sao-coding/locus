@@ -200,6 +200,16 @@ jobs:
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
         run: ./scripts/ci/sign.ps1 -Dist dist -Version $env:TAG.TrimStart('v')
+      # Locus's updater fetches <file> and <file>.minisig by name (update_install.rs asset_name):
+      # the single exe, the portable zip and the setup must all be there, each signed.
+      - name: check the release files
+        shell: pwsh
+        run: |
+          $base = "dist/locus-$($env:TAG.TrimStart('v'))-windows-x64"
+          $missing = foreach ($f in "$base.exe", "$base-portable.zip", "$base-setup.exe") {
+            foreach ($p in $f, "$f.sha256", "$f.minisig") { if (-not (Test-Path $p)) { $p } }
+          }
+          if ($missing) { throw "missing release files: $($missing -join ', ')" }
       # Notes come from .github/release-notes.md + CHANGELOG.md; the virustotal job appends its links.
       - name: release notes
         shell: pwsh

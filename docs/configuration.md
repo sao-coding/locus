@@ -3,7 +3,8 @@
 Locus stores preferences and user data under `%APPDATA%\Locus`. On Windows this is normally
 `%USERPROFILE%\AppData\Roaming\Locus`. `LOCUS_DATA_DIR` relocates this folder (useful for
 isolated test runs); updates then go to `<LOCUS_DATA_DIR>\updates`. Without the override,
-downloaded updates are under `%LOCALAPPDATA%\Locus\updates`. The single-file exe unpacks its Oracle
+downloaded updates are under `%LOCALAPPDATA%\Locus\updates` (a portable zip update is also
+unpacked into a folder there until it is installed). The single-file exe unpacks its Oracle
 sidecar under `%LOCALAPPDATA%\Locus\sidecar` either way; the installer and the portable zip run the
 `sidecar.exe` next to `locus.exe` and unpack nothing.
 
