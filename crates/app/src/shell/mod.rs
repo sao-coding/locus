@@ -30,6 +30,8 @@ pub(crate) mod tabs;
 pub(crate) mod theme;
 pub(crate) mod titlebar;
 pub(crate) mod toast;
+#[cfg(test)]
+pub(crate) mod ui_tests;
 pub(crate) mod welcome;
 
 // The shell's imports are re-exported: feature modules (`crate::query`,

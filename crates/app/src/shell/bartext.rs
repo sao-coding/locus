@@ -11,6 +11,7 @@
 //! `bar_text` only reads them, so it works in any render function.
 use super::scale::{TX_BASE, TX_MD, TX_MONO, TX_SM, TX_XS};
 use super::*;
+use gpui_kit::base::TestTextExt as _;
 use std::collections::HashMap;
 
 /// Line box of every bar label. Even, so a label centred in an even row (20 / 24 / 28)
@@ -130,9 +131,13 @@ fn nudge(text: &str, size: f32, mono: bool, cx: &App) -> f32 {
     }
 }
 
+/// A bar label: a `Div` that UI tests can find by its text (`test_text`; plain
+/// `Div` outside test builds).
+pub(crate) type BarText = gpui_kit::base::ObservedTextElement<Div>;
+
 /// A one-line label for a bar: `size` px text in a [`LH_BAR`] line box, on the
 /// shared baseline. Add `.min_w_0().truncate()` where it may shrink.
-pub(crate) fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> Div {
+pub(crate) fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let text = text.into();
     let dy = nudge(&text, size, false, cx);
     div()
@@ -141,11 +146,12 @@ pub(crate) fn bar_text(text: impl Into<SharedString>, size: f32, cx: &App) -> Di
         .text_size(px(size))
         .line_height(px(LH_BAR))
         .whitespace_nowrap()
-        .child(text)
+        .child(text.clone())
+        .test_text(text)
 }
 
 /// [`bar_text`] in the mono font (shortcut hints).
-pub(crate) fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> Div {
+pub(crate) fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> BarText {
     let text = text.into();
     let dy = nudge(&text, size, true, cx);
     div()
@@ -155,7 +161,8 @@ pub(crate) fn bar_mono(text: impl Into<SharedString>, size: f32, cx: &App) -> Di
         .line_height(px(LH_BAR))
         .whitespace_nowrap()
         .font_family(cx.theme().mono_font_family.clone())
-        .child(text)
+        .child(text.clone())
+        .test_text(text)
 }
 
 #[cfg(test)]

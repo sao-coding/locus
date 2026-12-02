@@ -64,6 +64,7 @@ fn build(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
         let click = it.click.clone();
         let sel = it.on;
         let col = if sel { it.tone.unwrap_or(t.tx) } else { t.tx2 };
+        let name = SharedString::from(it.label.clone());
         let label = bar_text(it.label, TX_SM, cx);
         row = row.child(
             h_flex()
@@ -84,7 +85,12 @@ fn build(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
                 } else {
                     label
                 })
-                .on_click(move |e, w, cx| click(e, w, cx)),
+                .on_click(move |e, w, cx| click(e, w, cx))
+                // One tab of a tab list to assistive technology (and to the UI tests).
+                .role(Role::Tab)
+                .aria_selected(sel)
+                .aria_label(name)
+                .test_support(),
         );
     }
     row.into_any_element()

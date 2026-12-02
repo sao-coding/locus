@@ -70,6 +70,7 @@ impl Locus {
                 crate::shell::scale::TX_SM,
                 cx,
             ))
+            .test_support()
             .into_any_element()
     }
 

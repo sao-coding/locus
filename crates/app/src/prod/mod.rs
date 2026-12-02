@@ -5,6 +5,8 @@
 //! `locus_core::connection::audit`.
 mod dialogs;
 mod gate;
+#[cfg(test)]
+pub(crate) use gate::TEST_AUDIT;
 mod render;
 
 use crate::shell::scale::*;

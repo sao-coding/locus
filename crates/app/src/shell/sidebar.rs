@@ -106,6 +106,7 @@ impl Locus {
             false,
             cx,
         )
+        .test_support()
         .tooltip(tip(t!("sidebar.add").into_owned()))
         .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx)))
         .context_menu(move |mut menu: PopupMenu, _, _| {

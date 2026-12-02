@@ -409,6 +409,7 @@ impl Locus {
                         .child(field(
                             t!("prod.reason").into_owned(),
                             Input::new(&reason_in)
+                                .id("unlock-reason")
                                 .px(px(crate::shell::scale::S5))
                                 .into_any_element(),
                         ))
@@ -416,7 +417,11 @@ impl Locus {
                             v_flex()
                                 .gap(px(S3))
                                 .child(name_to_type(&c.name, copied.clone(), t, cx))
-                                .child(Input::new(&name_in).px(px(crate::shell::scale::S5))),
+                                .child(
+                                    Input::new(&name_in)
+                                        .id("unlock-name")
+                                        .px(px(crate::shell::scale::S5)),
+                                ),
                         )
                         .child(
                             h_flex()
@@ -548,7 +553,8 @@ fn name_to_type(
                     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
                     copied.set(true);
                     cx.refresh_windows();
-                }),
+                })
+                .test_support(),
         )
 }
 
@@ -560,7 +566,7 @@ fn danger_button(
     enabled: bool,
     t: &crate::shell::theme::Tokens,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> impl IntoElement {
     let (bg, fg, hover) = (t.red, gpui_kit::white(), t.red.opacity(0.88));
     div()
         .id(id)
@@ -580,7 +586,10 @@ fn danger_button(
                 .on_click(on_click)
         })
         .when(!enabled, |d| d.bg(t.hv).text_color(t.tx4))
+        .role(Role::Button)
+        .aria_label(label.clone())
         .child(label)
+        .test_support()
 }
 
 /// SQL preview (`.sqlp`): monospace, first 40 lines.

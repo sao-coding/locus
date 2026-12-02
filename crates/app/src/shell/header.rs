@@ -50,6 +50,7 @@ impl Locus {
         let state = conn.as_ref().map(|c| {
             let (s, label) = self.conn_state(&c.id, cx);
             h_flex()
+                .id("conn-state")
                 .h(px(scale::H_CONTROL))
                 .min_w_0()
                 .overflow_hidden()
@@ -65,6 +66,7 @@ impl Locus {
                         .bg(crate::shell::theme::state_color(s, cx)),
                 )
                 .child(bar_text(label, scale::TX_BASE, cx).min_w_0().truncate())
+                .test_support()
         });
 
         // Run split button (Stop while a query runs or is paused).
@@ -276,7 +278,8 @@ impl Locus {
                     // Unsaved: just the dot; the words live in the tooltip.
                     .when(modified, |c| {
                         c.child(div().flex_none().size(px(7.)).rounded_full().bg(t.acc))
-                    }),
+                    })
+                    .test_support(),
             )
     }
 
@@ -391,6 +394,7 @@ impl Locus {
         // Production: outlined, no accent fill (the mockup's `.run.prod`).
         let fg = if prod { t.red_text } else { t.acc_fg };
         h_flex()
+            .id("run-split")
             .flex_none()
             .h(px(scale::H_CONTROL))
             .rounded(px(scale::R_MD))
@@ -424,7 +428,8 @@ impl Locus {
                         d.on_click(cx.listener(move |this, _, window, cx| {
                             this.run_tab(tab_a.clone(), RunMode::Current, None, window, cx)
                         }))
-                    }),
+                    })
+                    .test_support(),
             )
             .child(div().h_full().w(px(1.)).bg(if prod {
                 t.red
@@ -440,6 +445,7 @@ impl Locus {
                     .justify_center()
                     .child(caret),
             )
+            .test_support()
             .into_any_element()
     }
 
@@ -486,7 +492,8 @@ impl Locus {
                         })
                         .on_click(
                             cx.listener(|this, _, window, cx| this.explain(false, window, cx)),
-                        ),
+                        )
+                        .test_support(),
                 )
             })
             .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.on))

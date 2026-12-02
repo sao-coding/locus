@@ -534,7 +534,8 @@ impl Locus {
                             crate::shell::bar_text(label.into_owned(), scale::TX_SM, cx)
                                 .min_w_0()
                                 .truncate(),
-                        ),
+                        )
+                        .test_support(),
                 )
                 .child(
                     Button::new("tx-commit-btn")

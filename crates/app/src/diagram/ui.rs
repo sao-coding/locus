@@ -179,7 +179,8 @@ impl Locus {
                             .truncate()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.tx1),
-                    ),
+                    )
+                    .test_support(),
             )
             .when(!narrow, |c| {
                 c.child(
@@ -193,10 +194,19 @@ impl Locus {
     }
 
     /// The tool groups, split by hairlines, and the right-panel toggle.
-    fn diagram_tools(&self, tab: &Entity<QueryTab>, compact: bool, cx: &mut Context<Self>) -> Div {
+    fn diagram_tools(
+        &self,
+        tab: &Entity<QueryTab>,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let sep = || div().flex_none().w(px(1.)).h(px(16.)).bg(t.on);
-        let mut tools = h_flex().flex_none().gap(px(S3)).items_center();
+        let mut tools = h_flex()
+            .id("er-tools")
+            .flex_none()
+            .gap(px(S3))
+            .items_center();
         if let Some(scope) = self.diagram_scope_group(tab, compact, cx) {
             tools = tools.child(scope).child(sep());
         }
@@ -225,7 +235,7 @@ impl Locus {
                     this.set_right_panel(p, cx);
                 })),
             );
-        tools
+        tools.test_support().into_any_element()
     }
 
     /// Export: Mermaid, DDL where the driver can, PNG / SVG of the diagram
