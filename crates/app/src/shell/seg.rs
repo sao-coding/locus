@@ -38,9 +38,9 @@ impl SegItem {
 }
 
 /// Build the control. The items share out whatever width the parent gives the
-/// row (a form field or dialog stretches it up to `W_SEG_MAX`), so the row
-/// never ends in an empty strip; in a toolbar the row is just as wide as its
-/// items. Items that do not fit in `W_SEG_MAX` wrap into extra rows.
+/// row (a form field or dialog stretches it to the width of the fields around
+/// it), so the row never ends in an empty strip; in a toolbar the row is just
+/// as wide as its items. Items that do not fit the parent wrap into extra rows.
 pub(crate) fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
     let t = super::theme::tokens(cx);
     let mut row = h_flex()
@@ -48,8 +48,7 @@ pub(crate) fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
         .gap(px(S1))
         .p(px(S1))
         .rounded(px(R_SM))
-        .bg(t.hv)
-        .max_w(px(W_SEG_MAX));
+        .bg(t.hv);
     for it in items {
         let click = it.click.clone();
         let sel = it.on;
