@@ -105,11 +105,22 @@ fn cell_text(c: Cell<'_>) -> Option<String> {
 }
 
 pub(crate) fn dialect_of(d: Option<&Arc<locus_core::connection::driver::DriverHandle>>) -> Dialect {
-    match d.map(|d| locus_core::connection::engine::spec(d.engine_kind()).statement_dialect) {
-        Some(locus_core::query::types::SqlDialect::Postgres) => Dialect::Postgres,
-        Some(locus_core::query::types::SqlDialect::Oracle) => Dialect::Oracle,
-        Some(locus_core::query::types::SqlDialect::Sqlite) => Dialect::Sqlite,
-        Some(locus_core::query::types::SqlDialect::Mysql) | None => Dialect::Mysql,
+    d.map(|d| dialect_for(d.engine_kind()))
+        .unwrap_or(Dialect::Mysql)
+}
+
+fn dialect_for(kind: locus_core::connection::store::DbKind) -> Dialect {
+    locus_core::connection::engine::spec(kind).copy_dialect
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sql_server_uses_its_copy_dialect() {
+        assert_eq!(
+            super::dialect_for(locus_core::connection::store::DbKind::SqlServer),
+            locus_core::util::copyfmt::Dialect::SqlServer
+        );
     }
 }
 

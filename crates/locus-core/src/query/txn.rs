@@ -95,7 +95,7 @@ impl TxState {
         self.manual() && self.open
     }
 
-    /// Switching mode: Auto ??Manual is free; Manual ??Auto needs the
+    /// Switching mode: Auto → Manual is free; Manual → Auto needs the
     /// transaction ended first (the caller asks).
     pub fn set_mode(&mut self, mode: TxMode) -> bool {
         if self.mode == mode {

@@ -7,7 +7,7 @@ use gpui_kit::*;
 pub struct TxnSlots {
     /// The pinned connection of Manual mode.
     pub session: Option<locus_core::query::txn::TxSession>,
-    /// DbKind and statements of the run in flight on the pinned session.
+    /// Engine and statements of the run in flight on the pinned session.
     pub(crate) run: Option<(
         locus_core::connection::store::DbKind,
         Vec<locus_core::query::types::Classified>,

@@ -632,7 +632,7 @@ impl QueryTab {
 }
 
 impl crate::shell::Locus {
-    /// "Export table?? in the object tree: a new tab on the connection, then the export dialog for `SELECT * FROM schema.table`.
+    /// "Export table…" in the object tree: a new tab on the connection, then the export dialog for `SELECT * FROM schema.table`.
     pub(crate) fn export_table(
         &mut self,
         conn_id: String,

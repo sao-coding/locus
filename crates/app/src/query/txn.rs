@@ -425,7 +425,7 @@ impl Locus {
         );
     }
 
-    /// Auto-commit ??Manual for the active tab; leaving Manual with an open
+    /// Auto-commit ⇄ Manual for the active tab; leaving Manual with an open
     /// transaction asks first.
     pub(crate) fn tx_toggle_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.active_tab(cx);

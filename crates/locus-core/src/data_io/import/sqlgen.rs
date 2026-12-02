@@ -66,7 +66,7 @@ pub fn rows_per_statement(e: DbKind, ncols: usize, batch: usize) -> usize {
 }
 
 /// `INSERT INTO t (a, b) VALUES (?, ?), (?, ?)`; Oracle has no multi-row
-/// VALUES, it gets `INSERT ALL INTO t (a, b) VALUES (?, ?) INTO ??SELECT 1 FROM DUAL`.
+/// VALUES, it gets `INSERT ALL INTO t (a, b) VALUES (?, ?) INTO … SELECT 1 FROM DUAL`.
 pub fn insert_sql(e: DbKind, table_q: &str, cols: &[(String, TargetKind)], rows: usize) -> String {
     let names: Vec<String> = cols.iter().map(|(n, _)| quote_ident(e, n)).collect();
     let tuple = format!(

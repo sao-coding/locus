@@ -1,5 +1,5 @@
 //! Sidebar: connection rows (badge, name, shared link, env badge, status dot;
-//! hover shows "new query here" and "??) and the schema list of an expanded row.
+//! hover shows "new query here" and "…") and the schema list of an expanded row.
 use crate::shell::scale::*;
 use crate::shell::*;
 
@@ -155,7 +155,7 @@ impl Locus {
             .into_any_element()
     }
 
-    /// The right-click / "?? menu of a connection row.
+    /// The right-click / "…" menu of a connection row.
     fn conn_menu(
         &self,
         cid: String,

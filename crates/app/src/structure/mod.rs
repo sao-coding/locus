@@ -1,7 +1,7 @@
 //! Structure tabs: the read-only structure of one table or view (columns,
 //! indexes, foreign keys both ways, triggers, checks, DDL), like TablePlus /
 //! DataGrip. Data comes from `Catalog::structure` and `Catalog::ddl`
-//! (`locus_core::connection::db::struct_sql`), cached per connection and table until the tab's
+//! (`db_core::struct_sql`), cached per connection and table until the tab's
 //! Refresh. The tab is a `QueryTab` whose `structure` is set; its editor is
 //! the read-only DDL view.
 //!

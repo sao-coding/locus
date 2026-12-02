@@ -1,7 +1,7 @@
 //! Source tabs: the stored source of a package, procedure, function,
 //! trigger, type or event, edited in the SQL editor and saved back with
 //! "Compile" (Oracle) / "Save to database". The SQL and parsing live in
-//! `locus_core::connection::db::routine`; this file runs it through the normal query path and
+//! `locus_core::query::types::routine`; this file runs it through the normal query path and
 //! the Production gate.
 use crate::shell::scale::*;
 use crate::shell::*;

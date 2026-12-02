@@ -649,11 +649,11 @@ impl Core {
                 kind_str(c.kind)
             ));
         }
-        let engine = match spec.statement_dialect {
-            locus_core::query::types::SqlDialect::Mysql => Engine::Mysql,
-            locus_core::query::types::SqlDialect::Postgres => Engine::Postgres,
-            locus_core::query::types::SqlDialect::Sqlite => Engine::Sqlite,
-            _ => {
+        let engine = match c.kind {
+            DbKind::Mysql => Engine::Mysql,
+            DbKind::Postgres => Engine::Postgres,
+            DbKind::Sqlite => Engine::Sqlite,
+            DbKind::Oracle | DbKind::SqlServer | DbKind::Redis => {
                 return Err(format!(
                     "explain is not supported for {} yet",
                     kind_str(c.kind)

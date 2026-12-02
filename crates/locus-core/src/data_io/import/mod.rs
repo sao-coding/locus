@@ -1,7 +1,7 @@
 //! Import a CSV / TSV / spreadsheet file into a table.
 //!
 //! * `source`: streamed reading (encoding and delimiter detection, sheets)
-//! * `convert`: text cell ??canonical parameter text (numbers, booleans, dates)
+//! * `convert`: text cell → canonical parameter text (numbers, booleans, dates)
 //! * `infer`: column types from the preview, SQL type per engine
 //! * `sqlgen`: quoting, CREATE TABLE, multi-row INSERT per engine
 //! * `run`: the batched, cancellable import on one pinned session
@@ -27,7 +27,7 @@ pub struct TargetColumn {
     pub type_name: String,
 }
 
-/// Source column ??target column.
+/// Source column → target column.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ColumnMap {
     /// Index of the source column.

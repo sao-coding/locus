@@ -160,7 +160,7 @@ impl Locus {
             })
     }
 
-    /// DbKind badge of a connection (MariaDB once the server said so).
+    /// Engine badge of a connection (MariaDB once the server said so).
     pub(crate) fn conn_badge(&self, c: &SavedConnection, cx: &App) -> AnyElement {
         let maria = self
             .conn_version(&c.id)
@@ -185,7 +185,7 @@ impl Locus {
     }
 }
 
-/// "11.8.5-MariaDB-ubu2404" ??"MariaDB 11.8.5"; other strings are cut at 40 characters.
+/// "11.8.5-MariaDB-ubu2404" → "MariaDB 11.8.5"; other strings are cut at 40 characters.
 fn short_version(v: &str, kind: Option<DbKind>) -> String {
     let v = v.trim();
     if v.contains("MariaDB") {

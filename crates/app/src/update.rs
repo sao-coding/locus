@@ -1,5 +1,5 @@
 //! Updates in the app (logic: `locus_core::update::update`, `locus_core::update::update_install`). One `Updates`
-//! entity, a global: the status bar shows a hint when a newer release is known, Settings ??About
+//! entity, a global: the status bar shows a hint when a newer release is known, Settings › About
 //! shows the state and the next action.
 //!
 //! - Check: a little after start, so it never competes with the first frames, and only for the
@@ -343,7 +343,7 @@ impl Updates {
         }
     }
 
-    /// No status bar hint for this version any more (Settings ??About still shows it).
+    /// No status bar hint for this version any more (Settings › About still shows it).
     pub fn dismiss(&mut self, cx: &mut Context<Self>) {
         if let Some(v) = self.available().map(|r| r.version.clone()) {
             self.state.dismissed = Some(v);
@@ -363,7 +363,7 @@ impl Updates {
             .detach();
     }
 
-    /// One line for Settings ??About: what is known and when it was last checked.
+    /// One line for Settings › About: what is known and when it was last checked.
     pub fn summary(&self) -> String {
         let when = (self.state.last_check > 0)
             .then(|| locus_core::workspace::history::format_time(self.state.last_check));

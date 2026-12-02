@@ -5,15 +5,11 @@ use locus_core::query::plan::Engine;
 use locus_core::query::types::{StatementKind, classify, classify_script};
 
 fn explain_engine(kind: DbKind) -> Option<Engine> {
-    let spec = locus_core::connection::engine::spec(kind);
-    if !spec.supports_explain {
-        return None;
-    }
-    match spec.statement_dialect {
-        locus_core::query::types::SqlDialect::Mysql => Some(Engine::Mysql),
-        locus_core::query::types::SqlDialect::Postgres => Some(Engine::Postgres),
-        locus_core::query::types::SqlDialect::Sqlite => Some(Engine::Sqlite),
-        _ => None,
+    match kind {
+        DbKind::Mysql => Some(Engine::Mysql),
+        DbKind::Postgres => Some(Engine::Postgres),
+        DbKind::Sqlite => Some(Engine::Sqlite),
+        DbKind::Oracle | DbKind::SqlServer | DbKind::Redis => None,
     }
 }
 
@@ -85,7 +81,7 @@ impl Locus {
         tab.update(cx, |t, cx| t.open_find(replace, window, cx));
     }
 
-    /// DbKind of the active tab's connection when it can explain.
+    /// Engine of the active tab's connection when it can explain.
     pub(crate) fn explain_engine(&self, cx: &App) -> Option<Engine> {
         let tab = self.active_tab(cx);
         if tab.read(cx).diagram.is_some() || tab.read(cx).structure.is_some() {
@@ -110,14 +106,11 @@ impl Locus {
             crate::shell::toast::show(t!("error.no_connection").to_string(), cx);
             return;
         };
+        if analyze && conn.kind == DbKind::Sqlite {
+            crate::shell::toast::show(t!("sqlite.explain_no_analyze").to_string(), cx);
+            return;
+        }
         let Some(engine) = explain_engine(conn.kind) else {
-            if locus_core::connection::engine::spec(conn.kind).statement_dialect
-                == locus_core::query::types::SqlDialect::Sqlite
-                && analyze
-            {
-                crate::shell::toast::show(t!("sqlite.explain_no_analyze").to_string(), cx);
-                return;
-            }
             crate::shell::toast::show(t!("explain.unsupported_engine").to_string(), cx);
             return;
         };
