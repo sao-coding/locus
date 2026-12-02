@@ -621,7 +621,7 @@ mod tests {
     fn unicode_and_space_paths() {
         let f = Folder::new("Program Files\\Locus 測試 ünï").with("unins000.exe");
         assert_eq!(f.kinds(), (Install::Installer, Install::Installer));
-        let f = Folder::new("Mis Programas\\Locus 便攜 ü").with("sidecar.exe");
+        let f = Folder::new("My Apps\\Locus 便攜 ü").with("sidecar.exe");
         assert_eq!(f.kinds(), (Install::PortableZip, Install::PortableZip));
         let f = Folder::new("Téléchargements 下載");
         assert_eq!(f.kinds(), (Install::PortableZip, Install::SingleExe));
