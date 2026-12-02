@@ -81,7 +81,7 @@ listed for discoverability but are read by their owning lower-level crates.
 | `LOCUS_LANG` | string; unset | All | Overrides the interface language. A present empty string is an explicit value and resolves to English. |
 | `LOCUS_THEME` | string; unset | All | Pins theme to `light` or `dark`; empty is unset, and other values follow system appearance. |
 | `LOCUS_GLASS` | presence flag; unset | All | Enables the experimental glass surface; value `debug` also enables diagnostics. |
-| `LOCUS_SIDECAR` | path; unset | All | Sidecar executable path, checked before automatic discovery. |
+| `LOCUS_SIDECAR` | path; unset | All | Sidecar executable path, used instead of automatic discovery. A value that is not a file is an error (no fall back). |
 | `LOCUS_SYNTAX_LIMIT` | unsigned integer; `1048576` | All | Maximum SQL buffer size parsed for syntax highlighting, in bytes. |
 | `LOCUS_KEYLOG` | path; unset | `dev` feature | Appends key events to the specified file. |
 | `LOCUS_DEMO_ENV` | string; unset | `dev` feature | Assigns the environment label to the demo's second connection. |

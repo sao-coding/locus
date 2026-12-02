@@ -107,7 +107,8 @@ pub fn has_embedded_sidecar() -> bool {
 /// Where `sidecar.exe` is, first match wins:
 ///
 /// 1. `LOCUS_SIDECAR`, taken as given (the handshake still refuses a
-///    mismatch, with the reason).
+///    mismatch, with the reason). Set to something that is not a file, it is
+///    an error, not a fall through.
 /// 2. `sidecar.exe` next to `locus.exe` (installer, portable zip). Nothing
 ///    is unpacked then.
 /// 3. The copy embedded in `locus.exe` (single-file exe only), unpacked once
@@ -177,8 +178,15 @@ fn resolve_sidecar(
             locus_log::info!(SIDECAR_LOG => "using sidecar path={} reason=LOCUS_SIDECAR", c.display());
             return Ok(c);
         }
-        locus_log::warn!(SIDECAR_LOG => "ignoring LOCUS_SIDECAR path={} reason=not_a_file", c.display());
-        tried.push(c.display().to_string());
+        // Set on purpose: running another sidecar instead would hide the mistake.
+        locus_log::error!(SIDECAR_LOG => "LOCUS_SIDECAR is not a file path={}", c.display());
+        return Err(DbError::new(
+            ErrorKind::Internal,
+            format!(
+                "LOCUS_SIDECAR is set to {}, which is not a file: fix or unset it",
+                c.display()
+            ),
+        ));
     }
     let embedded = embedded.filter(|b| !b.is_empty());
     if let Some(dir) = exe_dir {
@@ -344,99 +352,269 @@ mod sidecar_embed_tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    #[test]
-    fn resolution_order_env_then_exe_dir_then_embedded() {
-        let d = temp("order");
-        let env_file = d.join("env.exe");
-        let exe_dir = d.join("bin");
-        std::fs::create_dir_all(&exe_dir).unwrap();
-        std::fs::write(&env_file, b"e").unwrap();
-        std::fs::write(exe_dir.join("sidecar.exe"), b"n").unwrap();
-        let ex = d.join("ex");
-        let dev = d.join("dev").join("sidecar.exe");
-        let r = |env: Option<&std::ffi::OsStr>| {
-            resolve_sidecar(env, Some(&exe_dir), Some(b"emb"), Some(&ex), &dev, &|_| {
-                Ok(())
-            })
-            .unwrap()
-        };
-        assert_eq!(r(Some(env_file.as_os_str())), env_file);
-        assert_eq!(r(None), exe_dir.join("sidecar.exe"));
-        // Found beside the exe: nothing was unpacked.
-        assert!(!ex.exists());
-        std::fs::remove_file(exe_dir.join("sidecar.exe")).unwrap();
-        let p = r(None);
-        assert!(p.starts_with(&ex) && p.is_file());
-        let _ = std::fs::remove_dir_all(&d);
+    /// A throwaway layout for [`resolve_sidecar`], with every input passed in (no
+    /// `current_exe`, no `LOCUS_SIDECAR`, no `%LOCALAPPDATA%`): `bin\` is the exe's folder,
+    /// `ex\` where an embedded copy is unpacked, `dev\sidecar.exe` the checkout's build.
+    /// Nothing exists until a test puts it there.
+    struct Layout {
+        root: PathBuf,
+        exe_dir: PathBuf,
+        ex: PathBuf,
+        dev: PathBuf,
     }
 
-    /// The installer and portable zip build: no embedded copy.
+    impl Layout {
+        fn new(tag: &str) -> Self {
+            let root = temp(&format!("res-{tag}"));
+            let exe_dir = root.join("bin");
+            std::fs::create_dir_all(&exe_dir).unwrap();
+            Layout {
+                ex: root.join("ex"),
+                dev: root.join("dev").join("sidecar.exe"),
+                exe_dir,
+                root,
+            }
+        }
+
+        fn beside(&self) -> PathBuf {
+            self.exe_dir.join("sidecar.exe")
+        }
+
+        fn env_file(&self) -> PathBuf {
+            self.root.join("custom").join("my-sidecar.exe")
+        }
+
+        fn put(&self, p: &Path) -> PathBuf {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"file").unwrap();
+            p.to_path_buf()
+        }
+
+        /// Every candidate present.
+        fn full(tag: &str) -> Self {
+            let l = Layout::new(tag);
+            l.put(&l.beside());
+            l.put(&l.env_file());
+            l.put(&l.dev);
+            l
+        }
+
+        fn resolve(&self, env: Option<&Path>, embedded: Option<&[u8]>) -> Result<PathBuf, DbError> {
+            resolve_sidecar(
+                env.map(Path::as_os_str),
+                Some(&self.exe_dir),
+                embedded,
+                Some(&self.ex),
+                &self.dev,
+                &|_| Ok(()),
+            )
+        }
+
+        fn unpacked(&self) -> bool {
+            self.ex.exists()
+        }
+    }
+
+    impl Drop for Layout {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    // 1. LOCUS_SIDECAR
+
     #[test]
-    fn without_embedded_copy_beside_exe_then_dev_build_then_clear_error() {
-        let d = temp("noemb");
-        let exe_dir = d.join("bin");
-        std::fs::create_dir_all(&exe_dir).unwrap();
-        let ex = d.join("ex");
-        let dev = d.join("dev").join("sidecar.exe");
-        let r = || resolve_sidecar(None, Some(&exe_dir), None, Some(&ex), &dev, &|_| Ok(()));
+    fn env_var_wins_over_the_sidecar_beside_the_exe() {
+        let l = Layout::full("env-wins");
+        let env = l.env_file();
+        assert_eq!(l.resolve(Some(&env), Some(b"emb")).unwrap(), env);
+        assert_eq!(l.resolve(Some(&env), None).unwrap(), env);
+        assert!(!l.unpacked());
+    }
 
-        std::fs::write(exe_dir.join("sidecar.exe"), b"n").unwrap();
-        assert_eq!(r().unwrap(), exe_dir.join("sidecar.exe"));
-        std::fs::remove_file(exe_dir.join("sidecar.exe")).unwrap();
+    #[test]
+    fn env_var_pointing_at_a_missing_file_is_an_error() {
+        // Everything else is there: it is still an error, not a fall through.
+        let l = Layout::full("env-missing");
+        let missing = l.root.join("nope").join("sidecar.exe");
+        let e = l.resolve(Some(&missing), Some(b"emb")).unwrap_err();
+        assert!(e.message.contains("LOCUS_SIDECAR"), "{}", e.message);
+        assert!(e.message.contains("not a file"), "{}", e.message);
+        assert!(
+            e.message.contains(&missing.display().to_string()),
+            "{}",
+            e.message
+        );
+        assert!(!l.unpacked());
+    }
 
-        let e = r().unwrap_err();
+    #[test]
+    fn env_var_pointing_at_a_folder_is_an_error() {
+        let l = Layout::full("env-dir");
+        let e = l.resolve(Some(&l.exe_dir), None).unwrap_err();
+        assert!(e.message.contains("LOCUS_SIDECAR"), "{}", e.message);
+    }
+
+    #[test]
+    fn env_var_is_never_probed() {
+        let l = Layout::full("env-probe");
+        let env = l.env_file();
+        let p = resolve_sidecar(
+            Some(env.as_os_str()),
+            Some(&l.exe_dir),
+            Some(b"emb"),
+            Some(&l.ex),
+            &l.dev,
+            &|_| panic!("probed"),
+        )
+        .unwrap();
+        assert_eq!(p, env);
+    }
+
+    // 2. sidecar.exe beside the exe
+
+    #[test]
+    fn beside_the_exe_wins_over_the_embedded_copy_and_nothing_is_unpacked() {
+        let l = Layout::new("beside-wins");
+        let beside = l.put(&l.beside());
+        l.put(&l.dev);
+        assert_eq!(l.resolve(None, Some(b"emb")).unwrap(), beside);
+        assert!(!l.unpacked(), "found beside the exe: no temp extraction");
+    }
+
+    #[test]
+    fn beside_the_exe_without_an_embedded_copy() {
+        let l = Layout::new("beside-plain");
+        let beside = l.put(&l.beside());
+        l.put(&l.dev);
+        assert_eq!(l.resolve(None, None).unwrap(), beside);
+        assert!(!l.unpacked());
+    }
+
+    #[test]
+    fn stale_sidecar_beside_the_exe_gives_way_to_the_embedded_copy() {
+        let l = Layout::new("stale-emb");
+        l.put(&l.beside());
+        let stale = |_: &Path| Err(DbError::new(ErrorKind::Internal, "build 0.0.1"));
+        let p = resolve_sidecar(
+            None,
+            Some(&l.exe_dir),
+            Some(b"emb"),
+            Some(&l.ex),
+            &l.dev,
+            &stale,
+        )
+        .unwrap();
+        assert!(p.starts_with(&l.ex), "{}", p.display());
+        assert_eq!(std::fs::read(&p).unwrap(), b"emb");
+    }
+
+    #[test]
+    fn stale_sidecar_beside_the_exe_is_still_used_without_an_embedded_copy() {
+        // Nothing to fall back on: the handshake then reports the mismatch.
+        let l = Layout::new("stale-plain");
+        let beside = l.put(&l.beside());
+        l.put(&l.dev);
+        let stale = |_: &Path| Err(DbError::new(ErrorKind::Internal, "build 0.0.1"));
+        let p = resolve_sidecar(None, Some(&l.exe_dir), None, Some(&l.ex), &l.dev, &stale).unwrap();
+        assert_eq!(p, beside);
+        assert!(!l.unpacked());
+    }
+
+    #[test]
+    fn no_exe_folder_skips_that_step() {
+        let l = Layout::new("no-exe-dir");
+        l.put(&l.beside());
+        let dev = l.put(&l.dev);
+        let p = resolve_sidecar(None, None, None, Some(&l.ex), &l.dev, &|_| Ok(())).unwrap();
+        assert_eq!(p, dev);
+    }
+
+    // 3. The embedded copy (only the `embed-sidecar` build hands one over)
+
+    #[test]
+    fn embedded_copy_is_unpacked_when_nothing_is_beside_the_exe() {
+        let l = Layout::new("emb");
+        l.put(&l.dev);
+        let p = l.resolve(None, Some(b"embedded bytes")).unwrap();
+        assert!(p.starts_with(&l.ex), "{}", p.display());
+        assert_eq!(std::fs::read(&p).unwrap(), b"embedded bytes");
+    }
+
+    #[test]
+    fn without_the_feature_nothing_is_unpacked() {
+        // A build without `embed-sidecar` hands over nothing (None), or at most an empty
+        // slice, which counts as nothing.
+        for embedded in [None, Some(&b""[..])] {
+            let l = Layout::new("no-feature");
+            let dev = l.put(&l.dev);
+            assert_eq!(l.resolve(None, embedded).unwrap(), dev);
+            assert!(!l.unpacked());
+        }
+    }
+
+    #[test]
+    fn empty_bytes_are_not_stored_as_an_embedded_copy() {
+        set_embedded_sidecar(&[]);
+        assert!(!has_embedded_sidecar());
+    }
+
+    #[test]
+    fn embedded_copy_without_a_folder_to_unpack_into_is_an_error() {
+        let l = Layout::new("emb-no-dir");
+        l.put(&l.dev);
+        let e = resolve_sidecar(None, Some(&l.exe_dir), Some(b"emb"), None, &l.dev, &|_| {
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(e.message.contains("LOCALAPPDATA"), "{}", e.message);
+    }
+
+    // 4. The dev build
+
+    #[test]
+    fn embedded_copy_wins_over_the_dev_build() {
+        let l = Layout::new("emb-over-dev");
+        l.put(&l.dev);
+        let p = l.resolve(None, Some(b"emb")).unwrap();
+        assert!(p.starts_with(&l.ex), "{}", p.display());
+    }
+
+    #[test]
+    fn dev_build_is_the_last_resort() {
+        let l = Layout::new("dev");
+        let dev = l.put(&l.dev);
+        assert_eq!(l.resolve(None, None).unwrap(), dev);
+    }
+
+    // 5. Nothing found
+
+    #[test]
+    fn nothing_found_is_a_clear_error() {
+        let l = Layout::new("none");
+        let e = l.resolve(None, None).unwrap_err();
+        assert!(
+            e.message.starts_with("sidecar.exe not found"),
+            "{}",
+            e.message
+        );
         assert!(
             e.message.contains("same folder as locus.exe"),
             "{}",
             e.message
         );
-        assert!(e.message.contains("bin"), "{}", e.message);
-
-        std::fs::create_dir_all(dev.parent().unwrap()).unwrap();
-        std::fs::write(&dev, b"d").unwrap();
-        assert_eq!(r().unwrap(), dev);
+        // It lists where it looked: beside the exe, then the dev build.
         assert!(
-            !ex.exists(),
-            "nothing is ever unpacked without an embedded copy"
+            e.message.contains(&l.beside().display().to_string()),
+            "{}",
+            e.message
         );
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn stale_sidecar_next_to_the_exe_gives_way_to_the_embedded_one() {
-        let d = temp("stale");
-        let exe_dir = d.join("bin");
-        std::fs::create_dir_all(&exe_dir).unwrap();
-        let beside = exe_dir.join("sidecar.exe");
-        std::fs::write(&beside, b"old").unwrap();
-        let ex = d.join("ex");
-        let dev = d.join("dev").join("sidecar.exe");
-        let stale = |_: &Path| Err(DbError::new(ErrorKind::Internal, "build 0.0.1"));
-
-        let p =
-            resolve_sidecar(None, Some(&exe_dir), Some(b"emb"), Some(&ex), &dev, &stale).unwrap();
-        assert!(p.starts_with(&ex), "{}", p.display());
-        assert_eq!(std::fs::read(&p).unwrap(), b"emb");
-
-        // No embedded copy: still the one next to the exe (the handshake
-        // then reports the mismatch).
-        let p = resolve_sidecar(None, Some(&exe_dir), None, Some(&ex), &dev, &stale).unwrap();
-        assert_eq!(p, beside);
-
-        // LOCUS_SIDECAR is never probed.
-        let env_file = d.join("env.exe");
-        std::fs::write(&env_file, b"e").unwrap();
-        let p = resolve_sidecar(
-            Some(env_file.as_os_str()),
-            Some(&exe_dir),
-            Some(b"emb"),
-            Some(&ex),
-            &dev,
-            &|_| panic!("probed"),
-        )
-        .unwrap();
-        assert_eq!(p, env_file);
-        let _ = std::fs::remove_dir_all(&d);
+        assert!(
+            e.message.contains(&l.dev.display().to_string()),
+            "{}",
+            e.message
+        );
+        assert!(!l.unpacked());
     }
 }
 

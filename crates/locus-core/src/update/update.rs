@@ -483,55 +483,177 @@ mod tests {
         );
     }
 
+    /// A folder holding `locus.exe` (never created: detection only looks at its neighbours),
+    /// removed when dropped.
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(rel: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("locus-kind-{}", std::process::id()));
+            let d = root.join(rel);
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            Folder(d)
+        }
+
+        fn exe(&self) -> PathBuf {
+            self.0.join("locus.exe")
+        }
+
+        fn with(self, file: &str) -> Self {
+            std::fs::write(self.0.join(file), b"").unwrap();
+            self
+        }
+
+        /// The kind for the plain build and for the `embed-sidecar` build.
+        fn kinds(&self) -> (Install, Install) {
+            (
+                Install::of(&self.exe(), &[], false),
+                Install::of(&self.exe(), &[], true),
+            )
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    // One test per flavour.
+
     #[test]
-    fn install_kind_from_the_exe_path() {
-        let of = |p: &str, roots: &[PathBuf]| Install::of(Path::new(p), roots, true);
+    fn scoop_by_its_apps_folder() {
+        for embedded in [false, true] {
+            assert_eq!(
+                Install::of(
+                    Path::new(r"C:\Users\me\scoop\apps\locus\current\locus.exe"),
+                    &[],
+                    embedded
+                ),
+                Install::Scoop
+            );
+        }
+        // Forward slashes and another case are the same path.
         assert_eq!(
-            of(r"C:\Users\me\scoop\apps\locus\current\locus.exe", &[]),
-            Install::Scoop
-        );
-        assert_eq!(
-            of(
-                r"D:\tools\apps\locus\0.1.2\locus.exe",
-                &[PathBuf::from(r"D:\Tools\")]
+            Install::of(
+                Path::new("C:/Users/me/Scoop/Apps/locus/current/locus.exe"),
+                &[],
+                true
             ),
             Install::Scoop
         );
+        // A custom root (`SCOOP` / `SCOOP_GLOBAL`), any case, with or without the slash.
+        for root in [r"D:\Tools\", r"d:\tools"] {
+            assert_eq!(
+                Install::of(
+                    Path::new(r"D:\tools\apps\locus\0.1.2\locus.exe"),
+                    &[PathBuf::from(root)],
+                    true
+                ),
+                Install::Scoop
+            );
+        }
+        // An empty root matches nothing.
+        assert_eq!(
+            Install::of(Path::new(r"D:\apps\locus.exe"), &[PathBuf::new()], true),
+            Install::SingleExe
+        );
+    }
+
+    #[test]
+    fn installer_by_its_uninstaller() {
+        let f = Folder::new("installer")
+            .with("unins000.exe")
+            .with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::Installer, Install::Installer));
+    }
+
+    #[test]
+    fn single_exe_is_the_embedded_build_alone() {
+        let f = Folder::new("single");
+        assert_eq!(f.kinds().1, Install::SingleExe);
+    }
+
+    #[test]
+    fn portable_zip_is_the_plain_build_with_its_sidecar() {
+        let f = Folder::new("zip").with("sidecar.exe");
+        assert_eq!(f.kinds().0, Install::PortableZip);
+    }
+
+    // Edge cases.
+
+    #[test]
+    fn scoop_wins_over_an_uninstaller_in_its_folder() {
+        let f = Folder::new(r"scoop\apps\locus\current")
+            .with("unins000.exe")
+            .with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::Scoop, Install::Scoop));
+    }
+
+    #[test]
+    fn single_exe_build_beside_a_sidecar_is_treated_as_the_zip() {
+        // Someone dropped the single exe into a zip folder: updating from the zip keeps the
+        // folder consistent (and drops the embedded copy).
+        let f = Folder::new("single-in-zip").with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::PortableZip));
+    }
+
+    #[test]
+    fn plain_build_alone_is_the_zip_kind() {
+        // The zip's locus.exe whose sidecar.exe was deleted, or a dev build: the zip update
+        // brings the sidecar back.
+        let f = Folder::new("plain-alone");
+        assert_eq!(f.kinds().0, Install::PortableZip);
+    }
+
+    #[test]
+    fn other_files_named_like_markers_do_not_count() {
+        // A folder named unins000.exe, or an uninstaller of another number, is not ours.
+        let f = Folder::new("not-markers");
+        std::fs::create_dir_all(f.0.join("unins000.exe")).unwrap();
+        std::fs::create_dir_all(f.0.join("sidecar.exe")).unwrap();
+        std::fs::write(f.0.join("unins001.exe"), b"").unwrap();
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::SingleExe));
+    }
+
+    #[test]
+    fn unicode_and_space_paths() {
+        let f = Folder::new("Program Files\\Locus 測試 ünï").with("unins000.exe");
+        assert_eq!(f.kinds(), (Install::Installer, Install::Installer));
+        let f = Folder::new("Mis Programas\\Locus 便攜 ü").with("sidecar.exe");
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::PortableZip));
+        let f = Folder::new("Téléchargements 下載");
+        assert_eq!(f.kinds(), (Install::PortableZip, Install::SingleExe));
+        // Scoop under a user name with spaces and non-ASCII letters; a custom root likewise,
+        // compared without case (Ü vs ü).
+        assert_eq!(
+            Install::of(
+                Path::new(r"C:\Users\Jürgen Ö 用户\scoop\apps\locus\current\locus.exe"),
+                &[],
+                true
+            ),
+            Install::Scoop
+        );
+        assert_eq!(
+            Install::of(
+                Path::new(r"E:\Werkzeug Ü\apps\locus\1.0.0\locus.exe"),
+                &[PathBuf::from(r"e:\werkzeug ü")],
+                false
+            ),
+            Install::Scoop
+        );
+    }
+
+    #[test]
+    fn who_updates_each_kind() {
         assert_eq!(Install::Scoop.command(), Some("scoop update locus"));
         for k in [Install::SingleExe, Install::PortableZip, Install::Installer] {
-            assert_eq!(k.command(), None);
+            assert_eq!(k.command(), None, "{k:?}");
         }
         assert!(Install::SingleExe.swaps_in_place() && Install::PortableZip.swaps_in_place());
         assert!(!Install::Installer.swaps_in_place() && !Install::Scoop.swaps_in_place());
     }
-
-    /// Single exe vs portable zip vs installer, from the embedded sidecar and the files next to
-    /// `locus.exe`.
-    #[test]
-    fn install_kind_from_the_build_and_its_folder() {
-        let d = std::env::temp_dir().join(format!("locus-install-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        let exe = d.join("locus.exe");
-        let of = |embedded| Install::of(&exe, &[], embedded);
-
-        // Nothing beside it: the embedded build is the single exe; a build without the
-        // sidecar is the zip's locus.exe (or a dev build).
-        assert_eq!(of(true), Install::SingleExe);
-        assert_eq!(of(false), Install::PortableZip);
-
-        // The zip layout: sidecar.exe beside it, whichever build this is.
-        std::fs::write(d.join("sidecar.exe"), b"").unwrap();
-        assert_eq!(of(false), Install::PortableZip);
-        assert_eq!(of(true), Install::PortableZip);
-
-        // The installer's uninstaller wins over everything but Scoop.
-        std::fs::write(d.join("unins000.exe"), b"").unwrap();
-        assert_eq!(of(false), Install::Installer);
-        assert_eq!(of(true), Install::Installer);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
     /// Real request to GitHub: `cargo test -p locus-core -- --ignored update_check_live`.
     #[test]
     #[ignore = "network"]

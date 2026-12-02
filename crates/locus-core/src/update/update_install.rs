@@ -35,14 +35,33 @@ pub const PUBLIC_KEY: &str = "RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0
 /// Larger downloads are refused (a release exe is tens of MB).
 const MAX_SIZE: u64 = 512 << 20;
 
-/// Release file that updates a copy installed as `install`.
-pub fn asset_name(version: &str, install: Install) -> Option<String> {
-    match install {
-        Install::SingleExe => Some(format!("locus-{version}-windows-x64.exe")),
-        Install::PortableZip => Some(format!("locus-{version}-windows-x64-portable.zip")),
-        Install::Installer => Some(format!("locus-{version}-windows-x64-setup.exe")),
-        Install::Scoop => None,
-    }
+/// The release files that update one kind of copy, as named on the release page (release.yml
+/// makes all three for every kind and checks they are there before publishing).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asset {
+    /// What is downloaded and installed.
+    pub file: String,
+    /// Its minisign signature, checked before the file is kept.
+    pub minisig: String,
+    /// Its SHA-256, for people checking by hand; the updater relies on the signature.
+    pub sha256: String,
+}
+
+/// The release files that update a copy installed as `install`; `None` for Scoop. Only ever
+/// this kind's file: a release without it fails the download, it never falls back to
+/// another kind's file.
+pub fn asset(version: &str, install: Install) -> Option<Asset> {
+    let file = match install {
+        Install::SingleExe => format!("locus-{version}-windows-x64.exe"),
+        Install::PortableZip => format!("locus-{version}-windows-x64-portable.zip"),
+        Install::Installer => format!("locus-{version}-windows-x64-setup.exe"),
+        Install::Scoop => return None,
+    };
+    Some(Asset {
+        minisig: format!("{file}.minisig"),
+        sha256: format!("{file}.sha256"),
+        file,
+    })
 }
 
 /// The files a portable zip copy is made of, replaced together.
@@ -116,7 +135,41 @@ impl std::fmt::Display for DlError {
 /// installs: the file, or for the portable zip the folder it was unpacked into. A file already
 /// downloaded and still valid is reused. Blocking (network): call it off the UI thread.
 pub fn download(version: &str, install: Install, progress: &Progress) -> Result<PathBuf, DlError> {
-    let file = download_file(version, install, progress)?;
+    let dir = updates_dir().ok_or_else(|| DlError::Failed("LOCALAPPDATA is not set".into()))?;
+    let source = GitHub(crate::update::update::agent_with(None));
+    download_in(&dir, &source, PUBLIC_KEY, version, install, progress)
+}
+
+/// Where release files come from: GitHub, or a stand-in in tests.
+trait Source {
+    /// A small text file (a signature): the HTTP status and the body.
+    fn text(&self, url: &str) -> Result<(u16, String), String>;
+    /// A release file, written to `to`; an error for anything but 200.
+    fn file(&self, url: &str, to: &Path, progress: &Progress) -> Result<(), String>;
+}
+
+struct GitHub(ureq::Agent);
+
+impl Source for GitHub {
+    fn text(&self, url: &str) -> Result<(u16, String), String> {
+        crate::update::update::get(&self.0, url, "*/*")
+    }
+
+    fn file(&self, url: &str, to: &Path, progress: &Progress) -> Result<(), String> {
+        fetch(&self.0, url, to, progress)
+    }
+}
+
+/// [`download`] with the folder, the source and the signing key passed in.
+fn download_in(
+    dir: &Path,
+    source: &dyn Source,
+    key: &str,
+    version: &str,
+    install: Install,
+    progress: &Progress,
+) -> Result<PathBuf, DlError> {
+    let file = download_file(dir, source, key, version, install, progress)?;
     if install != Install::PortableZip {
         return Ok(file);
     }
@@ -187,16 +240,28 @@ fn suffixed(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(s)
 }
 
-fn download_file(version: &str, install: Install, progress: &Progress) -> Result<PathBuf, DlError> {
+/// Fetches `install`'s release file into `dir` and keeps it only when its signature checks out
+/// with `key`; a valid file already there is reused.
+fn download_file(
+    dir: &Path,
+    source: &dyn Source,
+    key: &str,
+    version: &str,
+    install: Install,
+    progress: &Progress,
+) -> Result<PathBuf, DlError> {
     let failed = |e: String| DlError::Failed(e);
-    let name = asset_name(version, install)
+    let Asset {
+        file: name,
+        minisig,
+        ..
+    } = asset(version, install)
         .ok_or_else(|| failed("this copy is updated by its package manager".into()))?;
-    let dir = updates_dir().ok_or_else(|| failed("LOCALAPPDATA is not set".into()))?;
-    std::fs::create_dir_all(&dir).map_err(|e| failed(format!("{}: {e}", dir.display())))?;
+    std::fs::create_dir_all(dir).map_err(|e| failed(format!("{}: {e}", dir.display())))?;
     let target = dir.join(&name);
-    let sig_path = dir.join(format!("{name}.minisig"));
+    let sig_path = dir.join(&minisig);
     if let (Ok(data), Ok(sig)) = (std::fs::read(&target), std::fs::read_to_string(&sig_path))
-        && verify(&data, &sig, &name, version).is_ok()
+        && verify_with(key, &data, &sig, &name, version).is_ok()
     {
         let n = data.len() as u64;
         progress.total.store(n, Ordering::Relaxed);
@@ -211,14 +276,11 @@ fn download_file(version: &str, install: Install, progress: &Progress) -> Result
     }
 
     locus_log::info!(LOG => "update download started version={} asset={}", version, name);
-    let agent = crate::update::update::agent_with(None);
-    // The signature first: a release without one is not downloaded at all.
-    let sig = match crate::update::update::get(
-        &agent,
-        &release_url(version, &format!("{name}.minisig")),
-        "*/*",
-    )
-    .map_err(failed)?
+    // The signature first: a release without one (made before signing, or missing this kind's
+    // file) is not downloaded at all.
+    let sig = match source
+        .text(&release_url(version, &minisig))
+        .map_err(failed)?
     {
         (200, body) => body,
         (404, _) => {
@@ -229,11 +291,12 @@ fn download_file(version: &str, install: Install, progress: &Progress) -> Result
     };
 
     let part = dir.join(format!("{name}.part"));
-    let result = fetch(&agent, &release_url(version, &name), &part, progress)
+    let result = source
+        .file(&release_url(version, &name), &part, progress)
         .map_err(failed)
         .and_then(|()| {
             let data = std::fs::read(&part).map_err(|e| failed(e.to_string()))?;
-            verify(&data, &sig, &name, version).map_err(|e| {
+            verify_with(key, &data, &sig, &name, version).map_err(|e| {
                 locus_log::error!(
                     LOG => "update signature verification failed version={} asset={} err={}",
                     version,
@@ -294,14 +357,19 @@ fn fetch(agent: &ureq::Agent, url: &str, to: &Path, progress: &Progress) -> Resu
 /// (one still running, an old sidecar, stays until a later start), and downloads that are not
 /// for `keep` (the newer version still waiting, if any), unpacked folders included.
 pub fn cleanup(keep: Option<&str>) {
-    if let Some(dir) = std::env::current_exe()
+    let exe_dir = std::env::current_exe()
         .ok()
-        .and_then(|e| e.parent().map(Path::to_path_buf))
-    {
-        remove_old_files(&dir);
+        .and_then(|e| e.parent().map(Path::to_path_buf));
+    cleanup_in(exe_dir.as_deref(), updates_dir().as_deref(), keep);
+}
+
+/// [`cleanup`] with the exe's folder and the updates folder passed in.
+fn cleanup_in(exe_dir: Option<&Path>, updates: Option<&Path>, keep: Option<&str>) {
+    if let Some(dir) = exe_dir {
+        remove_old_files(dir);
     }
-    let Some(dir) = updates_dir() else { return };
-    let Ok(entries) = std::fs::read_dir(&dir) else {
+    let Some(dir) = updates else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     let prefix = keep.map(|v| format!("locus-{v}-"));
@@ -517,25 +585,421 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
         assert!(minisign_verify::PublicKey::from_base64(PUBLIC_KEY).is_ok());
     }
 
+    fn asset_of(version: &str, install: Install) -> Asset {
+        asset(version, install).unwrap()
+    }
+
     #[test]
-    fn asset_per_install_kind() {
-        assert_eq!(
-            asset_name("0.2.0", Install::SingleExe).as_deref(),
-            Some("locus-0.2.0-windows-x64.exe")
-        );
-        assert_eq!(
-            asset_name("0.2.0", Install::PortableZip).as_deref(),
-            Some("locus-0.2.0-windows-x64-portable.zip")
-        );
-        assert_eq!(
-            asset_name("0.2.0-rc.1", Install::Installer).as_deref(),
-            Some("locus-0.2.0-rc.1-windows-x64-setup.exe")
-        );
-        assert_eq!(asset_name("0.2.0", Install::Scoop), None);
+    fn single_exe_asset() {
+        let a = asset_of("0.2.0", Install::SingleExe);
+        assert_eq!(a.file, "locus-0.2.0-windows-x64.exe");
+        assert_eq!(a.minisig, "locus-0.2.0-windows-x64.exe.minisig");
+        assert_eq!(a.sha256, "locus-0.2.0-windows-x64.exe.sha256");
+    }
+
+    #[test]
+    fn portable_zip_asset() {
+        let a = asset_of("0.2.0", Install::PortableZip);
+        assert_eq!(a.file, "locus-0.2.0-windows-x64-portable.zip");
+        assert_eq!(a.minisig, "locus-0.2.0-windows-x64-portable.zip.minisig");
+        assert_eq!(a.sha256, "locus-0.2.0-windows-x64-portable.zip.sha256");
+    }
+
+    #[test]
+    fn installer_asset() {
+        let a = asset_of("0.2.0-rc.1", Install::Installer);
+        assert_eq!(a.file, "locus-0.2.0-rc.1-windows-x64-setup.exe");
+        assert_eq!(a.minisig, "locus-0.2.0-rc.1-windows-x64-setup.exe.minisig");
+        assert_eq!(a.sha256, "locus-0.2.0-rc.1-windows-x64-setup.exe.sha256");
+    }
+
+    #[test]
+    fn scoop_has_no_asset() {
+        assert_eq!(asset("0.2.0", Install::Scoop), None);
+        let d = temp("scoop-dl");
+        let src = FakeRelease::default();
+        let e = download_in(
+            &d,
+            &src,
+            TEST_KEY,
+            "9.9.9",
+            Install::Scoop,
+            &Progress::default(),
+        )
+        .unwrap_err();
+        assert!(matches!(e, DlError::Failed(m) if m.contains("package manager")));
+        assert!(src.asked().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn every_kind_has_its_own_files() {
+        let kinds = [Install::SingleExe, Install::PortableZip, Install::Installer];
+        let files: Vec<String> = kinds.iter().map(|k| asset_of("1.0.0", *k).file).collect();
+        for (i, f) in files.iter().enumerate() {
+            assert_eq!(files.iter().filter(|g| *g == f).count(), 1, "{f}");
+            // The names release.yml gives the files ("$base.exe", "$base-portable.zip",
+            // "$base-setup.exe" with $base = locus-<v>-windows-x64).
+            let base = "locus-1.0.0-windows-x64";
+            assert_eq!(
+                *f,
+                [
+                    format!("{base}.exe"),
+                    format!("{base}-portable.zip"),
+                    format!("{base}-setup.exe")
+                ][i]
+            );
+        }
         assert_eq!(
             release_url("0.2.0", "locus-0.2.0-windows-x64.exe"),
             "https://github.com/sao-coding/locus/releases/download/v0.2.0/locus-0.2.0-windows-x64.exe"
         );
+    }
+
+    /// A release on a stand-in for GitHub: file name -> bytes. Records what was asked for.
+    #[derive(Default)]
+    struct FakeRelease {
+        files: std::collections::HashMap<String, Vec<u8>>,
+        asked: std::cell::RefCell<Vec<String>>,
+    }
+
+    impl FakeRelease {
+        fn with(mut self, name: &str, data: &[u8]) -> Self {
+            self.files.insert(name.to_string(), data.to_vec());
+            self
+        }
+
+        /// `name` and its signature by `signer`, trusted comment for `version`.
+        fn signed(self, signer: &TestSigner, name: &str, version: &str, data: &[u8]) -> Self {
+            let sig = signer.sign(data, &format!("file:{name} version:{version}"));
+            self.with(name, data)
+                .with(&format!("{name}.minisig"), sig.as_bytes())
+        }
+
+        fn lookup(&self, url: &str) -> Option<&Vec<u8>> {
+            self.asked.borrow_mut().push(url.to_string());
+            let name = url.rsplit('/').next().unwrap();
+            self.files.get(name)
+        }
+
+        fn asked(&self) -> Vec<String> {
+            self.asked
+                .borrow()
+                .iter()
+                .map(|u| u.rsplit('/').next().unwrap().to_string())
+                .collect()
+        }
+    }
+
+    impl Source for FakeRelease {
+        fn text(&self, url: &str) -> Result<(u16, String), String> {
+            Ok(match self.lookup(url) {
+                Some(b) => (200, String::from_utf8(b.clone()).unwrap()),
+                None => (404, String::new()),
+            })
+        }
+
+        fn file(&self, url: &str, to: &Path, _: &Progress) -> Result<(), String> {
+            match self.lookup(url) {
+                Some(b) => std::fs::write(to, b).map_err(|e| e.to_string()),
+                None => Err("GitHub answered 404 for the download".into()),
+            }
+        }
+    }
+
+    /// Minisign signatures from a throwaway key, made here: the prehashed `ED` form that
+    /// `minisign -S` writes (BLAKE2b-512 of the file signed with Ed25519, then the signature
+    /// and the trusted comment signed again).
+    struct TestSigner {
+        key: ed25519_dalek::SigningKey,
+        id: [u8; 8],
+    }
+
+    impl TestSigner {
+        fn new(seed: u8) -> Self {
+            TestSigner {
+                key: ed25519_dalek::SigningKey::from_bytes(&[seed; 32]),
+                id: [seed, 1, 2, 3, 4, 5, 6, 7],
+            }
+        }
+
+        fn public(&self) -> String {
+            use base64::Engine;
+            let mut b = b"Ed".to_vec();
+            b.extend(self.id);
+            b.extend(self.key.verifying_key().to_bytes());
+            base64::engine::general_purpose::STANDARD.encode(b)
+        }
+
+        fn sign(&self, data: &[u8], trusted: &str) -> String {
+            use base64::Engine;
+            use blake2::Digest;
+            use ed25519_dalek::Signer;
+            let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+            let hash = blake2::Blake2b512::digest(data);
+            let sig = self.key.sign(&hash).to_bytes();
+            let mut line = b"ED".to_vec();
+            line.extend(self.id);
+            line.extend(sig);
+            let mut global = sig.to_vec();
+            global.extend(trusted.as_bytes());
+            let global = self.key.sign(&global).to_bytes();
+            format!(
+                "untrusted comment: test key\n{}\ntrusted comment: {trusted}\n{}\n",
+                b64(&line),
+                b64(&global)
+            )
+        }
+    }
+
+    #[test]
+    fn test_signer_makes_signatures_the_check_accepts() {
+        let s = TestSigner::new(9);
+        let sig = s.sign(b"data", "file:a version:1.0.0");
+        assert_eq!(
+            verify_with(&s.public(), b"data", &sig, "a", "1.0.0"),
+            Ok(())
+        );
+        assert!(verify_with(&s.public(), b"datA", &sig, "a", "1.0.0").is_err());
+        assert!(verify_with(&TestSigner::new(8).public(), b"data", &sig, "a", "1.0.0").is_err());
+    }
+
+    fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, data) in entries {
+            w.start_file(*name, opts).unwrap();
+            w.write_all(data).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    const ZIP: &str = "locus-9.9.9-windows-x64-portable.zip";
+
+    fn good_zip() -> Vec<u8> {
+        zip_bytes(&[
+            ("locus.exe", b"new app"),
+            ("sidecar.exe", b"new sidecar"),
+            ("LICENSE", b"agpl"),
+        ])
+    }
+
+    /// Every file in `dir`, sorted.
+    fn listing(dir: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .map(|r| {
+                r.flatten()
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn portable_update_checks_the_signature_then_unpacks_the_two_exes() {
+        let d = temp("dl-zip");
+        let s = TestSigner::new(1);
+        let src = FakeRelease::default().signed(&s, ZIP, "9.9.9", &good_zip());
+        let p = Progress::default();
+        let staged = download_in(&d, &src, &s.public(), "9.9.9", Install::PortableZip, &p).unwrap();
+        assert_eq!(staged, d.join("locus-9.9.9-windows-x64-portable"));
+        assert_eq!(listing(&staged), ["locus.exe", "sidecar.exe"]);
+        assert_eq!(std::fs::read(staged.join("locus.exe")).unwrap(), b"new app");
+        assert_eq!(src.asked(), [format!("{ZIP}.minisig"), ZIP.to_string()]);
+        assert_eq!(
+            listing(&d),
+            [
+                "locus-9.9.9-windows-x64-portable",
+                "locus-9.9.9-windows-x64-portable.zip",
+                "locus-9.9.9-windows-x64-portable.zip.minisig"
+            ]
+        );
+
+        // Again: the checked zip is reused (no request) and unpacked afresh.
+        std::fs::write(staged.join("locus.exe"), b"tampered").unwrap();
+        let none = FakeRelease::default();
+        let again = download_in(&d, &none, &s.public(), "9.9.9", Install::PortableZip, &p).unwrap();
+        assert_eq!(again, staged);
+        assert_eq!(std::fs::read(staged.join("locus.exe")).unwrap(), b"new app");
+        assert!(none.asked().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn portable_update_with_a_bad_signature_stages_nothing() {
+        let s = TestSigner::new(1);
+        // Signed by another key; the bytes changed after signing; signed for the single
+        // exe's name; signed for another version.
+        let other = TestSigner::new(2);
+        let cases: Vec<(&str, FakeRelease)> = vec![
+            (
+                "other key",
+                FakeRelease::default().signed(&other, ZIP, "9.9.9", &good_zip()),
+            ),
+            ("changed bytes", {
+                let r = FakeRelease::default().signed(&s, ZIP, "9.9.9", &good_zip());
+                let mut bad = good_zip();
+                let n = bad.len();
+                bad[n / 2] ^= 0xff;
+                r.with(ZIP, &bad)
+            }),
+            ("another file", {
+                let sig = s.sign(
+                    &good_zip(),
+                    "file:locus-9.9.9-windows-x64.exe version:9.9.9",
+                );
+                FakeRelease::default()
+                    .with(ZIP, &good_zip())
+                    .with(&format!("{ZIP}.minisig"), sig.as_bytes())
+            }),
+            ("another version", {
+                let sig = s.sign(&good_zip(), &format!("file:{ZIP} version:9.9.8"));
+                FakeRelease::default()
+                    .with(ZIP, &good_zip())
+                    .with(&format!("{ZIP}.minisig"), sig.as_bytes())
+            }),
+            (
+                "garbage signature",
+                FakeRelease::default()
+                    .with(ZIP, &good_zip())
+                    .with(&format!("{ZIP}.minisig"), b"not a signature"),
+            ),
+        ];
+        for (what, src) in cases {
+            let d = temp("dl-badsig");
+            let e = download_in(
+                &d,
+                &src,
+                &s.public(),
+                "9.9.9",
+                Install::PortableZip,
+                &Progress::default(),
+            )
+            .unwrap_err();
+            assert!(matches!(e, DlError::BadSignature(_)), "{what}: {e:?}");
+            assert!(listing(&d).is_empty(), "{what}: {:?}", listing(&d));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn portable_update_without_the_sidecar_in_the_zip_fails() {
+        let d = temp("dl-nosc");
+        let s = TestSigner::new(1);
+        let zip = zip_bytes(&[("locus.exe", b"app")]);
+        let src = FakeRelease::default().signed(&s, ZIP, "9.9.9", &zip);
+        let e = download_in(
+            &d,
+            &src,
+            &s.public(),
+            "9.9.9",
+            Install::PortableZip,
+            &Progress::default(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&e, DlError::Failed(m) if m.contains("sidecar.exe")),
+            "{e:?}"
+        );
+        assert!(!d.join("locus-9.9.9-windows-x64-portable").exists());
+        assert!(!d.join("locus-9.9.9-windows-x64-portable.part").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A release without this kind's file never falls back to another kind's.
+    #[test]
+    fn release_without_this_kinds_file_fails_and_asks_for_nothing_else() {
+        let s = TestSigner::new(1);
+        let all = |skip: Install| {
+            let mut r = FakeRelease::default();
+            for k in [Install::SingleExe, Install::PortableZip, Install::Installer] {
+                if k != skip {
+                    r = r.signed(&s, &asset_of("9.9.9", k).file, "9.9.9", b"payload");
+                }
+            }
+            r
+        };
+        for kind in [Install::SingleExe, Install::PortableZip, Install::Installer] {
+            let want = asset_of("9.9.9", kind);
+            let src = all(kind);
+            let d = temp("dl-missing");
+            let e = download_in(&d, &src, &s.public(), "9.9.9", kind, &Progress::default())
+                .unwrap_err();
+            assert_eq!(e, DlError::Unsigned, "{kind:?}");
+            assert_eq!(src.asked(), std::slice::from_ref(&want.minisig), "{kind:?}");
+            assert!(listing(&d).is_empty());
+
+            // The signature is there but the file is not: a failure, still nothing else.
+            let src = all(kind).with(&want.minisig, s.sign(b"x", "t").as_bytes());
+            let e = download_in(&d, &src, &s.public(), "9.9.9", kind, &Progress::default())
+                .unwrap_err();
+            assert!(
+                matches!(&e, DlError::Failed(m) if m.contains("404")),
+                "{e:?}"
+            );
+            assert_eq!(src.asked(), [want.minisig.clone(), want.file.clone()]);
+            assert!(listing(&d).is_empty(), "{:?}", listing(&d));
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn single_exe_and_installer_updates_are_kept_as_downloaded() {
+        let s = TestSigner::new(1);
+        for kind in [Install::SingleExe, Install::Installer] {
+            let d = temp("dl-file");
+            let a = asset_of("9.9.9", kind);
+            let src = FakeRelease::default().signed(&s, &a.file, "9.9.9", b"exe bytes");
+            let p =
+                download_in(&d, &src, &s.public(), "9.9.9", kind, &Progress::default()).unwrap();
+            assert_eq!(p, d.join(&a.file));
+            assert_eq!(std::fs::read(&p).unwrap(), b"exe bytes");
+            assert_eq!(listing(&d), [a.file.clone(), a.minisig.clone()]);
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[test]
+    fn cleanup_keeps_only_the_waiting_version() {
+        let d = temp("cleanup");
+        let (app, upd) = (d.join("app"), d.join("updates"));
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(upd.join("locus-1.0.0-windows-x64-portable")).unwrap();
+        std::fs::create_dir_all(upd.join("locus-2.0.0-windows-x64-portable")).unwrap();
+        for f in [
+            "locus-1.0.0-windows-x64-portable.zip",
+            "locus-2.0.0-windows-x64-portable.zip",
+            "locus-2.0.0-windows-x64-portable.zip.minisig",
+            "locus-2.0.0-windows-x64-portable.zip.part",
+        ] {
+            std::fs::write(upd.join(f), b"").unwrap();
+        }
+        std::fs::create_dir_all(upd.join("locus-2.0.0-windows-x64-portable.part")).unwrap();
+        for f in [
+            "locus.exe",
+            "locus.exe.old",
+            "sidecar.exe",
+            "sidecar.exe.old-77",
+        ] {
+            std::fs::write(app.join(f), b"").unwrap();
+        }
+        cleanup_in(Some(&app), Some(&upd), Some("2.0.0"));
+        assert_eq!(listing(&app), ["locus.exe", "sidecar.exe"]);
+        assert_eq!(
+            listing(&upd),
+            [
+                "locus-2.0.0-windows-x64-portable",
+                "locus-2.0.0-windows-x64-portable.zip",
+                "locus-2.0.0-windows-x64-portable.zip.minisig"
+            ]
+        );
+        // Nothing waiting: everything goes.
+        cleanup_in(None, Some(&upd), None);
+        assert!(listing(&upd).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn temp(tag: &str) -> PathBuf {
@@ -732,6 +1196,140 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
         // Again over the earlier result (a reused download).
         unpack(&zip, &dest).unwrap();
         assert_eq!(std::fs::read(dest.join("locus.exe")).unwrap(), b"app");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Only the top-level `locus.exe` and `sidecar.exe` are taken: entries with the same file
+    /// name under a folder, behind `../`, or as an absolute path are skipped, and nothing is
+    /// written outside the folder.
+    #[test]
+    fn unpack_skips_nested_traversal_and_absolute_entries() {
+        let d = temp("unpack-evil");
+        let inner = d.join("a").join("b");
+        std::fs::create_dir_all(&inner).unwrap();
+        let zip = inner.join("p.zip");
+        std::fs::write(
+            &zip,
+            zip_bytes(&[
+                ("../locus.exe", b"up one"),
+                ("../../sidecar.exe", b"up two"),
+                ("..\\locus.exe", b"backslash up"),
+                ("/locus.exe", b"root"),
+                ("C:/sidecar.exe", b"drive"),
+                ("C:\\Windows\\locus.exe", b"drive backslash"),
+                ("bin/locus.exe", b"nested"),
+                ("locus-1.0/sidecar.exe", b"nested 2"),
+                ("locus.exe", b"top app"),
+                ("readme.txt", b"extra"),
+                ("sidecar.exe", b"top sidecar"),
+                ("LICENSE", b"extra"),
+            ]),
+        )
+        .unwrap();
+        let dest = inner.join("p");
+        unpack(&zip, &dest).unwrap();
+        assert_eq!(listing(&dest), ["locus.exe", "sidecar.exe"]);
+        assert_eq!(std::fs::read(dest.join("locus.exe")).unwrap(), b"top app");
+        assert_eq!(
+            std::fs::read(dest.join("sidecar.exe")).unwrap(),
+            b"top sidecar"
+        );
+        // Nothing next to or above the folder.
+        assert_eq!(listing(&inner), ["p", "p.zip"]);
+        assert_eq!(listing(&d.join("a")), ["b"]);
+        assert_eq!(listing(&d), ["a"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn unpack_refuses_a_zip_listing_an_exe_twice() {
+        let d = temp("unpack-twice");
+        let zip = d.join("p.zip");
+        std::fs::write(
+            &zip,
+            zip_bytes(&[
+                ("locus.exe", b"one"),
+                ("sidecar.exe", b"sc"),
+                ("LOCUS.EXE", b"two"),
+            ]),
+        )
+        .unwrap();
+        let e = unpack(&zip, &d.join("p")).unwrap_err();
+        assert!(e.contains("twice"), "{e}");
+        assert!(!d.join("p").exists() && !d.join("p.part").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Leftovers of a swap that crashed half way: `.new` files (staged, never moved in) and
+    /// `.old` files (kept from an earlier update). The next swap overwrites the first and
+    /// replaces the second.
+    #[test]
+    fn swap_after_a_crash_overwrites_leftover_new_and_old_files() {
+        let d = temp("swap-crash");
+        let staged = d.join("staged");
+        std::fs::create_dir_all(&staged).unwrap();
+        let exe = d.join("locus.exe");
+        std::fs::write(&exe, b"current app").unwrap();
+        std::fs::write(d.join("sidecar.exe"), b"current sidecar").unwrap();
+        for (f, b) in [
+            ("locus.exe.new", &b"half-written"[..]),
+            ("sidecar.exe.new", b"half"),
+            ("locus.exe.old", b"older app"),
+            ("sidecar.exe.old", b"older sidecar"),
+        ] {
+            std::fs::write(d.join(f), b).unwrap();
+        }
+        std::fs::write(staged.join("locus.exe"), b"new app").unwrap();
+        std::fs::write(staged.join("sidecar.exe"), b"new sidecar").unwrap();
+
+        swap_all(&swap_plan(&exe, &staged, Install::PortableZip)).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new app");
+        assert_eq!(
+            std::fs::read(d.join("sidecar.exe")).unwrap(),
+            b"new sidecar"
+        );
+        assert_eq!(
+            std::fs::read(d.join("locus.exe.old")).unwrap(),
+            b"current app"
+        );
+        assert_eq!(
+            std::fs::read(d.join("sidecar.exe.old")).unwrap(),
+            b"current sidecar"
+        );
+        assert!(!d.join("locus.exe.new").exists() && !d.join("sidecar.exe.new").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// An old sidecar from the last update still running (its `.old` can't be removed): the
+    /// current one goes to `.old-<pid>` instead, and a later start removes both.
+    #[test]
+    fn swap_with_a_leftover_old_file_still_in_use() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = temp("swap-busy-old");
+        let staged = d.join("staged");
+        std::fs::create_dir_all(&staged).unwrap();
+        let exe = d.join("locus.exe");
+        std::fs::write(&exe, b"app").unwrap();
+        std::fs::write(d.join("sidecar.exe"), b"current sidecar").unwrap();
+        std::fs::write(d.join("sidecar.exe.old"), b"running").unwrap();
+        std::fs::write(staged.join("locus.exe"), b"new app").unwrap();
+        std::fs::write(staged.join("sidecar.exe"), b"new sidecar").unwrap();
+        let busy = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ only: can't be deleted or renamed
+            .open(d.join("sidecar.exe.old"))
+            .unwrap();
+
+        swap_all(&swap_plan(&exe, &staged, Install::PortableZip)).unwrap();
+        assert_eq!(
+            std::fs::read(d.join("sidecar.exe")).unwrap(),
+            b"new sidecar"
+        );
+        let pid_old = d.join(format!("sidecar.exe.old-{}", std::process::id()));
+        assert_eq!(std::fs::read(&pid_old).unwrap(), b"current sidecar");
+        drop(busy);
+        remove_old_files(&d);
+        assert_eq!(listing(&d), ["locus.exe", "sidecar.exe", "staged"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
