@@ -50,7 +50,9 @@ fn attach_console() {
 
 fn main() {
     locus_log::install_panic_hook(locus_paths::crash_log_file());
-    // Empty when built without sidecar/bin/sidecar.exe; unpacked only when Oracle is first used.
+    // Only the single-file release exe carries sidecar.exe. It is unpacked when the sidecar is
+    // first needed, and only if no sidecar.exe sits next to locus.exe.
+    #[cfg(feature = "embed-sidecar")]
     locus_core::connection::driver::set_embedded_sidecar(include_bytes!(concat!(
         env!("OUT_DIR"),
         "/sidecar.bin"

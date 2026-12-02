@@ -3,8 +3,9 @@
 Locus stores preferences and user data under `%APPDATA%\Locus`. On Windows this is normally
 `%USERPROFILE%\AppData\Roaming\Locus`. `LOCUS_DATA_DIR` relocates this folder (useful for
 isolated test runs); updates then go to `<LOCUS_DATA_DIR>\updates`. Without the override,
-downloaded updates are under `%LOCALAPPDATA%\Locus\updates`. The unpacked Oracle sidecar remains
-under `%LOCALAPPDATA%\Locus\sidecar` either way.
+downloaded updates are under `%LOCALAPPDATA%\Locus\updates`. The single-file exe unpacks its Oracle
+sidecar under `%LOCALAPPDATA%\Locus\sidecar` either way; the installer and the portable zip run the
+`sidecar.exe` next to `locus.exe` and unpack nothing.
 
 | File | Contents |
 |---|---|
@@ -109,7 +110,7 @@ Build scripts read these directly; they are not runtime settings:
 |---|---|
 | `CI` | Disables the automatic local sidecar build when present. |
 | `LOCUS_SIDECAR_BUILD` | Set to `0` to disable the local sidecar build. |
-| `OUT_DIR` | Cargo-provided output directory for the embedded sidecar. |
+| `OUT_DIR` | Cargo-provided output directory for the embedded sidecar (`embed-sidecar` feature only). |
 | `CARGO_PKG_VERSION` | Cargo-provided package version used by the build. |
 
 ## Test and demo variables

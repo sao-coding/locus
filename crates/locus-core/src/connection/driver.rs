@@ -85,26 +85,36 @@ fn tunnel_spec(
 }
 
 /// The `sidecar.exe` bytes compiled into `locus.exe`, set once at startup
-/// by the app. Unset in builds made without `sidecar/bin/sidecar.exe`.
+/// by the app. Only the single-file release exe (the app's `embed-sidecar`
+/// feature) sets it; the installer and the portable zip ship `sidecar.exe`
+/// next to `locus.exe` instead.
 static EMBEDDED_SIDECAR: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
 
 /// Hands the embedded `sidecar.exe` to the driver layer. Only stores the
-/// slice; nothing is written until Oracle is first used.
+/// slice; nothing is written until the sidecar is first needed.
 pub fn set_embedded_sidecar(bytes: &'static [u8]) {
     if !bytes.is_empty() {
         let _ = EMBEDDED_SIDECAR.set(bytes);
     }
 }
 
-/// Where `sidecar.exe` is: `LOCUS_SIDECAR`, next to `locus.exe`, the copy
-/// embedded in `locus.exe` (unpacked once into `%LOCALAPPDATA%\Locus\sidecar`),
-/// or the build output of this checkout (development).
+/// Where `sidecar.exe` is, first match wins:
 ///
-/// A `sidecar.exe` next to `locus.exe` is used only when its hello frame
-/// matches this build (an older one left behind by an update would
-/// otherwise win over the embedded copy); otherwise the embedded copy is
-/// used and the reason logged. `LOCUS_SIDECAR` is taken as given: the
-/// handshake still refuses a mismatch, with the reason.
+/// 1. `LOCUS_SIDECAR`, taken as given (the handshake still refuses a
+///    mismatch, with the reason).
+/// 2. `sidecar.exe` next to `locus.exe` (installer, portable zip). Nothing
+///    is unpacked then.
+/// 3. The copy embedded in `locus.exe` (single-file exe only), unpacked once
+///    into `%LOCALAPPDATA%\Locus\sidecar`.
+/// 4. The build output of this checkout (development).
+///
+/// Otherwise an error says to keep `sidecar.exe` next to `locus.exe`.
+///
+/// When there is an embedded copy, a `sidecar.exe` next to `locus.exe` is
+/// used only if its hello frame matches this build (an older one left behind
+/// when a portable copy is replaced by the single-file exe would otherwise
+/// win); else the embedded copy is used and the reason logged. Without an
+/// embedded copy it is used either way and the handshake reports a mismatch.
 pub fn sidecar_exe() -> Result<PathBuf, DbError> {
     let me = std::env::current_exe().ok();
     let local = locus_paths::sidecar_dir();
@@ -113,6 +123,7 @@ pub fn sidecar_exe() -> Result<PathBuf, DbError> {
         me.as_deref().and_then(|m| m.parent()),
         EMBEDDED_SIDECAR.get().copied(),
         local.as_deref(),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin/sidecar.exe"),
         &cached_probe,
     )
 }
@@ -144,12 +155,13 @@ fn cached_probe(exe: &Path) -> Result<(), DbError> {
 
 /// [`sidecar_exe`] with every input passed in. `probe` checks a
 /// `sidecar.exe` found next to `locus.exe` when there is an embedded copy
-/// to fall back on.
+/// to fall back on; `dev_build` is `sidecar/bin/sidecar.exe` of the checkout.
 fn resolve_sidecar(
     env_value: Option<&std::ffi::OsStr>,
     exe_dir: Option<&Path>,
     embedded: Option<&[u8]>,
     extract_dir: Option<&Path>,
+    dev_build: &Path,
     probe: &dyn Fn(&Path) -> Result<(), DbError>,
 ) -> Result<PathBuf, DbError> {
     let mut tried = Vec::new();
@@ -209,16 +221,18 @@ fn resolve_sidecar(
             }
         }
     }
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin/sidecar.exe");
-    if dev.is_file() {
-        locus_log::info!(SIDECAR_LOG => "using sidecar path={} reason=dev_build", dev.display());
-        return Ok(dev);
+    if dev_build.is_file() {
+        locus_log::info!(SIDECAR_LOG => "using sidecar path={} reason=dev_build", dev_build.display());
+        return Ok(dev_build.to_path_buf());
     }
-    tried.push(dev.display().to_string());
+    tried.push(dev_build.display().to_string());
     locus_log::error!(SIDECAR_LOG => "sidecar not found tried={}", tried.join(", "));
     Err(DbError::new(
         ErrorKind::Internal,
-        format!("sidecar.exe not found (looked in: {})", tried.join(", ")),
+        format!(
+            "sidecar.exe not found: this copy of Locus has no built-in sidecar, so sidecar.exe must be in the same folder as locus.exe (reinstall, or unpack the whole portable zip). Looked in: {}",
+            tried.join(", ")
+        ),
     ))
 }
 
@@ -333,14 +347,52 @@ mod sidecar_embed_tests {
         std::fs::write(&env_file, b"e").unwrap();
         std::fs::write(exe_dir.join("sidecar.exe"), b"n").unwrap();
         let ex = d.join("ex");
+        let dev = d.join("dev").join("sidecar.exe");
         let r = |env: Option<&std::ffi::OsStr>| {
-            resolve_sidecar(env, Some(&exe_dir), Some(b"emb"), Some(&ex), &|_| Ok(())).unwrap()
+            resolve_sidecar(env, Some(&exe_dir), Some(b"emb"), Some(&ex), &dev, &|_| {
+                Ok(())
+            })
+            .unwrap()
         };
         assert_eq!(r(Some(env_file.as_os_str())), env_file);
         assert_eq!(r(None), exe_dir.join("sidecar.exe"));
+        // Found beside the exe: nothing was unpacked.
+        assert!(!ex.exists());
         std::fs::remove_file(exe_dir.join("sidecar.exe")).unwrap();
         let p = r(None);
         assert!(p.starts_with(&ex) && p.is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The installer and portable zip build: no embedded copy.
+    #[test]
+    fn without_embedded_copy_beside_exe_then_dev_build_then_clear_error() {
+        let d = temp("noemb");
+        let exe_dir = d.join("bin");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        let ex = d.join("ex");
+        let dev = d.join("dev").join("sidecar.exe");
+        let r = || resolve_sidecar(None, Some(&exe_dir), None, Some(&ex), &dev, &|_| Ok(()));
+
+        std::fs::write(exe_dir.join("sidecar.exe"), b"n").unwrap();
+        assert_eq!(r().unwrap(), exe_dir.join("sidecar.exe"));
+        std::fs::remove_file(exe_dir.join("sidecar.exe")).unwrap();
+
+        let e = r().unwrap_err();
+        assert!(
+            e.message.contains("same folder as locus.exe"),
+            "{}",
+            e.message
+        );
+        assert!(e.message.contains("bin"), "{}", e.message);
+
+        std::fs::create_dir_all(dev.parent().unwrap()).unwrap();
+        std::fs::write(&dev, b"d").unwrap();
+        assert_eq!(r().unwrap(), dev);
+        assert!(
+            !ex.exists(),
+            "nothing is ever unpacked without an embedded copy"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -352,15 +404,17 @@ mod sidecar_embed_tests {
         let beside = exe_dir.join("sidecar.exe");
         std::fs::write(&beside, b"old").unwrap();
         let ex = d.join("ex");
+        let dev = d.join("dev").join("sidecar.exe");
         let stale = |_: &Path| Err(DbError::new(ErrorKind::Internal, "build 0.0.1"));
 
-        let p = resolve_sidecar(None, Some(&exe_dir), Some(b"emb"), Some(&ex), &stale).unwrap();
+        let p =
+            resolve_sidecar(None, Some(&exe_dir), Some(b"emb"), Some(&ex), &dev, &stale).unwrap();
         assert!(p.starts_with(&ex), "{}", p.display());
         assert_eq!(std::fs::read(&p).unwrap(), b"emb");
 
         // No embedded copy: still the one next to the exe (the handshake
         // then reports the mismatch).
-        let p = resolve_sidecar(None, Some(&exe_dir), None, Some(&ex), &stale).unwrap();
+        let p = resolve_sidecar(None, Some(&exe_dir), None, Some(&ex), &dev, &stale).unwrap();
         assert_eq!(p, beside);
 
         // LOCUS_SIDECAR is never probed.
@@ -371,6 +425,7 @@ mod sidecar_embed_tests {
             Some(&exe_dir),
             Some(b"emb"),
             Some(&ex),
+            &dev,
             &|_| panic!("probed"),
         )
         .unwrap();
@@ -715,7 +770,15 @@ mod wiring_tests {
         let exe = dir.join("sidecar.exe");
         std::fs::write(&exe, b"not really").unwrap();
         assert_eq!(
-            resolve_sidecar(Some(exe.as_os_str()), None, None, None, &|_| Ok(())).unwrap(),
+            resolve_sidecar(
+                Some(exe.as_os_str()),
+                None,
+                None,
+                None,
+                &dir.join("dev.exe"),
+                &|_| Ok(())
+            )
+            .unwrap(),
             exe
         );
         let c = SavedConnection {
