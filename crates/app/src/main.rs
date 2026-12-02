@@ -223,3 +223,24 @@ fn main() {
     locus_log::info!(LOG => "locus stopped uptime_ms={}", t0.elapsed().as_millis());
     locus_log::flush();
 }
+
+#[cfg(test)]
+mod dependency_order_test {
+    use std::fs;
+
+    #[test]
+    fn app_has_no_direct_db_crate_dependencies() {
+        let manifest = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+            .expect("read app Cargo.toml");
+        for line in manifest.lines() {
+            let trimmed = line.trim_start();
+            if !trimmed.starts_with('#')
+                && trimmed
+                    .split_once('=')
+                    .is_some_and(|(name, _)| name.trim_start().starts_with("db-"))
+            {
+                panic!("app must not depend directly on db-* crate: {}", trimmed);
+            }
+        }
+    }
+}

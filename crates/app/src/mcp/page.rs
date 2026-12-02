@@ -1,4 +1,4 @@
-//! Settings › MCP: on/off, status, port, URL, token, ready-to-copy client
+//! Settings ??MCP: on/off, status, port, URL, token, ready-to-copy client
 //! snippets and the per-connection access summary.
 use super::{Mcp, Status};
 use crate::settings::page::{SettingsPage, SettingsPageEvent, matches_query};
@@ -364,7 +364,7 @@ impl SettingsPage {
         rows
     }
 
-    /// Port box → settings (1024..=65535); the server restarts on the new port.
+    /// Port box ??settings (1024..=65535); the server restarts on the new port.
     pub(crate) fn apply_mcp_port(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let text = self.mcp_port.read(cx).value().trim().to_string();
         match text.parse::<u16>() {

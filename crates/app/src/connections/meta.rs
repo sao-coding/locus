@@ -45,16 +45,22 @@ impl Locus {
                     "SELECT 1"
                 };
                 let t0 = std::time::Instant::now();
-                let mut h = db_core::Driver::query(&*d, sql.to_string(), Default::default());
+                let mut h = locus_core::connection::db::Driver::query(
+                    &*d,
+                    sql.to_string(),
+                    Default::default(),
+                );
                 let mut ok = false;
                 while let Some(ev) = h.next().await {
-                    if let db_core::QueryEvent::Finished(o) = ev {
-                        ok = matches!(o, db_core::Outcome::Done { .. });
+                    if let locus_core::connection::db::QueryEvent::Finished(o) = ev {
+                        ok = matches!(o, locus_core::connection::db::Outcome::Done { .. });
                         break;
                     }
                 }
                 let ms = t0.elapsed().as_millis() as u64;
-                let version = match db_core::Driver::catalog(&*d).map(|c| c.server_info(1)) {
+                let version = match locus_core::connection::db::Driver::catalog(&*d)
+                    .map(|c| c.server_info(1))
+                {
                     Some(f) => f.await.ok().and_then(|items| {
                         items
                             .iter()
@@ -154,7 +160,7 @@ impl Locus {
             })
     }
 
-    /// Engine badge of a connection (MariaDB once the server said so).
+    /// DbKind badge of a connection (MariaDB once the server said so).
     pub(crate) fn conn_badge(&self, c: &SavedConnection, cx: &App) -> AnyElement {
         let maria = self
             .conn_version(&c.id)
@@ -179,7 +185,7 @@ impl Locus {
     }
 }
 
-/// "11.8.5-MariaDB-ubu2404" → "MariaDB 11.8.5"; other strings are cut at 40 characters.
+/// "11.8.5-MariaDB-ubu2404" ??"MariaDB 11.8.5"; other strings are cut at 40 characters.
 fn short_version(v: &str, kind: Option<DbKind>) -> String {
     let v = v.trim();
     if v.contains("MariaDB") {

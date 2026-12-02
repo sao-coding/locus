@@ -1,18 +1,18 @@
 //! Editor tools: Format SQL, Find / Replace, Explain / Explain Analyze.
 use crate::shell::*;
-use db_core::classify::{StatementKind, classify, classify_script};
 use locus_core::connection::store::DbKind;
 use locus_core::query::plan::Engine;
+use locus_core::query::types::{StatementKind, classify, classify_script};
 
 fn explain_engine(kind: DbKind) -> Option<Engine> {
     let spec = locus_core::connection::engine::spec(kind);
     if !spec.supports_explain {
         return None;
     }
-    match spec.sql_dialect {
-        Some(locus_core::connection::engine::SqlDialect::Mysql) => Some(Engine::Mysql),
-        Some(locus_core::connection::engine::SqlDialect::Postgres) => Some(Engine::Postgres),
-        Some(locus_core::connection::engine::SqlDialect::Sqlite) => Some(Engine::Sqlite),
+    match spec.statement_dialect {
+        locus_core::query::types::SqlDialect::Mysql => Some(Engine::Mysql),
+        locus_core::query::types::SqlDialect::Postgres => Some(Engine::Postgres),
+        locus_core::query::types::SqlDialect::Sqlite => Some(Engine::Sqlite),
         _ => None,
     }
 }
@@ -35,7 +35,7 @@ impl Locus {
         if src.trim().is_empty() {
             return;
         }
-        let out = db_core::format::format_sql(&src, &opts);
+        let out = locus_core::query::types::format_sql(&src, &opts);
         if out == src {
             // The formatter hands the text back untouched when it is already
             // formatted or when it cannot read it with confidence.
@@ -85,7 +85,7 @@ impl Locus {
         tab.update(cx, |t, cx| t.open_find(replace, window, cx));
     }
 
-    /// Engine of the active tab's connection when it can explain.
+    /// DbKind of the active tab's connection when it can explain.
     pub(crate) fn explain_engine(&self, cx: &App) -> Option<Engine> {
         let tab = self.active_tab(cx);
         if tab.read(cx).diagram.is_some() || tab.read(cx).structure.is_some() {
@@ -111,8 +111,8 @@ impl Locus {
             return;
         };
         let Some(engine) = explain_engine(conn.kind) else {
-            if locus_core::connection::engine::spec(conn.kind).sql_dialect
-                == Some(locus_core::connection::engine::SqlDialect::Sqlite)
+            if locus_core::connection::engine::spec(conn.kind).statement_dialect
+                == locus_core::query::types::SqlDialect::Sqlite
                 && analyze
             {
                 crate::shell::toast::show(t!("sqlite.explain_no_analyze").to_string(), cx);
@@ -198,7 +198,7 @@ impl Locus {
         };
         let stmt = entry.sql.trim().trim_end_matches(';').trim().to_string();
         if stmt.is_empty()
-            || db_core::sql::split_statements(&stmt).len() != 1
+            || locus_core::query::types::split_statements(&stmt).len() != 1
             || classify(&stmt).kind != StatementKind::Select
         {
             return;

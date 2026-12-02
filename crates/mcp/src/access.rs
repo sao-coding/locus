@@ -113,7 +113,7 @@ mod tests {
         assert_eq!(r.mcp_access(), McpAccess::Off);
     }
 
-    /// The whole table: env × access × read / write.
+    /// The whole table: env ? access ? read / write.
     #[test]
     fn decision_table() {
         let read = classify_script("SELECT 1; SELECT * FROM t");
