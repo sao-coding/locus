@@ -78,7 +78,7 @@ Locus 支持 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 - 命令面板（`Ctrl+K`）、查询历史、浅色 / 深色 / 跟随系统主题、English、简体中文与繁體中文
 
 **连接**
-- MySQL / MariaDB、PostgreSQL、SQLite、Redis 由 Rust 直接连接；Oracle 和 SQL Server 通过一个小型 Go 辅助程序（`sidecar.exe`，已内置于 `locus.exe`）
+- MySQL / MariaDB、PostgreSQL、SQLite、Redis 由 Rust 直接连接；Oracle 和 SQL Server 通过一个小型 Go 辅助程序（`sidecar.exe`，放在 `locus.exe` 旁边，或内置于单文件版）
 - SSH 隧道；密码保存在 Windows 凭据管理器
 - Production 保护：默认只读、限时解锁、审计日志
 
@@ -137,7 +137,13 @@ Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在
 
 ## 安装
 
-到 [Releases](../../releases) 下载：可以运行安装程序 `locus-<版本>-windows-x64-setup.exe`（安装在当前用户下、不需要管理员权限，会创建开始菜单快捷方式和卸载程序），或直接运行便携版 `locus-<版本>-windows-x64.exe`，单个文件、无需安装。已内置 Oracle 和 SQL Server 支持，不用另外安装客户端库。
+到 [Releases](../../releases) 下载其中一个：
+
+- `locus-<版本>-windows-x64-setup.exe`：安装程序（安装在当前用户下、不需要管理员权限，会创建开始菜单快捷方式和卸载程序）。
+- `locus-<版本>-windows-x64-portable.zip`：便携版，解压到任意位置后运行 `locus.exe`。Oracle 和 SQL Server 辅助程序 `sidecar.exe` 要和它放在同一个文件夹。
+- `locus-<版本>-windows-x64.exe`：单个文件、无需安装。辅助程序已内置，第一次连接 Oracle 或 SQL Server 时会解压到 `%LOCALAPPDATA%\Locus\sidecar\`。有些杀毒软件会拦截这种会解压出另一个 exe 的程序，遇到时请改用安装程序或 zip。
+
+三种都已包含 Oracle 和 SQL Server 支持，不用另外安装客户端库。
 
 可执行文件尚未签名，第一次运行时 SmartScreen 可能会警告。
 
@@ -157,9 +163,9 @@ minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUW
 
 </details>
 
-更新：Locus 大约每天向 GitHub 查一次有没有新版本，有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”、并且 minisign 签名与 `minisign.pub` 一致时才会安装。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于”关闭。
+更新：Locus 大约每天向 GitHub 查一次有没有新版本，有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”、并且 minisign 签名与 `minisign.pub` 一致时才会安装。每份 Locus 都按原来的安装方式更新：安装版运行新的安装程序，zip 便携版替换 `locus.exe` 和 `sidecar.exe`，单文件版替换自身。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于”关闭。
 
-设置、连接和历史都在 `%APPDATA%\Locus`，删掉就等于重置。`%LOCALAPPDATA%\Locus` 存放 Oracle / SQL Server 辅助程序和下载的更新，想完全移除请一并删除。
+设置、连接和历史都在 `%APPDATA%\Locus`，删掉就等于重置。`%LOCALAPPDATA%\Locus` 存放下载的更新，以及单文件版解压出来的辅助程序，想完全移除请一并删除。
 
 ## 快捷键
 
@@ -185,7 +191,7 @@ minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUW
 
 **支持哪些数据库？** MySQL、MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Server。不支持 ClickHouse 或 MongoDB。
 
-**Oracle 和 SQL Server 需要安装客户端吗？** 不需要。`locus.exe` 内置一个小型 Go 辅助程序，使用纯 Go 的驱动（[go-ora](https://github.com/sijms/go-ora)、[go-mssqldb](https://github.com/microsoft/go-mssqldb)）连接。第一次连接 Oracle 或 SQL Server 时，它会被解压到 `%LOCALAPPDATA%\Locus\sidecar\`。
+**Oracle 和 SQL Server 需要安装客户端吗？** 不需要。Locus 附带一个小型 Go 辅助程序（`sidecar.exe`），使用纯 Go 的驱动（[go-ora](https://github.com/sijms/go-ora)、[go-mssqldb](https://github.com/microsoft/go-mssqldb)）连接。单文件版会在第一次连接 Oracle 或 SQL Server 时把它解压到 `%LOCALAPPDATA%\Locus\sidecar\`。
 
 **在 Production 连接上，`SELECT` 还可能修改数据吗？** 防护是根据语句文本判断的，看不到 `SELECT` 调用的函数实际做了什么。已知有副作用的内置函数（`nextval`、`pg_terminate_backend`、`GET_LOCK` ……）会被当作写入；你自己写的函数不会。
 
@@ -200,8 +206,9 @@ minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUW
 需要 Windows、较新的 stable Rust，以及 Go（Oracle / SQL Server 辅助程序用）。
 
 ```powershell
-cargo build --release -p app       # target\release\locus.exe
+cargo build --release -p app       # target\release\locus.exe（使用 sidecar\bin\sidecar.exe）
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe
+cargo build --release -p app --features embed-sidecar   # 单文件版，内置 sidecar
 cargo test --workspace --lib --bins
 ```
 

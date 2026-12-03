@@ -83,7 +83,7 @@ grid while the query is still running, and cancelling really stops the query on 
 
 **Connections**
 - MySQL / MariaDB, PostgreSQL, SQLite and Redis connect directly from Rust; Oracle and SQL Server go through
-  a small Go helper (`sidecar.exe`, built into `locus.exe`)
+  a small Go helper (`sidecar.exe`, next to `locus.exe` or built into the single-file exe)
 - SSH tunnels; passwords are stored in the Windows Credential Manager
 - Production protection: read-only by default, timed unlock, audit log
 
@@ -152,10 +152,18 @@ column as one observation, not a benchmark.
 
 ## Install
 
-Download from [Releases](../../releases) and either run the installer
-`locus-<version>-windows-x64-setup.exe` (per user, no admin, with a Start menu entry and an
-uninstaller) or run the portable `locus-<version>-windows-x64.exe`, one file with nothing to
-install. Oracle and SQL Server support is built in; there is no client library to install.
+Download one of these from [Releases](../../releases):
+
+- `locus-<version>-windows-x64-setup.exe`: the installer (per user, no admin, with a Start menu
+  entry and an uninstaller).
+- `locus-<version>-windows-x64-portable.zip`: unzip anywhere and run `locus.exe`. Keep
+  `sidecar.exe`, the Oracle and SQL Server helper, in the same folder.
+- `locus-<version>-windows-x64.exe`: a single file with nothing to install. The helper is built
+  in, and the first Oracle or SQL Server connection unpacks it into `%LOCALAPPDATA%\Locus\sidecar\`.
+  Some antivirus tools flag an exe that unpacks another one; use the installer or the zip if
+  yours does.
+
+Oracle and SQL Server support is included in all three; there is no client library to install.
 
 The builds are not code-signed, so SmartScreen may warn the first time.
 
@@ -177,12 +185,14 @@ minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfU
 
 Updates: about once a day Locus asks GitHub whether a newer release exists and shows it in the
 status bar. The new version downloads in the background and installs only when you pick Restart
-and update, and only if its minisign signature matches `minisign.pub`. Scoop installs are left to
-`scoop update`. Both can be turned off in Settings › About.
+and update, and only if its minisign signature matches `minisign.pub`. Each copy updates the way
+it was installed: the installer runs the new setup, a zip copy swaps `locus.exe` and
+`sidecar.exe`, and the single exe replaces itself. Scoop installs are left to `scoop update`. Both
+can be turned off in Settings › About.
 
 Settings, connections and history live in `%APPDATA%\Locus`; delete it to reset.
-`%LOCALAPPDATA%\Locus` holds the Oracle / SQL Server helper and downloaded updates; delete it too
-to remove everything.
+`%LOCALAPPDATA%\Locus` holds downloaded updates and, for the single exe, the unpacked helper;
+delete it too to remove everything.
 
 ## Keyboard
 
@@ -209,9 +219,9 @@ Settings has the full list.
 **Which databases?** MySQL, MariaDB, PostgreSQL, SQLite, Redis, Oracle and SQL Server. There is no
 ClickHouse or MongoDB support.
 
-**Do Oracle and SQL Server need a client installed?** No. A small Go helper built into
-`locus.exe` talks to them with pure-Go drivers ([go-ora](https://github.com/sijms/go-ora),
-[go-mssqldb](https://github.com/microsoft/go-mssqldb)). It is unpacked to
+**Do Oracle and SQL Server need a client installed?** No. A small Go helper that ships with
+Locus (`sidecar.exe`) talks to them with pure-Go drivers ([go-ora](https://github.com/sijms/go-ora),
+[go-mssqldb](https://github.com/microsoft/go-mssqldb)). The single-file exe unpacks it to
 `%LOCALAPPDATA%\Locus\sidecar\` on the first Oracle or SQL Server connection.
 
 **Can a `SELECT` still change data on a Production connection?** The guard reads the statement
@@ -232,8 +242,9 @@ what you did. Never paste passwords or connection strings. For a security proble
 You need Windows, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
 
 ```powershell
-cargo build --release -p app       # target\release\locus.exe
+cargo build --release -p app       # target\release\locus.exe (uses sidecar\bin\sidecar.exe)
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe
+cargo build --release -p app --features embed-sidecar   # single-file exe, sidecar embedded
 cargo test --workspace --lib --bins
 ```
 
