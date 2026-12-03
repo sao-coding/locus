@@ -2,7 +2,7 @@
 | File | |
 |---|---|
 | `locus-{version}-windows-x64-setup.exe` | Installer, Windows 10/11 x64. Installs for the current user (no admin) with a Start menu entry and an uninstaller. |
-| `locus-{version}-windows-x64.exe` | Portable, Windows 10/11 x64. One file, nothing to install; the Oracle helper is embedded. |
+| `locus-{version}-windows-x64.exe` | Portable, Windows 10/11 x64. One file, nothing to install; the Oracle and SQL Server helper is embedded. |
 | `*.sha256` | SHA-256 checksums |
 | `*.minisig` | minisign signatures, key `RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s` (`minisign.pub`) |
 | `THIRD_PARTY_LICENSES.md` | Licenses of bundled dependencies |

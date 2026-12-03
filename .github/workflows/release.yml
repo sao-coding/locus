@@ -1,6 +1,6 @@
 # Called by version.yml after it tags v<version> (a tag pushed with GITHUB_TOKEN starts no workflow);
 # run it by hand (workflow_dispatch) only to retry a release whose tag already exists. Publishes the
-# portable exe locus-<version>-windows-x64.exe (the Oracle helper sidecar.exe is embedded in it),
+# portable exe locus-<version>-windows-x64.exe (the Oracle / SQL Server helper sidecar.exe is embedded in it),
 # the Inno Setup installer locus-<version>-windows-x64-setup.exe (installer/locus.iss; winget uses
 # it), a .sha256 and a minisign .minisig (key: minisign.pub) for each, THIRD_PARTY_LICENSES.md and
 # a build provenance attestation.

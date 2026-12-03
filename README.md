@@ -38,8 +38,8 @@ grid while the query is still running, and cancelling really stops the query on 
     </td>
     <td width="50%">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/split-dark.png">
-        <img src=".github/assets/screenshots/split-light.png" alt="Two query panes side by side">
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/diagram-dark.png">
+        <img src=".github/assets/screenshots/diagram-light.png" alt="Relationship diagram of a schema, drawn from its foreign keys">
       </picture>
     </td>
   </tr>
@@ -47,13 +47,12 @@ grid while the query is still running, and cancelling really stops the query on 
 
 ## Why Locus
 
-- **It does not freeze.** Big results stream into a virtualized grid. A slow query or a huge
-  table does not block typing, scrolling or switching tabs.
-- **It is careful with production.** A connection marked Production is read-only by default.
-  Writes need a timed unlock, every writing statement asks for its own confirmation, and each
-  one lands in an audit log. The gate classifies the statement text; functions called by a `SELECT` are not checked for side effects, except known built-ins (`nextval`, `pg_terminate_backend`, `GET_LOCK` ...).
-- **It stays out of your way.** One window, vertical tabs, split panes, and a command palette
-  for everything else.
+- **No freezing.** Big results stream into a virtualized grid. A slow query or a huge table
+  does not block typing, scrolling or switching tabs.
+- **Production is locked by default.** A connection marked Production is read-only. Writes need
+  a timed unlock, every writing statement asks for its own confirmation, and each one lands in
+  an audit log.
+- **One window.** Vertical tabs, split panes, and a command palette for everything else.
 
 ## Features
 
@@ -117,23 +116,31 @@ real time.
 | Memory right after the load | about 360 MB | about 1.3 GB (peak 1.4 GB) |
 | Memory after closing the result | about 107 MB, within seconds | about 1.37 GB, not released |
 
-How it was measured: Intel Core i5-14400F, 15.8 GB RAM, Windows 11, MariaDB 11.8.5 on the same
+Locus is not always faster: on a 100,000-row result both were done in under a second.
+
+<details>
+<summary>How it was measured</summary>
+
+Intel Core i5-14400F, 15.8 GB RAM, Windows 11, MariaDB 11.8.5 on the same
 machine over 127.0.0.1, no TLS. Locus is the release build with the per-tab row limit off (a separate 1,000,000-row memory cap, set in Settings, still applies; this table has exactly that many rows). DBeaver uses its
 default 1 GB heap with the fetch size raised to 1,000,000 (its default is 200), so it loads
 everything at once. Memory is the process's private memory sampled about once a second. The
 two programs were measured in separate sessions, and DBeaver only once, so read the DBeaver
-column as one observation, not a benchmark. Locus is not always faster: on a 100,000-row
-result both were done in under a second.
+column as one observation, not a benchmark.
+
+</details>
 
 ## Install
 
 Download from [Releases](../../releases) and either run the installer
 `locus-<version>-windows-x64-setup.exe` (per user, no admin, with a Start menu entry and an
 uninstaller) or run the portable `locus-<version>-windows-x64.exe`, one file with nothing to
-install. Oracle and SQL Server support is built in, no extra file needed: the first Oracle or SQL Server
-connection unpacks a small helper into `%LOCALAPPDATA%\Locus\sidecar\`.
+install. Oracle and SQL Server support is built in; there is no client library to install.
 
-The builds are not code-signed, so SmartScreen may warn the first time. To check a download:
+The builds are not code-signed, so SmartScreen may warn the first time.
+
+<details>
+<summary>Checking a download</summary>
 
 ```powershell
 # compare with the .sha256 file on the release page
@@ -146,14 +153,16 @@ gh attestation verify .\locus-<version>-windows-x64.exe --repo sao-coding/locus
 minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
 ```
 
-Settings, saved connections and history live in `%APPDATA%\Locus`. Delete the folder to reset. The
-Oracle helper is the only file outside it (`%LOCALAPPDATA%\Locus\sidecar\`); delete that folder too
-to remove everything.
+</details>
 
-About once a day Locus asks GitHub whether a newer release exists (only `User-Agent: Locus/<version>`
-is sent) and shows it in the status bar. A new version is downloaded in the background and installed
-only when you pick Restart and update; it is installed only if its minisign signature is from the
-key in `minisign.pub`. A Scoop install is left to `scoop update`. Both are switched in Settings › About.
+Updates: about once a day Locus asks GitHub whether a newer release exists and shows it in the
+status bar. The new version downloads in the background and installs only when you pick Restart
+and update, and only if its minisign signature matches `minisign.pub`. Scoop installs are left to
+`scoop update`. Both can be turned off in Settings › About.
+
+Settings, connections and history live in `%APPDATA%\Locus`; delete it to reset.
+`%LOCALAPPDATA%\Locus` holds the Oracle / SQL Server helper and downloaded updates; delete it too
+to remove everything.
 
 ## Keyboard
 
@@ -180,9 +189,15 @@ Settings has the full list.
 **Which databases?** MySQL, MariaDB, PostgreSQL, SQLite, Redis, Oracle and SQL Server. There is no
 ClickHouse or MongoDB support.
 
-**Does Oracle need an Oracle client?** No. The helper uses a pure-Go driver
-([go-ora](https://github.com/sijms/go-ora)), and is built into `locus.exe`, so there is nothing to
-install. It is unpacked to `%LOCALAPPDATA%\Locus\sidecar\` on the first Oracle connection.
+**Do Oracle and SQL Server need a client installed?** No. A small Go helper built into
+`locus.exe` talks to them with pure-Go drivers ([go-ora](https://github.com/sijms/go-ora),
+[go-mssqldb](https://github.com/microsoft/go-mssqldb)). It is unpacked to
+`%LOCALAPPDATA%\Locus\sidecar\` on the first Oracle or SQL Server connection.
+
+**Can a `SELECT` still change data on a Production connection?** The guard reads the statement
+text, so it cannot see what a function called from a `SELECT` does. Known built-ins with side
+effects (`nextval`, `pg_terminate_backend`, `GET_LOCK` ...) are treated as writes; your own
+functions are not.
 
 **Is my password sent anywhere?** No. See [Privacy](#privacy).
 
@@ -194,7 +209,7 @@ what you did. Never paste passwords or connection strings. For a security proble
 
 ## Building from source
 
-You need Windows, a recent stable Rust, and Go (for the Oracle helper).
+You need Windows, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
 
 ```powershell
 cargo build --release -p app       # target\release\locus.exe
@@ -208,12 +223,12 @@ More in [CONTRIBUTING.md](CONTRIBUTING.md). A map of the source is in [docs/READ
 
 ## Privacy
 
-Locus has no telemetry, no account, no update check and no network traffic of its own. It only
-connects to the databases and SSH hosts you configure; the optional MCP server (off by default)
-listens on 127.0.0.1 only. Passwords go to the Windows Credential
-Manager, never to a file. Query history and audit logs stay in `%APPDATA%\Locus` on your
-machine, and result data is never written there. The only other file Locus writes is the Oracle
-helper in `%LOCALAPPDATA%\Locus\sidecar\`.
+Locus has no telemetry and no account. Apart from the databases, SSH hosts and Git remotes you
+configure, its only network request is the daily update check to GitHub, which sends nothing but
+`User-Agent: Locus/<version>` and can be turned off. The optional MCP server (off by default)
+listens on 127.0.0.1 only. Passwords go to the Windows Credential Manager, never to a file. Query
+history and audit logs stay in `%APPDATA%\Locus` on your machine; result data is never written
+there.
 
 ## Acknowledgements
 
