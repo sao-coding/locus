@@ -74,7 +74,7 @@ minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUW
 | Oracle | 随附的辅助程序，纯 Go 的 [go-ora](https://github.com/sijms/go-ora) 驱动 |
 | SQL Server | 随附的辅助程序，纯 Go 的 [go-mssqldb](https://github.com/microsoft/go-mssqldb) 驱动 |
 
-不用另外安装任何东西：Oracle 和 SQL Server 通过每个版本都随附的 `sidecar.exe` 连接。不支持 ClickHouse 和 MongoDB。
+不用另外安装任何东西：Oracle 和 SQL Server 通过每个版本都随附的 `sidecar.exe` 连接。
 
 ## 功能
 

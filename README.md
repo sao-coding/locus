@@ -79,7 +79,7 @@ minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfU
 | SQL Server | Bundled helper, pure-Go [go-mssqldb](https://github.com/microsoft/go-mssqldb) driver |
 
 Nothing extra to install: Oracle and SQL Server go through `sidecar.exe`, which ships with every
-build. ClickHouse and MongoDB are not supported.
+build.
 
 ## Features
 
