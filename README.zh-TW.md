@@ -116,6 +116,12 @@ Locus 支援 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 - `locus-<版本>-windows-x64-portable.zip`：可攜版，解壓縮到任何位置後執行 `locus.exe`。Oracle 和 SQL Server 輔助程式 `sidecar.exe` 要和它放在同一個資料夾。
 - `locus-<版本>-windows-x64.exe`：單一檔案、不用安裝。輔助程式已內建，第一次連線 Oracle 或 SQL Server 時會解壓縮到 `%LOCALAPPDATA%\Locus\sidecar\`。有些防毒軟體會攔截這種會解壓出另一個 exe 的程式，遇到時請改用安裝程式或 zip。
 
+**資料存放位置**：安裝版、Scoop 和單一檔案版把設定、連線、歷史紀錄和記錄檔存放在 `%APPDATA%\Locus`，下載的更新存放在 `%LOCALAPPDATA%\Locus`。zip 是可攜版，`locus.exe` 旁邊附有一個 `data` 資料夾，Locus 寫入的所有內容（包括更新）都放在裡面。想讓單一檔案版變成可攜版，在它旁邊建立一個名為 `data` 的空資料夾即可；刪除 `data` 資料夾就會改回使用 AppData。
+
+- 儲存的密碼不會寫入檔案，而是留在儲存它們的那台電腦的 Windows 認證管理員中。把可攜資料夾複製到另一台電腦後，需要重新輸入密碼。
+- Locus 必須能寫入 `data` 資料夾。如果不能（例如把 zip 解壓縮到 Program Files 底下），Locus 啟動時會提示，並在你把資料夾移到可寫入的位置之前改用 AppData。
+- 把現有資料移到可攜版：先結束 Locus，把 `%APPDATA%\Locus` 裡的內容複製到 `data`，再啟動。Locus 不會自動複製。
+
 執行檔尚未簽章，第一次執行時 SmartScreen 可能會警告。驗證下載的檔案：
 
 ```powershell

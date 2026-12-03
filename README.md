@@ -138,6 +138,21 @@ Download one of these from [Releases](../../releases):
   Some antivirus tools flag an exe that unpacks another one; use the installer or the zip if
   yours does.
 
+**Where your data goes.** The installer, Scoop and the single exe keep settings, connections,
+history and logs in `%APPDATA%\Locus`, and downloaded updates in `%LOCALAPPDATA%\Locus`. The zip
+is portable: it comes with a `data` folder next to `locus.exe`, and everything Locus writes goes
+there instead, updates included. To make the single exe portable, create an empty folder named
+`data` next to it. Delete the `data` folder to go back to AppData.
+
+- Saved passwords are never written to files. They stay in Windows Credential Manager on the
+  computer where you saved them, so a portable folder copied to another computer asks for them
+  again.
+- Locus needs to be able to write to the `data` folder. If it can't (for example, the zip was
+  unpacked under Program Files), Locus says so when it starts and uses AppData until you move
+  the folder somewhere writable.
+- Moving existing data into a portable copy: quit Locus, copy the contents of
+  `%APPDATA%\Locus` into `data`, then start it. Locus never copies it by itself.
+
 The builds are not code-signed, so SmartScreen may warn the first time. To check a download:
 
 ```powershell
