@@ -5,6 +5,8 @@
   </picture>
 </p>
 
+<p align="center"><b>A database client for Windows that stays smooth.</b><br>GPU-rendered, written in Rust, one small exe.</p>
+
 <p align="center">
   <a href="../../releases"><img alt="Release" src="https://img.shields.io/github/v/release/sao-coding/locus?include_prereleases"></a>
   <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sao-coding/locus/ci.yml?branch=main&label=CI"></a>
@@ -12,14 +14,13 @@
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
 </p>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
-
-# Locus
-
-A database client for Windows that stays smooth. GPU-rendered, written in Rust, one small exe.
-
-Locus talks to MySQL / MariaDB, PostgreSQL, SQLite, Redis, Oracle and SQL Server. Results stream into the
-grid while the query is still running, and cancelling really stops the query on the server.
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#faq">FAQ</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="README.zh-TW.md">繁體中文</a>
+</p>
 
 <p align="center">
   <picture>
@@ -29,6 +30,58 @@ grid while the query is still running, and cancelling really stops the query on 
   <br>
   <sub>300,000 rows stream in, then <code>Ctrl+1…3</code> switches Spaces. Each Space keeps its own connections, tabs and results.</sub>
 </p>
+
+- **No freezing.** Results stream into the grid while the query is still running. A slow query or
+  a huge table does not block typing, scrolling or switching tabs, and Cancel really stops the
+  query on the server.
+- **Production is locked by default.** A connection marked Production is read-only. Writes need
+  a timed unlock, every writing statement asks for its own confirmation, and each one lands in
+  an audit log.
+- **One window.** Spaces, vertical tabs, split panes, and a command palette for everything else.
+
+## Download
+
+Get the latest build from [Releases](../../releases/latest). All three need Windows 10 or 11, 64-bit.
+
+| File | |
+|---|---|
+| `locus-<version>-windows-x64-setup.exe` | Installer. Per user, no admin, with a Start menu entry and an uninstaller. |
+| `locus-<version>-windows-x64-portable.zip` | Portable. Unzip anywhere and run `locus.exe`; keep `sidecar.exe` in the same folder. |
+| `locus-<version>-windows-x64.exe` | Single file, nothing to install. Some antivirus tools flag it because it unpacks a helper on first use; pick another build if yours does. |
+
+The builds are not code-signed, so SmartScreen may warn the first time.
+
+<details>
+<summary>Checking a download</summary>
+
+```powershell
+# compare with the .sha256 file on the release page
+Get-FileHash .\locus-<version>-windows-x64.exe -Algorithm SHA256
+
+# build provenance, with the GitHub CLI
+gh attestation verify .\locus-<version>-windows-x64.exe --repo sao-coding/locus
+
+# minisign signature (the key is also in minisign.pub)
+minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
+```
+
+</details>
+
+## Supported databases
+
+| Database | How Locus connects |
+|---|---|
+| MySQL / MariaDB | Built in (Rust) |
+| PostgreSQL | Built in (Rust) |
+| SQLite | Built in (Rust), opens a file path |
+| Redis | Built in (Rust), with a key browser and command window |
+| Oracle | Bundled helper, pure-Go [go-ora](https://github.com/sijms/go-ora) driver |
+| SQL Server | Bundled helper, pure-Go [go-mssqldb](https://github.com/microsoft/go-mssqldb) driver |
+
+Nothing extra to install: Oracle and SQL Server go through `sidecar.exe`, which ships with every
+build. ClickHouse and MongoDB are not supported.
+
+## Features
 
 <table>
   <tr>
@@ -65,27 +118,10 @@ grid while the query is still running, and cancelling really stops the query on 
   </tr>
 </table>
 
-## Why Locus
-
-- **No freezing.** Big results stream into a virtualized grid. A slow query or a huge table
-  does not block typing, scrolling or switching tabs.
-- **Production is locked by default.** A connection marked Production is read-only. Writes need
-  a timed unlock, every writing statement asks for its own confirmation, and each one lands in
-  an audit log.
-- **One window.** Vertical tabs, split panes, and a command palette for everything else.
-
-## Features
-
 **Workspace**
-- Spaces: group connections and tabs, each with its own color
+- Spaces: group connections and tabs, each with its own colors and icon
 - Vertical tabs; split the work area into up to 4 panes (`Ctrl+Shift+M` zooms one temporarily)
-- Command palette (`Ctrl+K`), query history, light / dark / system theme, English, 简体中文 and 繁體中文
-
-**Connections**
-- MySQL / MariaDB, PostgreSQL, SQLite and Redis connect directly from Rust; Oracle and SQL Server go through
-  a small Go helper (`sidecar.exe`, next to `locus.exe` or built into the single-file exe)
-- SSH tunnels; passwords are stored in the Windows Credential Manager
-- Production protection: read-only by default, timed unlock, audit log
+- Command palette, query history, light / dark / system theme, English, 简体中文 and 繁體中文
 
 **Query**
 - SQL editor with syntax highlighting, find / replace, formatting, completion, and JOIN
@@ -104,6 +140,10 @@ grid while the query is still running, and cancelling really stops the query on 
 - Object tree with paging and server-side search
 - Table structure tab, relationship diagram
 - Source and compile for stored procedures, functions, triggers and Oracle packages
+
+**Connections and safety**
+- SSH tunnels; passwords are stored in the Windows Credential Manager
+- Production protection: read-only by default, timed unlock, audit log
 
 **Import and export**
 - Import CSV and Excel
@@ -150,50 +190,6 @@ column as one observation, not a benchmark.
 
 </details>
 
-## Install
-
-Download one of these from [Releases](../../releases):
-
-- `locus-<version>-windows-x64-setup.exe`: the installer (per user, no admin, with a Start menu
-  entry and an uninstaller).
-- `locus-<version>-windows-x64-portable.zip`: unzip anywhere and run `locus.exe`. Keep
-  `sidecar.exe`, the Oracle and SQL Server helper, in the same folder.
-- `locus-<version>-windows-x64.exe`: a single file with nothing to install. The helper is built
-  in, and the first Oracle or SQL Server connection unpacks it into `%LOCALAPPDATA%\Locus\sidecar\`.
-  Some antivirus tools flag an exe that unpacks another one; use the installer or the zip if
-  yours does.
-
-Oracle and SQL Server support is included in all three; there is no client library to install.
-
-The builds are not code-signed, so SmartScreen may warn the first time.
-
-<details>
-<summary>Checking a download</summary>
-
-```powershell
-# compare with the .sha256 file on the release page
-Get-FileHash .\locus-<version>-windows-x64.exe -Algorithm SHA256
-
-# build provenance, with the GitHub CLI
-gh attestation verify .\locus-<version>-windows-x64.exe --repo sao-coding/locus
-
-# minisign signature (the key is also in minisign.pub)
-minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
-```
-
-</details>
-
-Updates: about once a day Locus asks GitHub whether a newer release exists and shows it in the
-status bar. The new version downloads in the background and installs only when you pick Restart
-and update, and only if its minisign signature matches `minisign.pub`. Each copy updates the way
-it was installed: the installer runs the new setup, a zip copy swaps `locus.exe` and
-`sidecar.exe`, and the single exe replaces itself. Scoop installs are left to `scoop update`. Both
-can be turned off in Settings › About.
-
-Settings, connections and history live in `%APPDATA%\Locus`; delete it to reset.
-`%LOCALAPPDATA%\Locus` holds downloaded updates and, for the single exe, the unpacked helper;
-delete it too to remove everything.
-
 ## Keyboard
 
 | Keys | Action |
@@ -210,47 +206,28 @@ delete it too to remove everything.
 | `Ctrl+Shift+E` | Export the result |
 | `Ctrl+,` | Settings |
 
-Settings has the full list.
+Settings has the full list. To change a shortcut, edit `%APPDATA%\Locus\keymap.json`; see
+[docs/keymap.md](docs/keymap.md).
 
 ## FAQ
-
-**Which Windows versions work?** Windows 10 and 11, 64-bit.
-
-**Which databases?** MySQL, MariaDB, PostgreSQL, SQLite, Redis, Oracle and SQL Server. There is no
-ClickHouse or MongoDB support.
-
-**Do Oracle and SQL Server need a client installed?** No. A small Go helper that ships with
-Locus (`sidecar.exe`) talks to them with pure-Go drivers ([go-ora](https://github.com/sijms/go-ora),
-[go-mssqldb](https://github.com/microsoft/go-mssqldb)). The single-file exe unpacks it to
-`%LOCALAPPDATA%\Locus\sidecar\` on the first Oracle or SQL Server connection.
 
 **Can a `SELECT` still change data on a Production connection?** The guard reads the statement
 text, so it cannot see what a function called from a `SELECT` does. Known built-ins with side
 effects (`nextval`, `pg_terminate_backend`, `GET_LOCK` ...) are treated as writes; your own
 functions are not.
 
+**How do updates work?** About once a day Locus asks GitHub whether a newer release exists and
+shows it in the status bar. The new version downloads in the background and installs only when
+you pick Restart and update, and only if its minisign signature matches `minisign.pub`. Each copy
+updates the way it was installed: the installer runs the new setup, a zip copy swaps `locus.exe`
+and `sidecar.exe`, and the single exe replaces itself. Scoop installs are left to `scoop update`.
+Both can be turned off in Settings › About.
+
+**How do I reset or remove everything?** Settings, connections and history live in
+`%APPDATA%\Locus`. `%LOCALAPPDATA%\Locus` holds downloaded updates and, for the single exe, the
+unpacked helper. Delete both folders.
+
 **Is my password sent anywhere?** No. See [Privacy](#privacy).
-
-## Reporting a problem
-
-Open an [issue](../../issues/new/choose). Say which database and version you connect to, and
-what you did. Never paste passwords or connection strings. For a security problem, see
-[SECURITY.md](SECURITY.md) and do not open a public issue.
-
-## Building from source
-
-You need Windows, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
-
-```powershell
-cargo build --release -p app       # target\release\locus.exe (uses sidecar\bin\sidecar.exe)
-.\sidecar\build.ps1                # sidecar\bin\sidecar.exe
-cargo build --release -p app --features embed-sidecar   # single-file exe, sidecar embedded
-cargo test --workspace --lib --bins
-```
-
-Do not regenerate `Cargo.lock`: `gpui-kit` is a snapshot and a fresh resolve breaks the build.
-See [configuration](docs/configuration.md) for settings files and environment variables.
-More in [CONTRIBUTING.md](CONTRIBUTING.md). A map of the source is in [docs/README.md](docs/README.md).
 
 ## Privacy
 
@@ -261,6 +238,28 @@ listens on 127.0.0.1 only. Passwords go to the Windows Credential Manager, never
 history and audit logs stay in `%APPDATA%\Locus` on your machine; result data is never written
 there.
 
+## Contributing
+
+Bug reports and pull requests are welcome. When you open an [issue](../../issues/new/choose), say
+which database and version you connect to and what you did. Never paste passwords or connection
+strings. For a security problem, see [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+### Building from source
+
+You need Windows, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
+
+```powershell
+.\sidecar\build.ps1                # sidecar\bin\sidecar.exe
+cargo build --release -p app       # target\release\locus.exe (uses sidecar\bin\sidecar.exe)
+cargo build --release -p app --features embed-sidecar   # single-file exe, sidecar embedded
+cargo test --workspace --lib --bins
+```
+
+Do not regenerate `Cargo.lock`: `gpui-kit` is a snapshot and a fresh resolve breaks the build.
+More in [CONTRIBUTING.md](CONTRIBUTING.md); settings files and environment variables are in
+[docs/configuration.md](docs/configuration.md), and a map of the source is in
+[docs/README.md](docs/README.md).
+
 ## Acknowledgements
 
 - [GPUI](https://www.gpui.rs/) and `gpui-kit` for the UI
@@ -270,4 +269,4 @@ The licenses of all bundled components are in [THIRD_PARTY_LICENSES.md](THIRD_PA
 
 ## License
 
-[AGPL-3.0](LICENSE).
+[AGPL-3.0](LICENSE)
