@@ -22,24 +22,44 @@ Locus 支持 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.png">
-    <img src=".github/assets/screenshots/hero-light.png" alt="Locus 查询 30 万行数据" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.gif">
+    <img src=".github/assets/screenshots/hero-light.gif" alt="流式载入 30 万行数据，再用 Ctrl+2、Ctrl+3、Ctrl+1 在三个 Space 之间切换" width="900">
   </picture>
+  <br>
+  <sub>30 万行数据流式载入，再用 <code>Ctrl+1…3</code> 切换 Space。每个 Space 有自己的连接、标签页和结果。</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/spaces-dark.png">
+        <img src=".github/assets/screenshots/spaces-light.png" alt="Space 选项：名称、颜色与图标">
+      </picture>
+      <p align="center"><b>Space</b><br><sub>每个 Space 有自己的颜色和图标</sub></p>
+    </td>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/prod-dark.png">
         <img src=".github/assets/screenshots/prod-light.png" alt="Production 连接在解锁前会拦截写入">
       </picture>
+      <p align="center"><b>Production 保护</b><br><sub>解锁之前，写入一律拦下</sub></p>
     </td>
-    <td width="50%">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/diagram-dark.png">
         <img src=".github/assets/screenshots/diagram-light.png" alt="根据外键画出的数据表关系图">
       </picture>
+      <p align="center"><b>关系图</b><br><sub>根据外键画出，点一下连线就插入 JOIN</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/palette-dark.png">
+        <img src=".github/assets/screenshots/palette-light.png" alt="命令面板搜索命令、标签页、数据表与历史">
+      </picture>
+      <p align="center"><b>命令面板</b><br><sub><code>Ctrl+K</code> 搜索命令、标签页、数据表和历史</sub></p>
     </td>
   </tr>
 </table>

@@ -23,24 +23,44 @@ grid while the query is still running, and cancelling really stops the query on 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.png">
-    <img src=".github/assets/screenshots/hero-light.png" alt="Locus running a query over 300,000 rows" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.gif">
+    <img src=".github/assets/screenshots/hero-light.gif" alt="Streaming 300,000 rows, then switching between three Spaces with Ctrl+2, Ctrl+3 and Ctrl+1" width="900">
   </picture>
+  <br>
+  <sub>300,000 rows stream in, then <code>Ctrl+1…3</code> switches Spaces. Each Space keeps its own connections, tabs and results.</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/spaces-dark.png">
+        <img src=".github/assets/screenshots/spaces-light.png" alt="Space options: name, colours and icon">
+      </picture>
+      <p align="center"><b>Spaces</b><br><sub>Your own colours and icon per Space</sub></p>
+    </td>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/prod-dark.png">
         <img src=".github/assets/screenshots/prod-light.png" alt="A Production connection blocks a write until it is unlocked">
       </picture>
+      <p align="center"><b>Production lock</b><br><sub>Writes are blocked until you unlock</sub></p>
     </td>
-    <td width="50%">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/diagram-dark.png">
         <img src=".github/assets/screenshots/diagram-light.png" alt="Relationship diagram of a schema, drawn from its foreign keys">
       </picture>
+      <p align="center"><b>Relationship diagram</b><br><sub>Drawn from foreign keys; click a line to insert a JOIN</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/palette-dark.png">
+        <img src=".github/assets/screenshots/palette-light.png" alt="Command palette searching commands, tabs, tables and history">
+      </picture>
+      <p align="center"><b>Command palette</b><br><sub><code>Ctrl+K</code> finds commands, tabs, tables and history</sub></p>
     </td>
   </tr>
 </table>

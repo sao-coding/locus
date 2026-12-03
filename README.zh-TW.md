@@ -22,24 +22,44 @@ Locus 支援 MySQL / MariaDB、PostgreSQL、SQLite、Redis、Oracle 和 SQL Serv
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.png">
-    <img src=".github/assets/screenshots/hero-light.png" alt="Locus 查詢 30 萬行資料" width="900">
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.gif">
+    <img src=".github/assets/screenshots/hero-light.gif" alt="串流載入 30 萬筆資料，再用 Ctrl+2、Ctrl+3、Ctrl+1 在三個 Space 之間切換" width="900">
   </picture>
+  <br>
+  <sub>30 萬筆資料串流進來，再用 <code>Ctrl+1…3</code> 切換 Space。每個 Space 有自己的連線、分頁和結果。</sub>
 </p>
 
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/spaces-dark.png">
+        <img src=".github/assets/screenshots/spaces-light.png" alt="Space 選項：名稱、顏色與圖示">
+      </picture>
+      <p align="center"><b>Space</b><br><sub>每個 Space 有自己的顏色和圖示</sub></p>
+    </td>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/prod-dark.png">
         <img src=".github/assets/screenshots/prod-light.png" alt="Production 連線在解鎖前會攔截寫入">
       </picture>
+      <p align="center"><b>Production 防護</b><br><sub>解鎖之前，寫入一律攔下</sub></p>
     </td>
-    <td width="50%">
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/diagram-dark.png">
         <img src=".github/assets/screenshots/diagram-light.png" alt="依外鍵畫出的資料表關聯圖">
       </picture>
+      <p align="center"><b>關聯圖</b><br><sub>依外鍵畫出，點一下連線就插入 JOIN</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/palette-dark.png">
+        <img src=".github/assets/screenshots/palette-light.png" alt="指令面板搜尋指令、分頁、資料表與歷史">
+      </picture>
+      <p align="center"><b>指令面板</b><br><sub><code>Ctrl+K</code> 搜尋指令、分頁、資料表和歷史</sub></p>
     </td>
   </tr>
 </table>
