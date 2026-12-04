@@ -38,6 +38,7 @@ impl Locus {
         let title = tr.display_title(cx);
         let kind = tab_kind(tr);
         let is_diagram = tr.diagram.is_some();
+        let is_table_view = tr.table_mode.is_some();
         let conn = self.active_conn(cx).cloned();
         let col = self.space().accent(cx);
         let tight = self.card_head_w.get() < HEAD_TIGHT_W;
@@ -78,6 +79,8 @@ impl Locus {
         let can_explain = can_run && self.explain_engine(cx).is_some();
         let run: AnyElement = if busy {
             self.header_stop_button(&tab, stopping, cx)
+        } else if is_table_view {
+            self.header_refresh_button(&tab, cx)
         } else {
             self.header_run_split(&tab, prod, can_run, can_explain, cx)
         };
@@ -256,7 +259,8 @@ impl Locus {
             .child(
                 h_flex()
                     .id("crumb-title")
-                    .min_w_0()
+                    // Never narrower than chevron + icon: a clipped icon reads as a stray "[".
+                    .min_w(px(10. + 14. + scale::S3))
                     .flex_shrink(20.)
                     .overflow_hidden()
                     .gap(px(scale::S3))
@@ -320,6 +324,22 @@ impl Locus {
             ))
             .child(bar_mono("Esc", scale::TX_XS, cx).opacity(0.6))
             .on_click(cx.listener(move |_, _, _, cx| tab.update(cx, |t, cx| t.cancel(cx))))
+            .into_any_element()
+    }
+
+    /// Table view: reload the rows, in place of the editor's Run button.
+    fn header_refresh_button(&self, tab: &Entity<QueryTab>, cx: &mut Context<Self>) -> AnyElement {
+        let tab = tab.clone();
+        Button::new("table-refresh")
+            .small()
+            .primary()
+            .h(px(scale::H_CONTROL))
+            .icon(crate::shell::icons::icon("refresh"))
+            .label(t!("tblv.refresh").to_string())
+            .tooltip(t!("tblv.refresh_tip").to_string())
+            .on_click(cx.listener(move |_, _, window, cx| {
+                tab.update(cx, |t, cx| t.apply_table_filter(window, cx))
+            }))
             .into_any_element()
     }
 

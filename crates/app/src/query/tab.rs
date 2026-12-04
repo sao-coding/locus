@@ -49,8 +49,16 @@ pub enum TabEvent {
     RerunView,
     /// A run ended: one query-history entry.
     Finished(locus_core::workspace::history::Entry),
-    /// Open a table in a new tab (diagram double-click).
+    /// Open `sql` in a new query tab, run at once (foreign-key lookup, diagram "Query", table view "SQL").
     OpenTable { conn_id: String, sql: String },
+    /// Open a table as a table view (diagram double-click).
+    BrowseTable {
+        conn_id: String,
+        schema: String,
+        table: String,
+    },
+    /// Run this SQL in the tab (table view filter or sort changed).
+    RunSql(String),
     /// "Relations" of the result: a diagram limited to the tables of its query.
     ShowQueryRelations {
         conn_id: String,
@@ -172,6 +180,9 @@ pub struct QueryTab {
     pub(crate) routine: Option<crate::routines::Source>,
     /// Structure tab of a table (`crate::structure`); its editor is the read-only DDL.
     pub(crate) structure: Option<crate::structure::Structure>,
+    /// Table view (`tab/table_mode.rs`): grid with a WHERE field and sort, no editor.
+    /// Not saved with the Space: a restored tab is a query tab of the same SQL.
+    pub(crate) table_mode: Option<table_mode::TableMode>,
     /// Transaction mode and state (`query/txn.rs`).
     pub tx: locus_core::query::txn::TxState,
     _subs: Vec<Subscription>,
@@ -282,6 +293,7 @@ impl QueryTab {
             space_conns: Vec::new(),
             routine: None,
             structure: None,
+            table_mode: None,
             _subs: subs,
             ap: Default::default(),
             pg: Default::default(),
@@ -337,6 +349,7 @@ impl QueryTab {
                 .and_then(|s| serde_json::to_value(s).ok()),
             page: self.pageslot.kind,
             obj: self.obj_ref(),
+            table_view: self.table_view_now(cx),
         }
     }
 
@@ -367,6 +380,9 @@ impl QueryTab {
         }
         if let Some(s) = &self.structure {
             return s.r.table.clone();
+        }
+        if let Some(m) = &self.table_mode {
+            return m.view.table.clone();
         }
         if let Some(p) = &self.doc.path {
             return std::path::Path::new(p)
@@ -452,6 +468,7 @@ mod edit;
 mod paging;
 mod render;
 mod run;
+mod table_mode;
 
 pub(crate) use render::empty;
 pub use render::first_line_title;

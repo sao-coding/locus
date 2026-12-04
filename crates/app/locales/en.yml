@@ -268,7 +268,7 @@ objects:
   not_connected: Not connected yet. Run a query on this connection to browse it.
   not_available: Not available for this connection.
   no_connections: This Space has no connections yet.
-  open_hint: Double-click to open its rows in a new tab
+  open_hint: Click to expand, double-click to open its rows
   none: (none)
   view_ddl: View DDL (read-only)
   ddl_title: "DDL · %{name}"
@@ -670,6 +670,25 @@ hp:
   rerun: Re-run
   unknown_conn: Connection removed
 sp:
+  cat_spaces: Spaces
+  cat_connections: Connections
+  m_edit: "Edit…"
+  m_space_sub: "%{conns} connections · %{tabs} tabs"
+  m_space_git: " · Git: %{path}"
+  m_new_space: "+ New Space"
+  m_all_conns: "All connections · %{n}"
+  m_list_sep: ", "
+  m_used_in: " · used in %{spaces}"
+  m_new_conn: "+ New connection"
+  m_import: "Import (DBeaver / .env)"
+  m_import_dbeaver: "From DBeaver…"
+  m_import_env: "From a .env file…"
+  m_export: "Export (without passwords)"
+  m_env_none: "No connection URL found in the .env file."
+  m_env_done: "Imported %{count} connections from .env into this Space."
+  m_env_failed: "Could not read the .env file: %{msg}"
+  m_exported: "Connections exported (without passwords)."
+  m_export_failed: "Could not export connections: %{msg}"
   subtitle: Changes apply at once
   search: Search settings
   cat_general: General
@@ -1590,3 +1609,9 @@ schema_compare:
   same: "%{n} table(s) are the same."
   identical: "Same tables and columns on both sides (%{n} tables)."
   truncated: "One side has more columns than a single read allows: its last tables were not read, so they may show as missing."
+tblv:
+  where_ph: "WHERE condition, e.g. email LIKE '%@x.com' (Enter to apply)"
+  sql: SQL
+  sql_tip: Open this view's SQL in a new query tab
+  refresh: Refresh
+  refresh_tip: Reload this table with the current filter and sort

@@ -31,31 +31,49 @@ impl TableDelegate for ResultGrid {
     fn perform_sort(
         &mut self,
         col: usize,
-        sort: ColumnSort,
-        _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        _: ColumnSort,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
     ) {
         if !self.sortable {
             return;
         }
         self.editing = None;
+        // Every grid cycles asc -> desc -> none -> asc. The table library picks its own next
+        // state (none -> desc -> asc), so ignore it, work the next one out from the sort shown
+        // and redraw the header from `column()` next frame.
+        let next = next_sort(self.sort.filter(|(c, _)| *c == col).map(|(_, s)| s));
+        let table = cx.entity();
+        window.defer(cx, move |_, cx| table.update(cx, |t, cx| t.refresh(cx)));
+        if let Some(on_sort) = self.on_sort.clone() {
+            // Table view: the server sorts (ORDER BY) and the rows come back in that order.
+            let order = match (next, self.rs.columns().get(col).map(|c| c.name.clone())) {
+                (Some(s), Some(n)) => Some((n, s == ColumnSort::Descending)),
+                _ => None,
+            };
+            self.show_server_order(order.as_ref());
+            on_sort(order, window, cx);
+            return;
+        }
+        let Some(sort) = next else {
+            self.order = None;
+            self.sort = None;
+            self.restart_view();
+            return;
+        };
         let n = self.rs.rows();
         let rs = &self.rs;
-        let key = |r: &u32| match rs.cell(*r as usize, col) {
-            Cell::Null => None,
-            Cell::Text(s) => Some(s.as_bytes()),
-            Cell::Bytes(b) => Some(b),
+        let kind = rs.columns().get(col).map_or(sortcmp::SortKind::Text, |c| {
+            sortcmp::sort_kind(&c.type_name)
+        });
+        let cmp = |a: &u32, b: &u32| {
+            sortcmp::cmp_cells(kind, &rs.cell(*a as usize, col), &rs.cell(*b as usize, col))
         };
         let mut order: Vec<u32> = (0..n as u32).collect();
-        match sort {
-            ColumnSort::Ascending => order.sort_by(|a, b| key(a).cmp(&key(b))),
-            ColumnSort::Descending => order.sort_by(|a, b| key(b).cmp(&key(a))),
-            _ => {
-                self.order = None;
-                self.sort = None;
-                self.restart_view();
-                return;
-            }
+        if sort == ColumnSort::Descending {
+            order.sort_by(|a, b| cmp(b, a));
+        } else {
+            order.sort_by(cmp);
         }
         self.sort = Some((col, sort));
         self.order = Some(order);
@@ -331,5 +349,29 @@ impl TableDelegate for ResultGrid {
 
     fn cell_text(&self, r: usize, c: usize, _: &App) -> String {
         self.value(r, c).unwrap_or_default()
+    }
+}
+
+/// The sort a header click moves a column to: ascending, descending, then none.
+fn next_sort(cur: Option<ColumnSort>) -> Option<ColumnSort> {
+    match cur {
+        None | Some(ColumnSort::Default) => Some(ColumnSort::Ascending),
+        Some(ColumnSort::Ascending) => Some(ColumnSort::Descending),
+        Some(ColumnSort::Descending) => None,
+    }
+}
+
+#[cfg(test)]
+mod next_sort_tests {
+    use super::{ColumnSort, next_sort};
+
+    #[test]
+    fn header_clicks_go_ascending_descending_none() {
+        assert_eq!(next_sort(None), Some(ColumnSort::Ascending));
+        assert_eq!(
+            next_sort(Some(ColumnSort::Ascending)),
+            Some(ColumnSort::Descending)
+        );
+        assert_eq!(next_sort(Some(ColumnSort::Descending)), None);
     }
 }

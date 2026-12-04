@@ -1,5 +1,4 @@
-//! History and Settings as tabs: opening (one History per Space, one Settings
-//! per window), creating their views, and what their buttons do. A page tab
+//! History and Settings as tabs: opening (one of each per Space), creating their views, and what their buttons do. A page tab
 //! never joins a split: showing one collapses the Space's layout to it.
 use super::*;
 use crate::history::page::{ConnInfo, HistoryPage, HistoryPageEvent};
@@ -7,13 +6,10 @@ use crate::settings::page::{SettingsPage, SettingsPageEvent};
 use locus_core::workspace::spaces::TabPage;
 
 impl Locus {
-    /// The page tab of this kind: Settings in any Space, History in this one.
+    /// The page tab of this kind: Saved in any Space, Settings and History in
+    /// the active one (opening a page never yanks the user into another Space).
     fn find_page(&self, page: TabPage, cx: &App) -> Option<(usize, String)> {
-        let spaces: Vec<usize> = match page {
-            TabPage::Settings | TabPage::Saved => (0..self.spaces.len()).collect(),
-            TabPage::History => vec![self.active_space],
-            TabPage::Redis | TabPage::Activity | TabPage::Diff => Vec::new(),
-        };
+        let spaces = page_search_spaces(page, self.active_space, self.spaces.len());
         for si in spaces {
             for t in &self.spaces[si].tabs {
                 let t = t.read(cx);
@@ -168,6 +164,8 @@ impl Locus {
             }
             Some(TabPage::Settings) => {
                 let view = cx.new(|cx| SettingsPage::new(window, cx));
+                let host = cx.entity();
+                view.update(cx, |p, cx| p.set_host(&host, cx));
                 let sub = cx.subscribe_in(
                     &view,
                     window,
@@ -175,6 +173,7 @@ impl Locus {
                         SettingsPageEvent::Language(l) => this.set_language(l, window, cx),
                         SettingsPageEvent::Changed => this.apply_settings(window, cx),
                         SettingsPageEvent::RestartToUpdate => this.restart_to_update(window, cx),
+                        SettingsPageEvent::Manage(m) => this.on_manage_event(m, window, cx),
                         SettingsPageEvent::EditConnection(id) => {
                             let c = this.conns.iter().find(|c| &c.id == id).cloned();
                             if c.is_some() {
@@ -378,5 +377,26 @@ impl Locus {
         if let Some(v) = self.history_view(cx) {
             v.update(cx, |p, cx| p.set_search(&w[..n], window, cx));
         }
+    }
+}
+
+/// The Spaces searched for an existing tab of `page`.
+fn page_search_spaces(page: TabPage, active: usize, count: usize) -> Vec<usize> {
+    match page {
+        TabPage::Saved => (0..count).collect(),
+        TabPage::Settings | TabPage::History => vec![active],
+        TabPage::Redis | TabPage::Activity | TabPage::Diff => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod page_scope_tests {
+    use super::{TabPage, page_search_spaces};
+
+    #[test]
+    fn settings_lookup_stays_in_the_active_space() {
+        assert_eq!(page_search_spaces(TabPage::Settings, 1, 3), vec![1]);
+        assert_eq!(page_search_spaces(TabPage::History, 0, 3), vec![0]);
+        assert_eq!(page_search_spaces(TabPage::Saved, 1, 3), vec![0, 1, 2]);
     }
 }

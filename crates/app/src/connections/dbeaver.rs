@@ -59,41 +59,9 @@ impl Locus {
             crate::shell::toast::show(t!("conn.dbeaver_none").to_string(), cx);
             return;
         }
-        let mut list = self.conns.clone();
-        let mut added: Vec<String> = Vec::new();
-        let mut same = 0usize;
-        for imp in found.imported {
-            if dbeaver::already_saved(&list, &imp.conn) {
-                same += 1;
-                continue;
-            }
-            // A password that cannot be stored is left out: the connection is
-            // still added, and the user types the password in its dialog.
-            if let Err(e) = self.store.set_password(&imp.conn, imp.password.as_deref()) {
-                locus_log::warn!(LOG => "dbeaver import: credential save failed conn={} err={}", imp.conn.id, e);
-            }
-            added.push(imp.conn.id.clone());
-            list.push(imp.conn);
-        }
-        if !added.is_empty() {
-            if let Err(e) = self.store.save_list(&list) {
-                locus_log::warn!(LOG => "connections save failed err={}", e);
-                crate::shell::toast::show(t!("error.save", msg = e.to_string()).to_string(), cx);
-                return;
-            }
-            self.conns = list;
-            self.sync_mcp_conns(cx);
-            let si = self.active_space;
-            for id in &added {
-                if !self.spaces[si].connections.contains(id) {
-                    self.spaces[si].connections.push(id.clone());
-                }
-            }
-            for i in 0..self.spaces.len() {
-                self.sync_space_conns(i, cx);
-            }
-            self.schedule_save(cx);
-        }
+        let Some((added, same)) = self.add_imported(found.imported, cx) else {
+            return;
+        };
         locus_log::info!(
             LOG => "dbeaver import added={} same={} unsupported={} credentials_unreadable={}",
             added.len(),
@@ -119,5 +87,51 @@ impl Locus {
         }
         crate::shell::toast::show(msg.join(" "), cx);
         cx.notify();
+    }
+
+    /// Adds imported connections (passwords to Credential Manager) to the list and the
+    /// active Space, skipping the ones already saved. `None` when the list could not be
+    /// saved (a toast says why); otherwise (ids added, count skipped).
+    pub(crate) fn add_imported(
+        &mut self,
+        imported: Vec<dbeaver::Imported>,
+        cx: &mut Context<Self>,
+    ) -> Option<(Vec<String>, usize)> {
+        let mut list = self.conns.clone();
+        let mut added: Vec<String> = Vec::new();
+        let mut same = 0usize;
+        for imp in imported {
+            if dbeaver::already_saved(&list, &imp.conn) {
+                same += 1;
+                continue;
+            }
+            // A password that cannot be stored is left out: the connection is
+            // still added, and the user types the password in its dialog.
+            if let Err(e) = self.store.set_password(&imp.conn, imp.password.as_deref()) {
+                locus_log::warn!(LOG => "import: credential save failed conn={} err={}", imp.conn.id, e);
+            }
+            added.push(imp.conn.id.clone());
+            list.push(imp.conn);
+        }
+        if !added.is_empty() {
+            if let Err(e) = self.store.save_list(&list) {
+                locus_log::warn!(LOG => "connections save failed err={}", e);
+                crate::shell::toast::show(t!("error.save", msg = e.to_string()).to_string(), cx);
+                return None;
+            }
+            self.conns = list;
+            self.sync_mcp_conns(cx);
+            let si = self.active_space;
+            for id in &added {
+                if !self.spaces[si].connections.contains(id) {
+                    self.spaces[si].connections.push(id.clone());
+                }
+            }
+            for i in 0..self.spaces.len() {
+                self.sync_space_conns(i, cx);
+            }
+            self.schedule_save(cx);
+        }
+        Some((added, same))
     }
 }

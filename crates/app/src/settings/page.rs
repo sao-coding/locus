@@ -11,7 +11,9 @@ use gpui_kit::component::switch::Switch;
 use std::rc::Rc;
 
 mod controls;
+mod manage;
 mod render;
+pub(crate) use manage::ManageEvent;
 
 pub(crate) enum SettingsPageEvent {
     Language(&'static str),
@@ -21,6 +23,8 @@ pub(crate) enum SettingsPageEvent {
     RestartToUpdate,
     /// MCP access summary: open this connection's dialog.
     EditConnection(String),
+    /// Settings › Spaces / Connections asks the app to act.
+    Manage(ManageEvent),
 }
 
 impl EventEmitter<SettingsPageEvent> for SettingsPage {}
@@ -28,6 +32,10 @@ impl EventEmitter<SettingsPageEvent> for SettingsPage {}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Cat {
     General,
+    /// Every Space, each opening its popover (`manage`).
+    Spaces,
+    /// Every saved connection, each opening its dialog (`manage`).
+    Connections,
     Appearance,
     Editor,
     Queries,
@@ -43,6 +51,8 @@ pub(crate) enum Cat {
 
 const CATS: &[(Cat, &str, &str)] = &[
     (Cat::General, "sp.cat_general", "gear"),
+    (Cat::Spaces, "sp.cat_spaces", "layers"),
+    (Cat::Connections, "sp.cat_connections", "database"),
     (Cat::Appearance, "sp.cat_appearance", "panel-right"),
     (Cat::Editor, "sp.cat_editor", "query"),
     (Cat::Queries, "sp.cat_queries", "table"),
@@ -276,6 +286,9 @@ pub(crate) struct SettingsPage {
     /// Re-renders MCP when the server state changes.
     _mcp: Option<Subscription>,
     _mcp_port: Subscription,
+    /// The app listed by Spaces and Connections (`manage`); `None` in tests.
+    host: Option<WeakEntity<Locus>>,
+    _host: Option<Subscription>,
     /// What the last render of About › Updates showed (button ids, optional rows), for tests.
     #[cfg(test)]
     pub(crate) shown: std::cell::RefCell<Vec<&'static str>>,
@@ -333,6 +346,8 @@ impl SettingsPage {
             mcp_port,
             _mcp: crate::mcp::entity(cx).map(|m| cx.observe(&m, |_, _, cx| cx.notify())),
             _mcp_port: mcp_sub,
+            host: None,
+            _host: None,
             #[cfg(test)]
             shown: Default::default(),
         }

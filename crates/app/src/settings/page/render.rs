@@ -106,6 +106,10 @@ impl SettingsPage {
                     cx,
                 ));
             }
+        } else if cat == Cat::Spaces {
+            rows = self.spaces_rows(q, cx);
+        } else if cat == Cat::Connections {
+            rows = self.conns_rows(q, cx);
         } else if cat == Cat::Mcp {
             rows = self.mcp_rows(q, cx);
         } else if cat == Cat::About {

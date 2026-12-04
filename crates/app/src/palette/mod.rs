@@ -729,10 +729,6 @@ impl Locus {
         });
     }
 
-    fn quote(kind: DbKind, name: &str) -> String {
-        locus_core::connection::engine::spec(kind).quote_identifier(name)
-    }
-
     /// Enter on a palette entry.
     pub(crate) fn run_target(
         &mut self,
@@ -754,16 +750,11 @@ impl Locus {
                 self.show_tab(&tab, window, cx);
             }
             Target::Table { conn, schema, name } => {
-                let Some(kind) = self.conns.iter().find(|c| c.id == conn).map(|c| c.kind) else {
+                if !self.conns.iter().any(|c| c.id == conn) {
                     return;
-                };
-                let sql = format!(
-                    "SELECT * FROM {}.{}",
-                    Self::quote(kind, &schema),
-                    Self::quote(kind, &name)
-                );
+                }
                 self.ensure_conn_in_space(&conn, cx);
-                self.open_query(conn, sql, window, cx);
+                self.open_table_view(conn, schema, name, window, cx);
             }
             Target::Schema { conn, schema } => {
                 self.ensure_conn_in_space(&conn, cx);

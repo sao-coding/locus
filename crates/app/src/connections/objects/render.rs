@@ -457,8 +457,14 @@ impl ObjectTree {
                 move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
             })
             .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {
-                // A click selects the row and gives the tree the keyboard; the chevron expands.
-                if t.select_row(ix, window, cx) && e.click_count() >= 2 {
+                // A click selects the row and expands it to the next level; a double click opens
+                // the table. The double click's first click already toggled, so its second one
+                // toggles back and the tree is left as it was.
+                if !t.select_row(ix, window, cx) {
+                    return;
+                }
+                t.toggle(ix, cx);
+                if e.click_count() >= 2 {
                     t.open_table(ix, cx)
                 }
             }))

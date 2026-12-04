@@ -22,7 +22,7 @@ impl Locus {
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(search)
+            .child(search.test_support())
             .child(conn_head)
             .child(conns)
             .child(
@@ -134,8 +134,7 @@ impl Locus {
         let conn_head = h_flex()
             .flex_none()
             .h(px(scale::H_CONTROL))
-            .mx(px(scale::S4))
-            .pl(px(scale::S1))
+            .mx(px(scale::S5))
             .items_center()
             .child(
                 section_label(
@@ -148,7 +147,8 @@ impl Locus {
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.conns_open = !this.conns_open;
                     cx.notify();
-                })),
+                }))
+                .test_support(),
             )
             .child(div().flex_1())
             .child(add_conn);

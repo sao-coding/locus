@@ -337,7 +337,7 @@ pub(crate) fn tab_kind(t: &QueryTab) -> crate::shell::theme::TabKind {
         }
     } else if t.diagram.is_some() {
         TabKind::Schema
-    } else if t.structure.is_some() {
+    } else if t.structure.is_some() || t.table_mode.is_some() {
         TabKind::Table
     } else if t.doc.path.is_some() {
         TabKind::Script

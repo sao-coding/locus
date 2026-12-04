@@ -275,14 +275,12 @@ impl ObjectTree {
                 conn, schema, obj, ..
             },
         )) = self.rows.get(ix).cloned()
-            && let Some(d) = self.driver(&conn)
         {
-            let sql = format!(
-                "SELECT * FROM {}.{}",
-                d.quote_identifier(&schema),
-                d.quote_identifier(&obj.name)
-            );
-            cx.emit(ObjectsEvent::OpenTable { conn_id: conn, sql });
+            cx.emit(ObjectsEvent::OpenTable {
+                conn_id: conn,
+                schema,
+                table: obj.name,
+            });
         }
     }
 

@@ -19,6 +19,9 @@ pub struct Settings {
     /// UI and editor font size in pixels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<f32>,
+    /// Share (0..1) of a query pane the editor takes, as last dragged; missing = default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub editor_split: Option<f32>,
     /// Rows a result may keep in memory; 0 = no cap; missing = 1,000,000.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
@@ -440,5 +443,26 @@ mod stripe_tests {
         assert!(!back.grid_stripes());
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert!(old.grid_stripes());
+    }
+}
+
+#[cfg(test)]
+mod editor_split_tests {
+    use super::*;
+
+    #[test]
+    fn editor_split_round_trips_and_is_absent_by_default() {
+        assert_eq!(Settings::default().editor_split, None);
+        let s = Settings {
+            editor_split: Some(0.4),
+            ..Default::default()
+        };
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.editor_split, Some(0.4));
+        assert!(
+            !serde_json::to_string(&Settings::default())
+                .unwrap()
+                .contains("editor_split")
+        );
     }
 }

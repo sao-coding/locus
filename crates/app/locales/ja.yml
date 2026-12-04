@@ -268,7 +268,7 @@ objects:
   not_connected: まだ接続していません。この接続でクエリを実行すると参照できます。
   not_available: この接続では利用できません。
   no_connections: このスペースにはまだ接続がありません。
-  open_hint: ダブルクリックで行を新しいタブで開く
+  open_hint: クリックで展開、ダブルクリックで行を開く
   none: (なし)
   view_ddl: DDL を表示（読み取り専用）
   ddl_title: "DDL · %{name}"
@@ -670,6 +670,25 @@ hp:
   rerun: 再実行
   unknown_conn: 接続は削除されました
 sp:
+  cat_spaces: スペース
+  cat_connections: 接続
+  m_edit: "編集…"
+  m_space_sub: "接続 %{conns} 件 · タブ %{tabs} 個"
+  m_space_git: " · Git：%{path}"
+  m_new_space: "+ 新規スペース"
+  m_all_conns: "すべての接続 · %{n}"
+  m_list_sep: "、"
+  m_used_in: " · 使用中：%{spaces}"
+  m_new_conn: "+ 新規接続"
+  m_import: "インポート（DBeaver / .env）"
+  m_import_dbeaver: "DBeaver からインポート…"
+  m_import_env: ".env ファイルからインポート…"
+  m_export: "エクスポート（パスワードなし）"
+  m_env_none: ".env ファイルに認識できる接続 URL がありません。"
+  m_env_done: ".env から %{count} 件の接続をこのスペースにインポートしました。"
+  m_env_failed: ".env ファイルを読み込めません：%{msg}"
+  m_exported: "接続をエクスポートしました（パスワードなし）。"
+  m_export_failed: "接続をエクスポートできません：%{msg}"
   subtitle: 変更はすぐに反映されます
   search: 設定を検索
   cat_general: 一般
@@ -1591,3 +1610,9 @@ schema_compare:
   same: "%{n} 個のテーブルは同じです。"
   identical: "両側でテーブルと列が同じです（%{n} テーブル）。"
   truncated: "片側の列数が 1 回の読み取りの上限を超えています。最後のテーブルが読み取られず、存在しないように見える場合があります。"
+tblv:
+  where_ph: "WHERE 条件（例：email LIKE '%@x.com'、Enter で適用）"
+  sql: SQL
+  sql_tip: このビューの SQL を新しいクエリタブで開く
+  refresh: 更新
+  refresh_tip: 現在のフィルターと並べ替えでこのテーブルを再読み込み

@@ -49,19 +49,18 @@ enum Load<T> {
 
 /// What a double-click on a table asks the shell for.
 pub enum ObjectsEvent {
+    /// Open a table as a table view (grid, WHERE field and sort; no editor).
     OpenTable {
         conn_id: String,
-        sql: String,
+        schema: String,
+        table: String,
     },
     /// Expanding a connection that is not open yet: the shell connects.
     Connect(String),
     /// Whole-schema diagram of the schema a connection is on (connection row).
     OpenConnDiagram(String),
     /// "Diagram" on a schema.
-    OpenDiagram {
-        conn_id: String,
-        schema: String,
-    },
+    OpenDiagram { conn_id: String, schema: String },
     /// "Compare structure with …" on a schema: `a` is the base picked first
     /// ("Set as comparison base"), `b` the schema right-clicked now. Both are (connection id, schema).
     CompareSchemas {

@@ -268,7 +268,7 @@ objects:
   not_connected: 尚未連線。在這個連線上執行一次查詢後即可瀏覽。
   not_available: 這個連線不支援瀏覽物件。
   no_connections: 這個空間還沒有連線。
-  open_hint: 雙擊即可在新分頁開啟資料
+  open_hint: 單擊展開，雙擊開啟資料
   none: （無）
   view_ddl: 檢視 DDL（唯讀）
   ddl_title: "DDL · %{name}"
@@ -670,6 +670,25 @@ hp:
   rerun: 重新執行
   unknown_conn: 連線已刪除
 sp:
+  cat_spaces: Spaces
+  cat_connections: 連線
+  m_edit: "編輯…"
+  m_space_sub: "%{conns} 個連線 · %{tabs} 個分頁"
+  m_space_git: " · Git：%{path}"
+  m_new_space: "+ 新增 Space"
+  m_all_conns: "全部連線 · %{n}"
+  m_list_sep: "、"
+  m_used_in: " · 用於 %{spaces}"
+  m_new_conn: "+ 新增連線"
+  m_import: "匯入（DBeaver / .env）"
+  m_import_dbeaver: "從 DBeaver 匯入…"
+  m_import_env: "從 .env 檔匯入…"
+  m_export: "匯出（不含密碼）"
+  m_env_none: ".env 檔裡沒有可辨識的連線網址。"
+  m_env_done: "已從 .env 匯入 %{count} 個連線到這個 Space。"
+  m_env_failed: "無法讀取 .env 檔：%{msg}"
+  m_exported: "已匯出連線（不含密碼）。"
+  m_export_failed: "無法匯出連線：%{msg}"
   subtitle: 變更會立即套用
   search: 搜尋設定
   cat_general: 一般
@@ -1591,3 +1610,9 @@ schema_compare:
   same: "另有 %{n} 個資料表兩邊相同。"
   identical: "兩邊的資料表和欄位都相同（%{n} 個資料表）。"
   truncated: "有一邊的欄位超過一次能讀的上限，最後幾個資料表沒讀到，可能會被列成缺少。"
+tblv:
+  where_ph: "WHERE 條件，如 email LIKE '%@x.com'（按 Enter 套用）"
+  sql: SQL
+  sql_tip: 在新查詢分頁中開啟此檢視的 SQL
+  refresh: 更新
+  refresh_tip: 以目前的篩選與排序重新載入此資料表

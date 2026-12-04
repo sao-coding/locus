@@ -55,6 +55,68 @@ impl Locus {
         self.open_query_with(conn_id, sql, Default::default(), window, cx);
     }
 
+    /// A table view of `schema.table` (object tree, palette, diagram double-click),
+    /// run at once: the grid at full height with a WHERE field and a sort.
+    pub(crate) fn open_table_view(
+        &mut self,
+        conn_id: String,
+        schema: String,
+        table: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(id) = self.find_table_view(&conn_id, &schema, &table, cx) {
+            self.space_mut().show_alone(&id, cx);
+            cx.notify();
+            return;
+        }
+        if let Some(tab) = self.add_table_view(conn_id, schema, table, window, cx) {
+            let sql = tab.read(cx).table_sql();
+            self.run_tab(tab, RunMode::Script, sql, window, cx);
+            self.schedule_save(cx);
+            cx.notify();
+        }
+    }
+
+    /// The id of this space's table-mode tab of `schema.table`, when one is open.
+    pub(crate) fn find_table_view(
+        &self,
+        conn_id: &str,
+        schema: &str,
+        table: &str,
+        cx: &App,
+    ) -> Option<String> {
+        self.space().tabs.iter().find_map(|t| {
+            let t = t.read(cx);
+            let m = t.table_mode.as_ref()?;
+            let same = t.conn_id.as_deref() == Some(conn_id)
+                && m.view.schema == schema
+                && m.view.table == table;
+            same.then(|| t.id.clone())
+        })
+    }
+
+    /// The table view tab, in front, not run yet.
+    pub(crate) fn add_table_view(
+        &mut self,
+        conn_id: String,
+        schema: String,
+        table: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<QueryTab>> {
+        let kind = self.conns.iter().find(|c| c.id == conn_id)?.kind;
+        let data = self.blank_tab(Some(conn_id), cx);
+        let tab = self.make_tab(&data, window, cx);
+        let view = locus_core::query::table_view::TableView::new(schema, table);
+        tab.update(cx, |t, cx| t.enter_table_mode(view, kind, window, cx));
+        let s = self.space_mut();
+        s.tabs.push(tab.clone());
+        s.show_alone(&data.id, cx);
+        self.sync_space_conns(self.active_space, cx);
+        Some(tab)
+    }
+
     /// `open_query` with the Run dialog values pre-filled (History re-run).
     pub(crate) fn open_query_with(
         &mut self,

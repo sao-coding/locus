@@ -31,6 +31,8 @@ pub(crate) mod theme;
 pub(crate) mod titlebar;
 pub(crate) mod toast;
 #[cfg(test)]
+pub(crate) mod ui_inspect;
+#[cfg(test)]
 pub(crate) mod ui_tests;
 pub(crate) mod welcome;
 
@@ -476,9 +478,11 @@ impl Locus {
     ) {
         let this = self;
         match ev {
-            crate::connections::objects::ObjectsEvent::OpenTable { conn_id, sql } => {
-                this.open_query(conn_id.clone(), sql.clone(), window, cx)
-            }
+            crate::connections::objects::ObjectsEvent::OpenTable {
+                conn_id,
+                schema,
+                table,
+            } => this.open_table_view(conn_id.clone(), schema.clone(), table.clone(), window, cx),
             crate::connections::objects::ObjectsEvent::Connect(id) => {
                 this.connect_for_tree(id.clone(), cx)
             }
@@ -569,6 +573,7 @@ impl Locus {
             diagram_state: None,
             page: None,
             obj: None,
+            table_view: None,
         }
     }
 
@@ -590,6 +595,21 @@ impl Locus {
         tab.update(cx, |t, _| t.tx.mode = mode);
         self.attach_page(&tab, data, window, cx);
         self.attach_object(&tab, data, window, cx);
+        if let (Some(view), Some(kind)) = (
+            data.table_view.clone(),
+            data.conn_id
+                .as_deref()
+                .and_then(|id| self.conns.iter().find(|c| c.id == id))
+                .map(|c| c.kind),
+        ) {
+            tab.update(cx, |t, cx| {
+                t.enter_table_mode(view, kind, window, cx);
+                // A restored view runs when it is first shown.
+                if let Some(m) = t.table_mode.as_mut() {
+                    m.run_on_show = true;
+                }
+            });
+        }
         if data.diagram.is_some() {
             self.start_diagram(tab.clone(), cx);
         }
@@ -617,6 +637,16 @@ impl Locus {
                 }
                 TabEvent::OpenTable { conn_id, sql } => {
                     this.open_query(conn_id.clone(), sql.clone(), window, cx)
+                }
+                TabEvent::BrowseTable {
+                    conn_id,
+                    schema,
+                    table,
+                } => {
+                    this.open_table_view(conn_id.clone(), schema.clone(), table.clone(), window, cx)
+                }
+                TabEvent::RunSql(sql) => {
+                    this.run_tab(tab.clone(), RunMode::Script, Some(sql.clone()), window, cx)
                 }
                 TabEvent::ShowQueryRelations { conn_id, tables } => {
                     this.open_query_relations(conn_id.clone(), tables.clone(), window, cx)
