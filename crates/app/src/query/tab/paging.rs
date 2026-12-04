@@ -297,9 +297,7 @@ impl QueryTab {
                 .cursor_pointer()
                 .text_color(theme.muted_foreground)
                 .hover(|d| d.bg(theme.muted))
-                .tooltip(move |w, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
-                })
+                .tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx))
                 .on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
                 })

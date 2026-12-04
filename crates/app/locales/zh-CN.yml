@@ -395,7 +395,7 @@ diagram:
   step_build: "已读取 %{n} 张表,正在匹配关联列…"
   timeout: "架构在 %{secs} 秒内没有响应。可点“重新加载”重试,或改开较小架构的图。"
   truncated: 此架构的列数超过单次读取上限,图中缺少排在最后的部分表。
-  relations: 显示关系（这个表，以及它引用或引用它的表）
+  relations: 显示关系图
   relations_button: 关系
   relations_title: "关系 · %{table}"
   core: "核心：%{tables}"

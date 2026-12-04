@@ -271,8 +271,7 @@ impl ConnForm {
             .text_xs()
             .hover(|s| s.bg(theme.muted))
             .tooltip(|w, cx| {
-                gpui_kit::component::tooltip::Tooltip::new(t!("conn.icon_initials").to_string())
-                    .build(w, cx)
+                crate::shell::style::Tip::new(t!("conn.icon_initials").to_string()).build(w, cx)
             })
             .child("Aa")
             .on_click(cx.listener(|this, _, _, cx| {
@@ -305,9 +304,7 @@ impl ConnForm {
                     })
                     .tooltip({
                         let k = k.clone();
-                        move |w, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(k.clone()).build(w, cx)
-                        }
+                        move |w, cx| crate::shell::style::Tip::new(k.clone()).build(w, cx)
                     })
                     .child(Icon::new(icon.clone()).small())
                     .on_click(cx.listener(move |this, _, _, cx| {

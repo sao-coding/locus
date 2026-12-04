@@ -452,10 +452,9 @@ impl ObjectTree {
                 obj.name.clone(),
                 cx,
             ))
-            .tooltip({
-                let tip = t!("objects.open_hint").into_owned();
-                move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
-            })
+            .tooltip(crate::shell::style::tip(
+                t!("objects.open_hint").into_owned(),
+            ))
             .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {
                 // A click selects the row and expands it to the next level; a double click opens
                 // the table. The double click's first click already toggled, so its second one

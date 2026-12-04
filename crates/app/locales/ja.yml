@@ -395,7 +395,7 @@ diagram:
   step_build: "%{n} 個のテーブルを読み取りました。関連する列を照合中…"
   timeout: "スキーマが %{secs} 秒以内に応答しませんでした。再読み込みでやり直すか、より小さなスキーマの図を開いてください。"
   truncated: スキーマの列数が 1 回の読み取りの上限を超えています。最後のテーブルが図に含まれていません。
-  relations: リレーションを表示（このテーブルと、参照先・参照元のテーブル）
+  relations: リレーション図を表示
   relations_button: リレーション
   relations_title: "リレーション · %{table}"
   core: "中心：%{tables}"

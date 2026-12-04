@@ -39,9 +39,7 @@ fn strip_tab(
         .border_b_2()
         .border_color(if on { t.acc } else { transparent_black() })
         .when_some(tip, |d, tip| {
-            d.tooltip(move |w, cx| {
-                gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
-            })
+            d.tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx))
         })
         // Label and count sit on the shared bar baseline (CJK and Latin line up); the pair is
         // centred in the tab and only the label gives way.
@@ -612,9 +610,7 @@ impl QueryTab {
                             .size(px(14.))
                             .text_color(t.tx3),
                     )
-                    .tooltip(move |w, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
-                    }),
+                    .tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx)),
             );
         }
         // A table view has its WHERE bar instead.

@@ -395,7 +395,7 @@ diagram:
   step_build: "%{n} tables read, matching related columns…"
   timeout: "The schema did not answer within %{secs} seconds. Use Reload to try again, or open the diagram of a smaller schema."
   truncated: The schema has more columns than one read takes; the last tables are missing from the diagram.
-  relations: Show relations (this table and the tables it references or that reference it)
+  relations: Show relations diagram
   relations_button: Relations
   relations_title: "Relations · %{table}"
   core: "Around: %{tables}"
