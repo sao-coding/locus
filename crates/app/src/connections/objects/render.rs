@@ -456,9 +456,9 @@ impl ObjectTree {
                 let tip = t!("objects.open_hint").into_owned();
                 move |w, cx| gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
             })
-            .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {
-                // A click selects the row and gives the tree the keyboard; the chevron expands.
-                if t.select_row(ix, window, cx) && e.click_count() >= 2 {
+            .on_click(cx.listener(move |t, _: &ClickEvent, window, cx| {
+                // A click selects the row, gives the tree the keyboard and opens the table; the chevron expands.
+                if t.select_row(ix, window, cx) {
                     t.open_table(ix, cx)
                 }
             }))

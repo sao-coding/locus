@@ -49,9 +49,11 @@ enum Load<T> {
 
 /// What a double-click on a table asks the shell for.
 pub enum ObjectsEvent {
+    /// Open a table as a table view (grid, WHERE field and sort; no editor).
     OpenTable {
         conn_id: String,
-        sql: String,
+        schema: String,
+        table: String,
     },
     /// Expanding a connection that is not open yet: the shell connects.
     Connect(String),

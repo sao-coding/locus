@@ -268,7 +268,7 @@ objects:
   not_connected: まだ接続していません。この接続でクエリを実行すると参照できます。
   not_available: この接続では利用できません。
   no_connections: このスペースにはまだ接続がありません。
-  open_hint: ダブルクリックで行を新しいタブで開く
+  open_hint: クリックで行をタブで開く
   none: (なし)
   view_ddl: DDL を表示（読み取り専用）
   ddl_title: "DDL · %{name}"
@@ -1610,3 +1610,15 @@ schema_compare:
   same: "%{n} 個のテーブルは同じです。"
   identical: "両側でテーブルと列が同じです（%{n} テーブル）。"
   truncated: "片側の列数が 1 回の読み取りの上限を超えています。最後のテーブルが読み取られず、存在しないように見える場合があります。"
+tblv:
+  where_ph: "WHERE 条件（例：email LIKE '%@x.com'、Enter で適用）"
+  sort: 並べ替え
+  sort_by: "並べ替え：%{col}"
+  sort_tip: 列で行を並べ替え
+  no_sort: 並べ替えなし
+  asc: 昇順（クリックで降順）
+  desc: 降順（クリックで昇順）
+  sql: SQL
+  sql_tip: このビューの SQL を新しいクエリタブで開く
+  refresh: 更新
+  refresh_tip: 現在のフィルターと並べ替えでこのテーブルを再読み込み

@@ -57,6 +57,9 @@ pub struct TabData {
     /// A Source or Structure tab: which database object it shows (the connection is `conn_id`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub obj: Option<ObjRef>,
+    /// A table view (grid with WHERE and sort, no editor): table, filter, sort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table_view: Option<crate::query::table_view::TableView>,
 }
 
 /// The object behind a Source / Structure tab, so the tab returns as such after a restart.
@@ -246,6 +249,12 @@ mod tests {
                         kind: "Package".into(),
                         name: "P".into(),
                     }),
+                    table_view: Some({
+                        let mut v = crate::query::table_view::TableView::new("public", "users");
+                        v.filter = "id > 3".into();
+                        v.order = Some(("id".into(), true));
+                        v
+                    }),
                 }],
                 active_tab: Some("t".into()),
                 layout: Some(LayoutData::Split {
@@ -286,6 +295,14 @@ mod tests {
         );
         assert!(s.contains(r#""obj":{"tab":"source""#));
         assert_eq!(old.obj, None);
+        // A table view keeps schema, table, filter and sort; older files load without it.
+        let tv = back.spaces[0].tabs[0].table_view.clone().unwrap();
+        assert_eq!(
+            (tv.schema.as_str(), tv.table.as_str(), tv.filter.as_str()),
+            ("public", "users", "id > 3")
+        );
+        assert_eq!(tv.order, Some(("id".to_string(), true)));
+        assert_eq!(old.table_view, None);
         // A panel this build lacks still loads.
         let old: SpacesFile = serde_json::from_str(r#"{"right_panel":"future-panel"}"#).unwrap();
         assert_eq!(old.right_panel, Some(RightPanel::Unknown));

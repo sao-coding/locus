@@ -138,6 +138,53 @@ mod tests {
     use gpui_kit::{TestAppContext, px};
     use locus_core::connection::store::Env;
 
+    /// A table opened from the object tree: no editor, the filter bar on top and
+    /// the results filling the rest of the tab.
+    #[gpui_kit::test]
+    fn table_view_grid_fills_the_tab(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx)
+            });
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "table-view");
+            let pane = bounds(w, "table-pane");
+            let bar = bounds(w, "table-bar");
+            let results = bounds(w, "table-results");
+            let tol = px(0.5);
+            assert!(
+                (bar.top() - pane.top()).abs() < tol,
+                "bar at the top: {bar:?} in {pane:?}"
+            );
+            assert!(
+                (results.top() - bar.bottom()).abs() < tol,
+                "results right under the bar: {results:?} after {bar:?}"
+            );
+            assert!(
+                (results.bottom() - pane.bottom()).abs() < tol,
+                "results reach the bottom: {results:?} in {pane:?}"
+            );
+            assert!(bar.size.height < px(48.), "compact bar: {bar:?}");
+            assert!(
+                results.size.height > pane.size.height * 0.85,
+                "results fill the tab: {results:?} of {pane:?}"
+            );
+            assert!((results.size.width - pane.size.width).abs() < tol);
+        });
+        // The editor holds the view's SQL, quoted for the engine.
+        let sql = cx.update(|cx| view.read(cx).active_tab(cx).read(cx).table_sql().unwrap());
+        assert_eq!(sql, r#"SELECT * FROM "main"."users""#);
+    }
+
     /// A window with `results` result tabs (`(name, rows)`) in the active query tab.
     fn with_results(
         cx: &mut TestAppContext,

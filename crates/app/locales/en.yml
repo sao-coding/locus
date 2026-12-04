@@ -268,7 +268,7 @@ objects:
   not_connected: Not connected yet. Run a query on this connection to browse it.
   not_available: Not available for this connection.
   no_connections: This Space has no connections yet.
-  open_hint: Double-click to open its rows in a new tab
+  open_hint: Click to open its rows in a tab
   none: (none)
   view_ddl: View DDL (read-only)
   ddl_title: "DDL · %{name}"
@@ -1609,3 +1609,15 @@ schema_compare:
   same: "%{n} table(s) are the same."
   identical: "Same tables and columns on both sides (%{n} tables)."
   truncated: "One side has more columns than a single read allows: its last tables were not read, so they may show as missing."
+tblv:
+  where_ph: "WHERE condition, e.g. email LIKE '%@x.com' (Enter to apply)"
+  sort: Sort
+  sort_by: "Sort: %{col}"
+  sort_tip: Sort rows by a column
+  no_sort: No sort
+  asc: Ascending (click for descending)
+  desc: Descending (click for ascending)
+  sql: SQL
+  sql_tip: Open this view's SQL in a new query tab
+  refresh: Refresh
+  refresh_tip: Reload this table with the current filter and sort

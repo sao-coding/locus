@@ -243,6 +243,7 @@ mod tests {
             diagram_state: state.map(|s| serde_json::to_value(s).unwrap()),
             page: None,
             obj: None,
+            table_view: None,
         }
     }
 

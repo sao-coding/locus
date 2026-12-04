@@ -25,6 +25,7 @@ pub(super) fn first_run_file(conns: &[SavedConnection], initial_sql: &str) -> Sp
                 diagram_state: None,
                 page: None,
                 obj: None,
+                table_view: None,
             }],
             active_tab: None,
             layout: None,

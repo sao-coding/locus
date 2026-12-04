@@ -207,9 +207,10 @@ impl QueryTab {
             ErDiagramEvent::OpenTable(key) => {
                 if let Some((conn, _)) = self.diagram.clone() {
                     let (s, n) = key.split_once('.').unwrap_or(("", key.as_str()));
-                    cx.emit(TabEvent::OpenTable {
+                    cx.emit(TabEvent::BrowseTable {
                         conn_id: conn,
-                        sql: format!("SELECT * FROM {}.{}", self.quote(s), self.quote(n)),
+                        schema: s.to_string(),
+                        table: n.to_string(),
                     });
                 }
             }

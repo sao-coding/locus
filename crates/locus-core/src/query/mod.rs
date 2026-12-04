@@ -9,6 +9,7 @@ pub mod runview;
 pub mod split;
 pub mod sqlrefs;
 pub mod status;
+pub mod table_view;
 pub mod txn;
 /// SQL types exposed to the application crate.
 pub mod types;

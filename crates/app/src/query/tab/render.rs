@@ -475,7 +475,24 @@ impl QueryTab {
                                     .border_color(theme.border)
                                     .child(lower),
                             ),
-                        ),
+                        )
+                        .on_resize(|state, _, cx| {
+                            let (editor, whole) = {
+                                let s = state.read(cx);
+                                (
+                                    s.sizes().first().map(|p| p.as_f32()),
+                                    s.container_size().as_f32(),
+                                )
+                            };
+                            let Some(share) =
+                                editor.and_then(|e| locus_core::query::split::share_of(e, whole))
+                            else {
+                                return;
+                            };
+                            if crate::settings::get(cx).editor_split != Some(share) {
+                                crate::settings::update(cx, |s| s.editor_split = Some(share));
+                            }
+                        }),
                 ),
             )
     }
@@ -525,6 +542,7 @@ pub(super) fn line_bar(
 
 impl Render for QueryTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.run_restored_table(window, cx);
         if let Some(v) = &self.pageslot.view {
             return v.clone().into_any_element();
         }
@@ -534,10 +552,14 @@ impl Render for QueryTab {
         if self.structure.is_some() {
             return self.render_structure(window, cx);
         }
+        if self.table_mode.is_some() {
+            return self.render_table_pane(cx);
+        }
         let conns = std::mem::take(&mut self.space_conns);
         // E7: the pane is the window minus the title bar, card header, toolbar and status bar (about 150 px).
         let pane_h = f32::from(window.viewport_size().height) - 150.0;
-        let editor_h = locus_core::query::split::default_editor_height(pane_h);
+        let share = crate::settings::get(cx).editor_split;
+        let editor_h = locus_core::query::split::editor_height(pane_h, share);
         let el = self
             .render_pane(&conns, px(editor_h), cx)
             .into_any_element();

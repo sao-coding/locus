@@ -645,6 +645,10 @@ impl QueryTab {
                     }),
             );
         }
+        // A table view has its WHERE bar instead.
+        if self.table_mode.is_some() {
+            return strip;
+        }
         // Filter field (`.flt`): the item that shrinks.
         strip = strip.child(
             h_flex()

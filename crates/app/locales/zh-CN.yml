@@ -268,7 +268,7 @@ objects:
   not_connected: 尚未连接。在这个连接上执行一次查询后即可浏览。
   not_available: 这个连接不支持浏览对象。
   no_connections: 这个空间还没有连接。
-  open_hint: 双击即可在新标签页打开数据
+  open_hint: 单击即可打开数据
   none: （无）
   view_ddl: 查看 DDL（只读）
   ddl_title: "DDL · %{name}"
@@ -1610,3 +1610,15 @@ schema_compare:
   same: "另有 %{n} 个表两边相同。"
   identical: "两边的表和字段都相同（%{n} 个表）。"
   truncated: "有一边的字段超过一次能读的上限，最后几个表没读到，可能会被列成缺少。"
+tblv:
+  where_ph: "WHERE 条件，如 email LIKE '%@x.com'（按 Enter 应用）"
+  sort: 排序
+  sort_by: "排序：%{col}"
+  sort_tip: 按字段排序
+  no_sort: 不排序
+  asc: 升序（点按改为降序）
+  desc: 降序（点按改为升序）
+  sql: SQL
+  sql_tip: 在新查询标签页中打开此视图的 SQL
+  refresh: 刷新
+  refresh_tip: 按当前的筛选和排序重新加载此数据表

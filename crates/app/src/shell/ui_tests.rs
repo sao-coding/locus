@@ -938,3 +938,34 @@ fn open_transaction_controls_share_the_bar_row(cx: &mut TestAppContext) {
     frame(cx, h);
     assert!(cx.update(|cx| l.read(cx).active_tab(cx).read(cx).tx.open));
 }
+
+#[gpui_kit::test]
+fn a_table_opens_once_and_its_view_has_no_row_filter_or_run_button(cx: &mut TestAppContext) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![sqlite("d1", "demo", Env::Dev)],
+        &["d1"],
+        Some("d1"),
+    );
+    let before = cx.update(|cx| l.read(cx).space().tabs.len());
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |this, cx| {
+            this.add_table_view("d1".into(), String::new(), "orders".into(), window, cx);
+            // A second open focuses the first.
+            this.open_table_view("d1".into(), String::new(), "orders".into(), window, cx);
+        });
+    });
+    frame(cx, h);
+    cx.update(|cx| {
+        let s = l.read(cx);
+        assert_eq!(s.space().tabs.len(), before + 1);
+        assert!(s.find_table_view("d1", "", "orders", cx).is_some());
+    });
+    in_window(cx, h, |w, _| {
+        let d = crate::shell::ui_inspect::dump(w).to_string();
+        assert!(!d.contains("row-filter"), "row filter hidden");
+        assert!(!d.contains("run-split"), "run button replaced");
+        assert!(d.contains("table-refresh"), "refresh shown");
+    });
+}
