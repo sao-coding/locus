@@ -1,4 +1,18 @@
 # Changelog
+## 0.7.0 (2026-12-04)
+
+### Features
+
+- Import connections from DBeaver: "Import connections from DBeaver…" in the command palette reads DBeaver's `data-sources.json` (every `data-sources*.json` of the workspace) and adds its MySQL / MariaDB, PostgreSQL, SQLite, Oracle, SQL Server and Redis connections to the current Space, with host, port, database, SSH tunnel and environment (DBeaver's Production type becomes a Production connection, so it is locked). User names and passwords DBeaver saved come along into Windows Credential Manager when DBeaver keeps them without a master password. Connections already in Locus are skipped, and the ones Locus cannot open are listed. DBeaver's default folder is found by itself; otherwise Locus asks for the folder.
+- Compare the structure of two schemas, on the same connection or two different ones: right-click a schema in the Schema panel and choose "Set as comparison base", then right-click another and choose "Compare structure with …". The report lists the tables only one side has and, for tables both have, the added and removed columns and the columns whose type, NULL or primary key differ. It can be copied as text. Only catalog reads are run, so it is safe on Production.
+
+### Fixes
+
+- Add Japanese (日本語) as an interface language and a Japanese README. Locus picks it automatically on a Japanese Windows, or choose it in Settings › General.
+- Results from a SQLite connection opened read-only are read-only too: the grid no longer offers cell editing or "Add row" only for the write to be refused when the changes are applied. The lock next to the row filter says why ("The connection is read-only."), and following a foreign key still works.
+- Editing a connection now reaches query tabs in manual transaction mode: the next run opens a session with the new settings instead of the one pinned before the edit (which could still point at the old SQLite file or host). A transaction that is still open keeps its session until Commit or Rollback.
+- Editing a connection while Apply is still sending grid edits in manual transaction mode no longer leaves the old session pinned: the transaction that Apply began keeps its session until Commit or Rollback, and the next run after that connects with the new settings.
+
 ## 0.6.1 (2026-12-03)
 
 ### Fixes
