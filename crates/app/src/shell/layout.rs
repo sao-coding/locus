@@ -331,7 +331,8 @@ impl Locus {
         tab_id: &str,
         tab: &Entity<QueryTab>,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> AnyElement {
+        let me = cx.entity().downgrade();
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
         let focused = s.focused == ix;
@@ -445,5 +446,7 @@ impl Locus {
                         ),
                     ),
             )
+            .context_menu(self.tab_context_menu(tab_id, me, cx))
+            .into_any_element()
     }
 }

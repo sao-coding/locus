@@ -79,6 +79,19 @@ tab:
   unpin: 固定を解除
   move_to: "スペース「%{space}」へ移動"
   unsaved: 未保存の変更
+tm:
+  close: 閉じる
+  close_others: 他を閉じる
+  close_right: 右側を閉じる
+  close_all: すべて閉じる
+  copy_name: 名前をコピー
+  split_right: 右に分割
+  split_down: 下に分割
+  split_left: 左に分割
+  split_up: 上に分割
+  unsplit: 分割から外す
+  rename_title: タブの名前を変更
+  new_space: 新しいスペース…
 pane:
   split_right: 右に分割 (Ctrl+\)
   split_down: 下に分割 (Ctrl+Shift+\)
@@ -382,7 +395,7 @@ diagram:
   step_build: "%{n} 個のテーブルを読み取りました。関連する列を照合中…"
   timeout: "スキーマが %{secs} 秒以内に応答しませんでした。再読み込みでやり直すか、より小さなスキーマの図を開いてください。"
   truncated: スキーマの列数が 1 回の読み取りの上限を超えています。最後のテーブルが図に含まれていません。
-  relations: リレーションを表示（このテーブルと、参照先・参照元のテーブル）
+  relations: リレーション図を表示
   relations_button: リレーション
   relations_title: "リレーション · %{table}"
   core: "中心：%{tables}"

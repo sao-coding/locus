@@ -9,7 +9,6 @@ pub fn grid_menu(
     nav: Vec<NavItem>,
     menu: PopupMenu,
 ) -> PopupMenu {
-    use crate::shell::scale::*;
     // Label on the left, the shortcut (if any) right-aligned in `tx4`.
     let item = |label: String,
                 kbd: Option<&'static str>,
@@ -21,20 +20,7 @@ pub fn grid_menu(
         &mut Context<TableState<ResultGrid>>,
     )| {
         let me = me.clone();
-        PopupMenuItem::element(move |_, cx| {
-            let t = crate::shell::theme::tokens(cx);
-            h_flex()
-                .w_full()
-                .min_w(px(220.))
-                .py(px(S2))
-                .gap(px(S6))
-                .justify_between()
-                .items_center()
-                .text_size(px(TX_SM))
-                .child(div().child(label.clone()))
-                .children(kbd.map(|k| div().text_size(px(TX_MONO)).text_color(t.tx4).child(k)))
-        })
-        .on_click(move |_, window, cx| {
+        crate::shell::menu::row(label, None, kbd, false, move |window, cx| {
             let _ = me.update(cx, |t, cx| f(t.delegate_mut(), r, col, window, cx));
         })
     };
@@ -103,7 +89,7 @@ pub fn grid_menu(
         for n in nav {
             let me = me.clone();
             let sql = n.sql;
-            menu = menu.item(PopupMenuItem::new(n.label).on_click(move |_, _, cx| {
+            menu = menu.item(crate::shell::menu::new(n.label).on_click(move |_, _, cx| {
                 let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::Open(sql.clone()), cx));
             }));
         }

@@ -2,6 +2,7 @@
 //! picker, database, tab), connection state, Run split button, Save and the
 //! right-panel toggle.
 use super::*;
+use crate::shell::menu::Tick;
 use gpui_kit::component::Disableable as _;
 
 /// Below this header width the database picker and Explain show their icon
@@ -179,7 +180,7 @@ impl Locus {
             .tooltip(t!("toolbar.pick_connection_hint").to_string())
             .dropdown_menu(move |mut menu, _, _| {
                 if items.is_empty() {
-                    menu = menu.item(PopupMenuItem::label(
+                    menu = menu.item(crate::shell::menu::head(
                         t!("toolbar.no_space_connections").to_string(),
                     ));
                 }
@@ -187,7 +188,7 @@ impl Locus {
                     let me = me.clone();
                     let tab = tab2.clone();
                     let checked = current.as_deref() == Some(id.as_str());
-                    menu = menu.item(PopupMenuItem::new(name).checked(checked).on_click(
+                    menu = menu.item(crate::shell::menu::new(name).tick(checked).on_click(
                         move |_, _, cx| {
                             let _ = me.update(cx, |this, cx| {
                                 this.set_tab_connection(tab.clone(), Some(id.clone()), cx)
@@ -230,8 +231,11 @@ impl Locus {
             .dropdown_menu(move |menu, _, _| {
                 let me = me_db.clone();
                 let c = conn_db.clone();
-                menu.label(t!("toolbar.db_from_conn").to_string()).item(
-                    PopupMenuItem::new(t!("sidebar.edit").to_string()).on_click(
+                menu.item(crate::shell::menu::head(
+                    t!("toolbar.db_from_conn").to_string(),
+                ))
+                .item(
+                    crate::shell::menu::new(t!("sidebar.edit").to_string()).on_click(
                         move |_, window, cx| {
                             let c = c.clone();
                             let _ = me.update(cx, |this, cx| this.open_form(c, window, cx));

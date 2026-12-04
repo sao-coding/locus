@@ -112,20 +112,20 @@ impl Locus {
         .context_menu(move |mut menu: PopupMenu, _, _| {
             let me1 = me.clone();
             menu = menu.item(
-                PopupMenuItem::new(t!("sidebar.add_new").to_string()).on_click(
+                crate::shell::menu::new(t!("sidebar.add_new").to_string()).on_click(
                     move |_, window, cx| {
                         let _ = me1.update(cx, |this, cx| this.open_form(None, window, cx));
                     },
                 ),
             );
             if !others.is_empty() {
-                menu = menu
-                    .separator()
-                    .label(t!("sidebar.add_existing").to_string());
+                menu = menu.separator().item(crate::shell::menu::head(
+                    t!("sidebar.add_existing").to_string(),
+                ));
             }
             for (id, name) in others.clone() {
                 let me = me.clone();
-                menu = menu.item(PopupMenuItem::new(name).on_click(move |_, _, cx| {
+                menu = menu.item(crate::shell::menu::new(name).on_click(move |_, _, cx| {
                     let _ = me.update(cx, |this, cx| this.add_conn_to_space(&id, cx));
                 }));
             }
@@ -196,6 +196,7 @@ impl Locus {
             .gap(px(scale::S2))
             .px(px(scale::S5))
             .pb(px(scale::S4));
+        let me = cx.entity().downgrade();
         let mut any_pin = false;
         for (i, tab) in ordered
             .iter()
@@ -208,8 +209,7 @@ impl Locus {
             let on = id == focused;
             let kind = tab_kind(tr);
             let title = tr.display_title(cx);
-            let me = cx.entity().downgrade();
-            let id2 = id.clone();
+            let (id2, me) = (id.clone(), me.clone());
             pins = pins.child(
                 h_flex()
                     .id(("pin", i))
@@ -240,17 +240,7 @@ impl Locus {
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.show_tab(&id, window, cx)),
                     )
-                    .context_menu(move |menu: PopupMenu, _, _| {
-                        let me = me.clone();
-                        let id = id2.clone();
-                        menu.item(crate::shell::menu::item(
-                            t!("tab.unpin").to_string(),
-                            Some("push"),
-                            move |_, cx| {
-                                let _ = me.update(cx, |this, cx| this.set_pinned(&id, false, cx));
-                            },
-                        ))
-                    }),
+                    .context_menu(self.tab_context_menu(&id2, me, cx)),
             );
         }
         any_pin.then_some(pins)

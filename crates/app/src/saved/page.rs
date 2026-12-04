@@ -2,6 +2,7 @@
 //! edit / delete, import / export) and the snippets (built-in and user).
 use super::{SavedChanged, SavedLib};
 use crate::query::editor::SqlEditor;
+use crate::shell::menu::Tick;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
@@ -428,8 +429,8 @@ impl SavedPage {
                     .dropdown_menu(move |mut menu, _, _| {
                         let m = me.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(t!("sq.any_conn").to_string())
-                                .checked(cur.is_none())
+                            crate::shell::menu::new(t!("sq.any_conn").to_string())
+                                .tick(cur.is_none())
                                 .on_click(move |_, _, cx| {
                                     let _ = m.update(cx, |this, cx| {
                                         this.f_conn = None;
@@ -440,7 +441,7 @@ impl SavedPage {
                         for (id, name) in list2.iter().cloned() {
                             let m = me.clone();
                             let checked = cur.as_deref() == Some(id.as_str());
-                            menu = menu.item(PopupMenuItem::new(name).checked(checked).on_click(
+                            menu = menu.item(crate::shell::menu::new(name).tick(checked).on_click(
                                 move |_, _, cx| {
                                     let _ = m.update(cx, |this, cx| {
                                         this.f_conn = Some(id.clone());

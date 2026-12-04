@@ -35,6 +35,7 @@ const GLYPHS: &[(&str, &str)] = glyphs![
     "case-sensitive",
     "case-sensitive",
     "check",
+    "dot",
     "chevron-down",
     "chevron-up",
     "chevron-down",

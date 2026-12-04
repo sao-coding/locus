@@ -36,9 +36,9 @@ fn hexa(v: u32, a: f32) -> Hsla {
 
 /// Alpha of popups (dialogs, palette, menus, popovers). gpui-fast has no
 /// element-level backdrop blur, so a see-through popup would show sharp text
-/// beneath it; 0.95 keeps that under the noise floor.
-pub const POP_ALPHA_DARK: f32 = 0.95;
-pub const POP_ALPHA_LIGHT: f32 = 0.96;
+/// beneath it; popups are fully opaque, so nothing shows through a menu or dialog.
+pub const POP_ALPHA_DARK: f32 = 1.0;
+pub const POP_ALPHA_LIGHT: f32 = 1.0;
 
 /// One theme's tokens (`--tx`…`--sx` in the mockup).
 pub struct Tokens {

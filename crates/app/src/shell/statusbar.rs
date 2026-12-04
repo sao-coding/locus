@@ -1,6 +1,7 @@
 //! Status bar of the main card (H_BAR): connection state, server version,
 //! database | Ln/Col, UTF-8, last run, rows, row limit, unsaved tabs of the Space.
 use super::*;
+use crate::shell::menu::Tick;
 
 impl Locus {
     pub(crate) fn render_status_bar(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -204,7 +205,7 @@ fn row_limit_button(tab: &Entity<QueryTab>, cur: Option<u64>) -> impl IntoElemen
                     Some(n) => t!("limit.rows", n = locus_core::util::fmt::count(n)).into_owned(),
                     None => t!("limit.unlimited").into_owned(),
                 };
-                menu = menu.item(PopupMenuItem::new(label).checked(cur == v).on_click(
+                menu = menu.item(crate::shell::menu::new(label).tick(cur == v).on_click(
                     move |_, _, cx| {
                         let _ = tab.update(cx, |t, cx| t.set_limit(v, cx));
                     },

@@ -301,7 +301,7 @@ impl TableDelegate for ResultGrid {
                         .invisible()
                         .group_hover("fk-cell", |s| s.visible())
                         .tooltip(move |w, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
+                            crate::shell::style::Tip::new(tip.clone()).build(w, cx)
                         })
                         .on_mouse_down(
                             MouseButton::Left,

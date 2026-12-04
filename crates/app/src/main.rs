@@ -145,6 +145,7 @@ fn main() {
         .with_assets(shell::icons::AppAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            shell::style::watch_menus(cx);
             settings::init(settings, cx);
             // After gpui_kit::init: at the same context depth the later binding wins.
             let keymap_errors = shell::keymap::init(cx);

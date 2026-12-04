@@ -15,10 +15,12 @@ impl QueryTab {
                 .size_full()
                 .relative()
                 .child(v.clone())
-                .children(self.dgm.menu.as_ref().map(|(m, pos, _)| {
-                    deferred(anchored().position(*pos).snap_to_window().child(m.clone()))
-                        .with_priority(1)
-                }))
+                .children(
+                    self.dgm
+                        .menu
+                        .as_ref()
+                        .map(|(m, pos, _)| crate::shell::menu::popup_at(m, *pos)),
+                )
                 .into_any_element();
         }
         let text = match (&self.dgm.error, self.dgm.loading) {
@@ -44,7 +46,7 @@ impl QueryTab {
         let item =
             |label: String, key: String, f: fn(&mut QueryTab, &str, &mut Context<QueryTab>)| {
                 let weak = weak.clone();
-                PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                crate::shell::menu::new(label).on_click(move |_, _, cx| {
                     let _ = weak.update(cx, |t, cx| f(t, &key, cx));
                 })
             };

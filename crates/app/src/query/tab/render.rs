@@ -423,10 +423,11 @@ impl QueryTab {
             .key_context("QueryTab")
             .size_full()
             .children(routine_bar)
-            .children(self.grid_menu.as_ref().map(|(m, pos, _)| {
-                deferred(anchored().position(*pos).snap_to_window().child(m.clone()))
-                    .with_priority(1)
-            }))
+            .children(
+                self.grid_menu
+                    .as_ref()
+                    .map(|(m, pos, _)| crate::shell::menu::popup_at(m, *pos)),
+            )
             .children(self.render_find(cx))
             .child(
                 div().flex_1().min_h_0().child(

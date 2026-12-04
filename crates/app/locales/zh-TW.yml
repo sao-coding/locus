@@ -79,6 +79,19 @@ tab:
   unpin: 取消釘選
   move_to: "移到空間「%{space}」"
   unsaved: 有未儲存的變更
+tm:
+  close: 關閉
+  close_others: 關閉其他
+  close_right: 關閉右側
+  close_all: 全部關閉
+  copy_name: 複製名稱
+  split_right: 向右分割
+  split_down: 向下分割
+  split_left: 向左分割
+  split_up: 向上分割
+  unsplit: 從分割中移除
+  rename_title: 重新命名分頁
+  new_space: 新增空間…
 pane:
   split_right: 向右分割（Ctrl+\）
   split_down: 向下分割（Ctrl+Shift+\）
@@ -382,7 +395,7 @@ diagram:
   step_build: "已讀取 %{n} 張資料表，正在比對關聯欄位…"
   timeout: "結構描述在 %{secs} 秒內沒有回應。可按「重新載入」再試，或改開較小結構描述的圖。"
   truncated: 此結構描述的欄位數超過單次讀取上限，圖中缺少排在最後的部分資料表。
-  relations: 顯示關聯（這個資料表，以及它參照或參照它的資料表）
+  relations: 顯示關聯圖
   relations_button: 關聯
   relations_title: "關聯 · %{table}"
   core: "中心：%{tables}"

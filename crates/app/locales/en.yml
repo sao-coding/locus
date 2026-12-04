@@ -79,6 +79,19 @@ tab:
   unpin: Unpin
   move_to: "Move to Space “%{space}”"
   unsaved: Unsaved changes
+tm:
+  close: Close
+  close_others: Close others
+  close_right: Close to the right
+  close_all: Close all
+  copy_name: Copy name
+  split_right: Split right
+  split_down: Split down
+  split_left: Split left
+  split_up: Split up
+  unsplit: Remove from split
+  rename_title: Rename tab
+  new_space: New Space…
 pane:
   split_right: Split right (Ctrl+\)
   split_down: Split down (Ctrl+Shift+\)
@@ -382,7 +395,7 @@ diagram:
   step_build: "%{n} tables read, matching related columns…"
   timeout: "The schema did not answer within %{secs} seconds. Use Reload to try again, or open the diagram of a smaller schema."
   truncated: The schema has more columns than one read takes; the last tables are missing from the diagram.
-  relations: Show relations (this table and the tables it references or that reference it)
+  relations: Show relations diagram
   relations_button: Relations
   relations_title: "Relations · %{table}"
   core: "Around: %{tables}"
