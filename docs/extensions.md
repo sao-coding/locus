@@ -14,7 +14,7 @@ root.
 | Status-bar item | `Locus::render_status_bar` in `crates/app/src/shell/statusbar.rs` | Children after `left` (connection state); the Git item (`Locus::git_status_item`) sits there |
 | Settings section | `crates/app/src/settings/page.rs` (`CATS`, `Ctl`, `DEFS`), `Settings` in `crates/settings/src/settings.rs` | A field with `#[serde(default)]` in `Settings` (old `settings.json` keeps loading), a `Ctl` variant and `DEFS` row (category, label / description keys); add a `Cat` for a new category |
 | Space folder | `Space::folder` (`crates/app/src/shell/mod.rs`), `SpaceData::folder` (`crates/locus-core/src/workspace/spaces.rs`), `bind_folder` / `set_folder` / `save_tab` in `crates/app/src/shell/files.rs` | The Git panel reads the bound folder (`Locus::sync_git`, called from `set_folder`, `switch_space` and start-up) and refreshes after a save in `save_tab` |
-| Strings | `crates/app/locales/en.yml`, `crates/app/locales/zh-TW.yml` | One top-level section per feature (`git:` is one); every locale file (en, zh-TW, zh-CN) gets every key |
+| Strings | `crates/app/locales/en.yml`, `crates/app/locales/zh-TW.yml` | One top-level section per feature (`git:` is one); every locale file (en, zh-TW, zh-CN, ja) gets every key |
 
 ## Git panel
 

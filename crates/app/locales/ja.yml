@@ -1,0 +1,1557 @@
+app:
+  title: Locus
+  title_with_space: "%{space} — %{name}"
+  title_with_space_only: "%{space} — Locus"
+common:
+  save: 保存
+  cancel: キャンセル
+sidebar:
+  connections: 接続
+  tabs: タブ
+  add: 新しい接続（右クリックで保存済みの接続を追加）
+  add_new: 新しい接続…
+  add_existing: 既存の接続を追加
+  edit: 接続を編集
+  empty: このスペースにはまだ接続がありません。+ で追加してください。
+  toggle: "サイドバー：フル、アイコン、非表示（Ctrl+B で非表示、Ctrl+Shift+B でアイコン）"
+  move_conn_to: "スペース「%{space}」へ移動"
+  remove_conn: このスペースから削除
+  tls_unverified_tip: "暗号化されていますが、サーバー証明書は検証されません。通信を傍受できる人がサーバーになりすませます。"
+  tls_disabled_tip: "暗号化されていません。パスワードもすべての行も平文で送られます。"
+space:
+  default: マイスペース
+  new: 新しいスペース
+  new_name: "スペース %{n}"
+  menu: スペースのオプション
+  rename: スペース名を変更
+  color: 色
+  name: 名前
+  icon: アイコン
+  icon_none: 色ドット
+  icons:
+    folder: フォルダー
+    star: 星
+    heart: ハート
+    globe: 地球
+    drive: ドライブ
+    inbox: 受信トレイ
+    dashboard: ダッシュボード
+    book: 本
+    bot: ボット
+    building: ビル
+    calendar: カレンダー
+    cpu: CPU
+    network: ネットワーク
+    terminal: ターミナル
+    bell: ベル
+    map: 地図
+    palette: パレット
+  colors:
+    p0: ブラッシュ
+    p1: ローズ
+    p2: マゼンタ
+    p3: オレンジ
+    p4: イエロー
+    p5: グリーン
+    p6: シアン
+    p7: ブルー
+    p8: バイオレット
+  appearance_auto: アプリに合わせる
+  appearance_light: 常にライト
+  appearance_dark: 常にダーク
+  add_color: 色を追加（最大 3 色、グラデーションで表示）
+  remove_color: 最後の色を削除
+  intensity: 濃さ
+  intensity_tip: 色でウィンドウをどのくらい染めるか
+  bind_folder: フォルダーを関連付け…
+  unbind_folder: フォルダーの関連付けを解除
+  delete_menu: スペースを削除…
+  delete_title: "「%{name}」を削除しますか？"
+  delete_body: "スペース内のタブは閉じられ、実行中のクエリはキャンセルされます。接続は保存されたままで、別のスペースに追加できます。"
+  delete: スペースを削除
+  switch_tip: "%{name}（Ctrl+PgUp / Ctrl+PgDn：前 / 次のスペース）"
+tab:
+  new: 新しいタブ (Ctrl+T)
+  untitled: 無題のクエリ
+  close: タブを閉じる (Ctrl+W)
+  rename: 名前を変更
+  pin: 先頭に固定
+  unpin: 固定を解除
+  move_to: "スペース「%{space}」へ移動"
+  unsaved: 未保存の変更
+pane:
+  split_right: 右に分割 (Ctrl+\)
+  split_down: 下に分割 (Ctrl+Shift+\)
+  split_left: 左に分割 (Ctrl+Shift+K ←)
+  split_up: 上に分割 (Ctrl+Shift+K ↑)
+  unsplit: このペインを閉じる（分割解除）
+  close: ペインを閉じる (Ctrl+Shift+W)
+toolbar:
+  run: 実行
+  run_hint: 選択範囲、またはカーソル位置の文を実行 (Ctrl+Enter)
+  run_script_hint: スクリプト全体を実行 (Ctrl+Shift+Enter)
+  cancel_hint: 実行中のクエリをサーバー上で停止 (Esc または Shift+F5)
+  pick_connection: 接続を選択
+  pick_connection_hint: このタブが使う接続
+  no_space_connections: このスペースにはまだ接続がありません
+  db_from_conn: データベースは接続で設定されています
+limit:
+  rows: "上限 %{n}"
+  unlimited: 行数の上限なし
+  hint: "結果はメモリに保持されます。上限に達するとサーバー上でクエリが停止されます"
+state:
+  idle: 待機中
+  connecting: 接続中…
+  running: 実行中…
+  cancelling: キャンセル中…
+  paused: 一時停止中、続きの行があります
+  done: 完了
+  cancelled: キャンセル済み
+  failed: 失敗
+status:
+  session: "セッション %{id}"
+  no_session: セッションなし
+fmt:
+  group_separator: ","
+  row_one: 1 行
+  rows: "%{n} 行"
+  ms: "%{v} ms"
+  seconds: "%{v} 秒"
+  minutes: "%{m} 分 %{s} 秒"
+results:
+  result: 結果
+  result_n: "結果 %{n}"
+  all_results: すべての結果
+  more_actions: その他の操作
+  messages: "メッセージ (%{n})"
+  waiting: 最初の行を待っています…
+  note_cancelled: "キャンセルしました。届いていた %{n} 行を表示しています。"
+  note_failed: "文が失敗しました。届いていた %{n} 行を表示しています。詳細はメッセージを参照してください。"
+  note_truncated: "行数の上限で停止しました。先頭の %{n} 行を表示しています。"
+  cancelled_empty: 行が届く前にキャンセルされました。
+msg:
+  rows: "%{n} 行を返しました"
+  affected: "%{n} 行が影響を受けました"
+  truncated: "%{n} 行で切り捨て（行数の上限）"
+  cancelled: "%{n} の後でキャンセル"
+  rows_kept: "%{n} 行を保持"
+grid:
+  "null": "NULL"
+  empty: クエリを実行すると、ここに結果が表示されます。
+  no_rows: クエリは行を返しませんでした。
+  bytes: "%{n} バイト"
+  default: (デフォルト)
+  copy_selection: 選択範囲をコピー
+  copy_cell: セルをコピー
+  edit_failed: 'このセルを編集用に開けませんでした。詳細は %APPDATA%\Locus\crash.log に書き込まれました。'
+  copy_column_name: 列名をコピー
+  copy_column_names: すべての列名をコピー
+  copy_row: 行をコピー
+  copy_csv: 行を CSV としてコピー
+  copy_insert: 行を INSERT としてコピー
+  view_value: 値を表示…
+  edit_cell: セルを編集
+  set_null: NULL にする
+  add_row: 行を追加
+  delete_row: 行を削除 / 復元
+viewer:
+  empty: "(空)"
+  title: "%{column} の値"
+  chars: "%{n} 文字"
+edit:
+  read_only: "読み取り専用：%{why}"
+  ro_expression: 列がテーブルの列ではなく式です。
+  ro_joined: 結果が複数のテーブルを組み合わせています。
+  ro_no_pk: "テーブル %{table} に主キーがありません。"
+  ro_pk_missing: "結果にキー列 %{column} が含まれていません。"
+  ro_no_catalog: この接続ではテーブルのキーを取得できません。
+  ro_oracle: Oracle の結果の編集はまだサポートされていません（読み取り専用）。
+  ro_catalog_error: "テーブルのキーを読み取れませんでした (%{msg})。"
+  editable_hint: "編集可能：ダブルクリックまたは F2 でセルを編集、右クリックでその他の操作。"
+  pending: "保留中の変更 %{n} 件"
+  preview: SQL をプレビュー
+  preview_title: 適用で実行される文
+  preview_note: 1 つのトランザクションで実行されます。値はバインドパラメーターとして送信され（各文の後に表示）、SQL に直接埋め込まれることはありません。
+  apply: 適用
+  applying: 適用中…
+  discard: 破棄
+  err_statement: "文 %{n} が失敗しました：%{msg}"
+  err_rows: "文 %{n} は、ちょうど 1 行ではなく %{rows} 行を変更してしまいます。"
+  err_cancelled: 文はキャンセルされました。
+  rolled_back: 何も変更されていません（ロールバック済み）。編集内容はステージされたままです。
+editor:
+  plain_mode: 大きなファイル – 構文ハイライトはオフ
+error:
+  connect: サーバーに接続できませんでした
+  auth: サーバーがユーザー名またはパスワードを拒否しました
+  tls: 暗号化 (TLS) 接続を確立できませんでした
+  query: サーバーが文を実行できませんでした
+  timeout: クエリに時間がかかりすぎたため停止されました
+  internal: Locus の内部で問題が発生しました
+  no_connection: 先にこのタブの接続を選択してください。
+  driver_gone: データベースドライバーがクエリを完了せずに停止しました。
+  credential: "Windows 資格情報マネージャーでエラーが発生しました：%{msg}"
+  save: "接続一覧を保存できませんでした：%{msg}"
+conn:
+  add_title: 新しい接続
+  edit_title: 接続を編集
+  name: 名前
+  host: ホスト
+  port: ポート
+  user: ユーザー名
+  password: パスワード
+  password_note: パスワードは Windows 資格情報マネージャーに保存され、ファイルには保存されません。
+  password_note_keep: 保存済みのパスワードは Windows 資格情報マネージャーに残ります。変更しない場合は空のままにしてください。
+  database: デフォルトのデータベース（任意）
+  kind: データベースの種類
+  service: サービス名（例：ORCLPDB1）
+  tls: 暗号化 (TLS)
+  tls_required: 必須（サーバー証明書を検証する）
+  tls_unverified: 証明書を検証せずに暗号化する
+  tls_unverified_warning: "接続は暗号化されますが、サーバーの証明書は検証されません。信頼できるネットワーク上の自己署名証明書のサーバーにのみ使用してください。通信を傍受できる人がサーバーになりすませます。"
+  tls_disabled: 無効（平文）
+  tls_legacy_certs: シリアル番号が負の証明書を受け入れる
+  tls_legacy_certs_note: "プライベートネットワーク上の一部の SQL Server の証明書にはシリアル番号が負のものがあり、ドライバーは既定で拒否します。信頼できるネットワーク上のそのようなサーバーにのみオンにしてください。"
+  tls_warning: "TLS がオフです。ユーザー名、パスワード、読み取るすべての行が平文でネットワークを流れ、経路上の誰でも読み取れます。"
+  test: 接続をテスト
+  engine: データベース
+  url_placeholder: 接続 URL (mysql://、postgresql://、oracle://) を貼り付けると項目が入力されます
+  url_filled: URL から入力しました。項目を確認して、テストまたは保存してください。
+  url_invalid: このアプリが理解できる接続 URL ではありません。
+  page_general: 一般
+  page_tls: 暗号化
+  page_appearance: 外観
+  database_pg: データベース（任意。既定 = ユーザーのデータベース）
+  tls_oracle_note: Oracle 接続は同梱のサイドカー経由で行われます。ネットワークのネイティブ暗号化はサーバー側で設定します。
+  color: アクセントカラー
+  custom_color: カスタム
+  icon: アイコン
+  icon_search: アイコンを検索
+  icon_initials: イニシャル
+  preview: プレビュー
+  preview_name: 新しい接続
+  testing: 接続中…
+  test_ok: "接続しました：サーバー %{version}、%{time}。"
+  delete: 削除
+  delete_confirm: この接続と保存済みのパスワードを削除
+  delete_menu: 接続を削除…
+  delete_title: "「%{name}」を削除しますか？"
+  delete_body: この接続と保存済みのパスワードはすべてのスペースから削除されます。この接続を使っていたタブは SQL を保持しますが、接続はなくなります。
+  err_name: 名前を入力してください。
+  err_host: ホストを入力してください。
+  err_port: 1 から 65535 のポートを入力してください。
+  err_user: ユーザー名を入力してください。
+lang:
+  label: 言語
+  en: English
+  zh-TW: 繁體中文
+  zh-CN: 简体中文
+  ja: 日本語
+views:
+  tabs: 接続とタブ
+  objects: データベースオブジェクト
+  history: クエリ履歴
+objects:
+  title: データベースオブジェクト
+  refresh: オブジェクトツリーを再読み込み
+  loading: 読み込み中…
+  error: "読み込めませんでした：%{msg}"
+  not_connected: まだ接続していません。この接続でクエリを実行すると参照できます。
+  not_available: この接続では利用できません。
+  no_connections: このスペースにはまだ接続がありません。
+  open_hint: ダブルクリックで行を新しいタブで開く
+  none: (なし)
+  view_ddl: DDL を表示（読み取り専用）
+  ddl_title: "DDL · %{name}"
+  ddl_error: "DDL を読み取れませんでした：%{msg}"
+  principals: ユーザーとロール
+  server_info: サーバー情報とストレージ
+  kinds:
+    tables: テーブル
+    views: ビュー
+    materialized_views: マテリアライズドビュー
+    indexes: インデックス
+    sequences: シーケンス
+    procedures: プロシージャ
+    functions: 関数
+    packages: パッケージ
+    triggers: トリガー
+    events: イベント
+    synonyms: シノニム
+actions:
+  run: 文を実行
+  run_script: スクリプト全体を実行
+  cancel: 実行中のクエリをキャンセル
+  new_tab: 新しいタブ
+  close_tab: タブを閉じる
+  next_tab: 次のタブ
+  prev_tab: 前のタブ
+  open: .sql ファイルを開く…
+  save: 保存
+  save_as: 名前を付けて保存…
+  export: 結果をエクスポート…
+  next_space: 次のスペース
+  prev_space: 前のスペース
+  split_right: 右に分割
+  split_down: 下に分割
+  split_left: 左に分割
+  split_up: 上に分割
+  close_pane: ペインを閉じる
+  next_pane: 次のペイン
+  prev_pane: 前のペイン
+  toggle_sidebar: サイドバーを表示または非表示
+  icon_sidebar: サイドバーをアイコン表示
+  view_tabs: "サイドバー：接続とタブ"
+  view_objects: "サイドバー：データベースオブジェクト"
+  view_history: "サイドバー：クエリ履歴"
+  settings: 設定…
+palette:
+  title: コマンドパレット
+  placeholder: 入力して操作を絞り込み、Enter で先頭を実行
+settings:
+  title: 設定
+  theme: テーマ
+  theme_system: Windows に合わせる
+  theme_light: ライト
+  theme_dark: ダーク
+  row_limit: 新しいタブの行数上限
+  row_limit_note: 既存のタブはそれぞれの上限を保持します（各タブのツールバー）。
+  font_size: フォントサイズ
+  rows_cap: 結果がメモリに保持できる行数
+  no_cap: 上限なし
+  page_idle: 一時停止したページングクエリを解放するまでの時間
+  minutes: "%{n} 分"
+  motion: アニメーション
+  motion_on: "オン"
+  motion_off: 動きを減らす
+  stripes: 結果グリッドの行を交互に色付け
+  count: ページングクエリの行数をバックグラウンドで数える
+  count_on: "オン"
+  count_off: "オフ"
+  auto_plan: SELECT の後にクエリプランを自動で作成
+  material: ウィンドウの背景
+  mat_opaque: 不透明
+  mat_blur: ぼかし（アクリル）
+  mat_mica: Mica
+  mat_mica_alt: Mica Alt
+  translucency: サイドバーの透明度（素材使用時）
+file:
+  close_title: "「%{name}」への変更を保存しますか？"
+  close_body: このタブには、ファイルに保存されていない変更があります。保存せずに閉じると失われます。
+  dont_save: 保存せずに閉じる
+  save: 保存
+  read_error: "%{path} を開けませんでした：%{msg}"
+  write_error: "%{path} を保存できませんでした：%{msg}"
+history:
+  title: クエリ履歴
+  title_conn: "履歴 · %{name}"
+  search: 履歴を検索
+  empty: この接続で実行したクエリがここに表示されます。クリックで挿入、ダブルクリックで新しいタブで開きます。
+export:
+  button: エクスポート
+  tooltip: この結果を CSV または JSON にエクスポート (Ctrl+Shift+E)
+  title: 結果をエクスポート
+  body: "表示中の結果のすべての行を、現在の並び順でエクスポートします。NULL は空のフィールド (CSV) または null (JSON) として書き込まれます。"
+  csv: CSV
+  csv_excel: Excel 用 CSV（BOM 付き UTF-8）
+  json: JSON
+  progress: "%{total} 行中 %{done} 行をエクスポート中"
+  cancel: キャンセル
+  cancelled: エクスポートをキャンセルしました。途中のファイルは削除されました。
+  done: "%{n} を %{path} にエクスポートしました"
+  failed: "エクスポートに失敗しました：%{msg}"
+  nothing: エクスポートする結果がありません。
+diagram:
+  title: "ダイアグラム · %{schema}"
+  open: このスキーマのリレーション図
+  empty: このスキーマにはテーブルがありません。
+  fit: ウィンドウに合わせる
+  reset_zoom: 100 %
+  relayout: 再配置
+  loading: テーブルと外部キーを読み取り中…
+  step_read: すべてのテーブルの列と外部キーを読み取り中…
+  step_build: "%{n} 個のテーブルを読み取りました。関連する列を照合中…"
+  timeout: "スキーマが %{secs} 秒以内に応答しませんでした。再読み込みでやり直すか、より小さなスキーマの図を開いてください。"
+  truncated: スキーマの列数が 1 回の読み取りの上限を超えています。最後のテーブルが図に含まれていません。
+  relations: リレーションを表示（このテーブルと、参照先・参照元のテーブル）
+  relations_button: リレーション
+  relations_title: "リレーション · %{table}"
+  core: "中心：%{tables}"
+  expand: 選択を展開
+  expand_hint: 選択したカードの隣接テーブルも表示（もう 1 段階）
+  connecting: 接続中…
+pager:
+  first: 最初のページ
+  prev: 前のページ
+  next: 次のページ（必要に応じてさらに取得）
+  rows: "取得済み %{n} 行中 %{a}–%{b} 行目"
+  range: "%{total} 件中 %{a}–%{b}"
+  many: 多数
+  loaded: " · %{n} 件読み込み済み"
+  paused: クエリはサーバー上で一時停止中です。「次へ」でさらに取得します。
+  expired: 残りはもう利用できません（一時停止中のクエリは解放されました）。もう一度実行すると続きを表示できます。
+  load_all: すべて読み込む
+  load_all_hint: "残りのすべての行を取得（保持 %{cap} 行で停止）"
+welcome:
+  title: データベースに接続
+  subtitle: "「%{space}」にはまだ接続がありません。URL を貼り付けるか、エンジンを選んでください。"
+shell:
+  search: 検索…
+  search_tip: 検索とコマンド (Ctrl+K)
+  toggle_sidebar: サイドバーの表示 / 非表示 (Ctrl+B)
+  no_conns: このスペースに接続がありません — 追加…
+  new_query: 新しいクエリ
+  new_query_here: この接続で新しいクエリ
+  conn_options: 接続のオプション
+  use_in_tab: 現在のタブで使う
+  conn_idle: 未接続 — クリックして接続
+  conn_retry: 接続に失敗 — クリックして再試行
+  filter_tabs: タブを絞り込み
+  filter_placeholder: タブ名または接続名で絞り込み…
+  split_group: "分割 · %{n} ペイン"
+  unsaved: 未保存
+  state_ok: 接続済み
+  state_ok_ms: "接続済み · %{ms} ms"
+  state_slow: "低速 · %{ms} ms"
+  state_failed: 接続に失敗
+  state_idle: 未接続
+  stop: 停止
+  run_options: 実行オプション
+  run_current: 現在の文 / 選択範囲を実行
+  run_all: すべて実行
+  save: クエリを保存 (Ctrl+S)
+  right_panel: 右パネル (Ctrl+J)
+  rail_schema: スキーマ (Ctrl+J)
+  rail_history: 履歴
+  settings: 設定 (Ctrl+,)
+  panel_schema: スキーマ
+  rail_git: Git (Ctrl+Shift+G)
+  panel_git: Git
+  panel_history: 履歴
+  schema_search: 読み込み済みのテーブル、列、ルーチンを検索
+  no_match: 一致する読み込み済み項目はありません
+  ln_col: "%{ln} 行、%{col} 列"
+  ran_in: "実行時間 %{t}"
+  space_unsaved: "%{space} · 未保存 %{n} 件"
+  act_schema: スキーマパネルを表示 / 非表示
+  act_history: クエリ履歴を表示 / 非表示
+  space_tint: スペースの色合い
+  space_tint_note: スペースの色でウィンドウ背景をどのくらい染めるか。
+
+prod:
+  env: 環境
+  env_local: ローカル
+  env_dev: 開発
+  env_staging: ステージング
+  env_team: チーム
+  env_prod: 本番
+  env_note: "本番接続は読み取り専用で始まります。書き込みと DDL にはロック解除（接続名の入力）が必要で、監査ログに記録されます。"
+  chip_ro: 本番 · 読み取り専用
+  chip_rw_min: "本番 · 書き込み可 %{n} 分"
+  chip_rw_next: 本番 · 書き込み可 · 次の実行のみ
+  chip_rw: 本番 · 書き込み可
+  chip_plain: 読み取り / 書き込み
+  chip_tip_locked: クリックでロック解除
+  chip_tip_unlocked: クリックで今すぐロック
+  bar_name: 本番
+  bar_locked: 読み取り専用でロックされています。書き込みと DDL には、接続名の入力によるロック解除が必要です。
+  bar_unlocked: 書き込みのロックが解除されています。書き込みを行う文には引き続き確認が必要で、記録されます。
+  bar_unlock: ロック解除…
+  bar_lock: 今すぐロック
+  unlock_title: 本番の書き込みロックを解除
+  unlock_warn: "%{name}（%{engine} · %{host}）に対する書き込み、DDL、削除を許可しようとしています。書き込みを行う文には、それぞれ確認が必要です。"
+  unlock_for: 解除する期間
+  dur_minute: 1 分
+  dur_minutes: "%{n} 分"
+  dur_seconds: "%{n} 秒"
+  dur_next: 次の実行のみ
+  dur_disc: 切断するまで
+  reason: 理由（任意、監査ログに記録されます）
+  reason_ph: 例：JIRA-4412 データ修正
+  type_name: "確認のため接続名を入力してください："
+  copy_name: 名前をコピー
+  unlock_btn: ロック解除
+  blocked_title: "ブロックしました：本番は読み取り専用です"
+  blocked_body: "この %{kw} は %{name} を変更します。接続は読み取り専用のため、何も送信されませんでした。"
+  unlock_more: ロック解除…
+  run_elsewhere: 本番以外の接続で実行
+  confirm_title: "%{kw} の確認"
+  confirm_target: 対象
+  confirm_no_where: "WHERE 句がありません。テーブルのすべての行に影響します。"
+  confirm_multi: "書き込みを行う文が %{n} 件：%{kws}"
+  confirm_type: "ボタンを有効にするには %{kw} と入力してください"
+  confirm_btn: "%{kw} を実行"
+  lock_all: すべての本番接続をロック
+  setting_confirm: 本番以外の接続でも書き込みを確認する
+  on: "オン"
+  off: "オフ"
+  setting_note: 本番接続は、この設定に関係なく常に確認します。
+  relock_expired: 本番接続を再びロックしました（時間切れ）
+
+# --- results-tools: editor tools and the result area -----------------------------
+tools:
+  format: SQL を整形
+  find: エディターで検索
+  replace: エディターで置換
+  explain: Explain
+  explain_analyze: Explain Analyze（文を実行します）
+rt:
+  data: データ
+  plan: クエリプラン
+  messages: メッセージ
+  stats: 統計
+  no_result_title: この文は結果セットを返しませんでした
+  no_result_body: DDL や書き込みの文は行を返しません。結果と影響を受けた行はメッセージに表示されます。
+  view_messages: メッセージを表示
+  messages_footer: "%{n} 件のメッセージ"
+filter:
+  placeholder: "行を絞り込み（例：status = 'paid'）"
+  range: "%{total} 件中 %{a}–%{b}（全 %{all} 件から絞り込み）"
+  scanning: " · 絞り込み中…"
+copy:
+  button: 形式を指定してコピー
+  tooltip: "選択範囲、または読み込み済みのすべての行（最大 %{cap}）を、選んだ形式でコピー"
+  csv: CSV としてコピー
+  json: JSON としてコピー
+  insert: INSERT 文としてコピー
+  markdown: Markdown の表としてコピー
+  done: "%{rows} を %{fmt} としてコピーしました"
+  done_capped: "%{total} 行中、先頭の %{n} 行を %{fmt} としてコピーしました（コピーは %{cap} 行まで）"
+  nothing: コピーするものがありません
+plan:
+  idle_title: プランはまだありません
+  idle_body: "Explain (Ctrl+E) でカーソル位置の文のプランを表示するか、実行メニューの Explain Analyze で実測時間を表示します（文を実行します）。"
+  running: プランを読み取り中…
+  running_analyze: 文を実行して計測中…
+  failed: プランを読み取れませんでした
+  basis_cost: バー = 推定コストの割合
+  basis_time: バー = 実測時間の割合
+  basis_rows: バー = 推定行数の割合（サーバーがコストを返しませんでした）
+  basis_none: コストの数値なし
+  cost: "推定コスト %{v}"
+  actual: "実行時間 %{v} ms"
+  actual_run: 実行済み
+  planning: "プラン作成 %{v} ms"
+  took: "読み取り時間 %{v}"
+stats:
+  never: このタブではまだ何も実行されていません。
+  status: 状態
+  kind: 文の種類
+  statements: 文の数
+  rows: 返された行数
+  affected: 影響を受けた行数
+  elapsed: 経過時間
+  first_row: 最初の結果までの時間
+  fetch: 取得時間（最初の結果以降）
+  row_limit: 行数の上限
+  truncated: メモリ上限で停止
+  footer: "%{phase} · %{elapsed}"
+explain:
+  button: Explain
+  tooltip: "カーソル位置の文のクエリプランを表示 (Ctrl+E)"
+  menu: Explain
+  menu_analyze: Explain Analyze
+  unsupported_engine: Oracle ではまだ Explain を利用できません。
+  unsupported_statement: Explain は SELECT、INSERT、UPDATE、DELETE 文で使えます。
+  no_statement: Explain する文がありません。
+format:
+  tooltip: "SQL を整形 (Shift+Alt+F)"
+  done: SQL を整形しました
+  done_selection: 選択範囲を整形しました
+  unchanged: "変更なし：SQL はすでに整形済みか、整形ツールが確実に読み取れませんでした（閉じていない文字列、括弧の不一致、プロシージャ本体、DELIMITER など）。"
+  upper: 大文字
+  as_typed: 入力のまま
+  setting_keywords: "SQL の整形：キーワード"
+  setting_indent: "SQL の整形：インデント（スペース数）"
+find:
+  tooltip: "検索 / 置換（エディターで Ctrl+F、Ctrl+H）"
+# ---- er-app: diagram tabs v3 ----
+erv3:
+  arrange: 自動配置
+  reload_tip: このスキーマをデータベースから再度読み取る
+  centre_tag: 中心
+  conn_open: このスキーマの図
+  act_open: "ダイアグラム：現在の接続とスキーマ"
+  scope_all: スキーマ全体
+  scope_centre: "%{table} を中心に表示"
+  scope_tables: このクエリのテーブル
+  scope_n: "%{scope} · %{n} テーブル"
+  query_title: "ダイアグラム · このクエリ"
+  depth_hint: 中心のテーブルから外部キーを何段階たどるか
+  depth_1: 1 段階
+  depth_n: "%{n} 段階"
+  depth_all: つながるものすべて
+  show_whole: スキーマ全体を表示
+  show_hidden: 非表示のテーブルを表示
+  search: テーブルを検索
+  density: カードの詳細度
+  density_full: すべての列
+  density_keys: キーのみ
+  density_header: ヘッダーのみ
+  minimap: ミニマップ
+  view: 表示
+  show_inferred: 推定されたリレーション（FK なし）
+  color_groups: 色でグループ化
+  inferred_tip: 推定、FK なし
+  fk_no_index: この外部キーで始まるインデックスがないため、親側の検索や削除でこのテーブルをスキャンします
+  fk_no_index_n: "インデックスのない FK %{n} 件"
+  p_columns: 列
+  p_indexes: インデックス
+  p_rows: 行
+  p_open_data: データ
+  p_structure: 構造
+  p_select: SELECT
+  p_copy: コピー
+  choose_path: 同じ長さの JOIN 経路が複数あります
+  join_path_tip: JOIN 経路
+  join_need_two: 先に 2 つ以上のテーブルを選択してください（Shift+クリック）
+  join_no_path: これらのテーブルをつなぐ外部キーの連鎖がありません
+  save_png: PNG として保存…
+  save_svg: SVG として保存…
+  image_saved: "%{path} を保存しました"
+  image_failed: "画像を保存できませんでした：%{msg}"
+  edge_style: 線のスタイル
+  edge_smooth: なめらかな線
+  edge_curved: 曲線
+  zoom_out: 縮小 (Ctrl+ホイール)
+  zoom_in: 拡大
+  export: エクスポート
+  copy_mermaid: Mermaid としてコピー
+  copy_ddl: これらのテーブルの DDL をコピー
+  copied_mermaid: Mermaid をコピーしました
+  copied_ddl: "%{n} 個のテーブルの CREATE TABLE をコピーしました"
+  counts: "%{n} テーブル · 外部キー %{fk} 件"
+  hint: ヘッダーをドラッグで移動 · ダブルクリックでクエリを開く · 線をクリックで JOIN を挿入 · Ctrl+F でテーブルを検索 · Ctrl+ホイールでズーム
+  m_centre: このテーブルを中心にする
+  m_query: クエリを開く
+  m_schema: スキーマパネルで表示
+  m_hide: 図から非表示
+  no_schema: この接続のスキーマはまだ分かっていません。先にスキーマパネルを開いて接続を展開してください。
+  palette_schema: "ダイアグラム：%{schema} (%{conn})"
+  palette_centre: "%{table} を中心にしたダイアグラム (%{conn})"
+  join_inserted: "「%{tab}」に JOIN を追加しました"
+  join_copied: "ダイアグラムの隣にクエリペインがないため、コピーしました：%{sql}"
+  relations_query: このクエリが使うテーブル間のリレーション
+# ---- History, Settings and palette (task: history-settings) ----
+hp:
+  tab_title: クエリ履歴
+  subtitle: すべての接続のすべての実行 · 接続ごとに 1,000 件
+  search: SQL を検索
+  f_all: すべて
+  f_ok: 成功
+  f_err: 失敗
+  f_cancel: キャンセル
+  all_conns: すべての接続
+  count: "%{n} 件"
+  empty: 実行したクエリがここに表示されます。
+  no_match: 一致する項目がありません。
+  today: 今日
+  yesterday: 昨日
+  wd0: 日
+  wd1: 月
+  wd2: 火
+  wd3: 水
+  wd4: 木
+  wd5: 金
+  wd6: 土
+  error: エラー
+  cancelled: キャンセル済み
+  copy: SQL をコピー
+  open: 新しいクエリとして開く
+  rerun: 再実行
+  unknown_conn: 接続は削除されました
+sp:
+  subtitle: 変更はすぐに反映されます
+  search: 設定を検索
+  cat_general: 一般
+  cat_appearance: 外観
+  cat_queries: クエリと結果
+  cat_editor: エディター
+  d_fmt_case: SQL の整形 (Shift+Alt+F) で使うキーワードの大文字・小文字。
+  d_fmt_indent: SQL の整形で 1 段階のインデントに使うスペースの数。
+  cat_production: 本番
+  cat_mcp: MCP
+  cat_shortcuts: ショートカット
+  cat_about: バージョン情報
+  about_name: Locus
+  about_tagline: 高速なデスクトップ SQL クライアント。
+  about_version: バージョン
+  about_license: ライセンス
+  d_language: インターフェース全体の言語。
+  d_theme: ライト、ダーク、または Windows に合わせます。
+  d_font: インターフェースとエディターの文字サイズ。
+  d_motion: アニメーションが気になる場合はオフにします。
+  d_stripes: 結果グリッドの奇数行と偶数行を近い 2 色で塗り分け、行を見分けやすくします。
+  d_material: ウィンドウの背景に透けて見えるもの。
+  d_translucency: 素材を選んだとき、ウィンドウの色がどのくらい透けるか。
+  d_cap: 結果がこの行数に達すると、メモを表示してクエリを停止します。
+  d_idle: ページングクエリはサーバーカーソルを保持します。この時間使われないと解放されます。
+  d_auto_plan: 単一の SELECT の後、バックグラウンドで通常の EXPLAIN（ANALYZE は使いません）を実行し、プランタブを準備します。MySQL と PostgreSQL のみ。
+  d_count: ページングされた SELECT の行数をバックグラウンドで数え、「全 N 件中」を表示します。
+  param_enabled: "クエリパラメーター"
+  d_param_enabled: "パラメーター (:name、?、...) を含む文を実行する前に値を尋ねます。オフの場合、文は書かれたとおりに送信されます。"
+  param_colon: "パラメーターの接頭辞  :name"
+  d_param_colon: ":id のように、コロンの後ろの単語はパラメーターです。"
+  param_at: "パラメーターの接頭辞  @name"
+  d_param_at: "@name もパラメーターとして扱います。MySQL / MariaDB と SQL Server：同じスクリプトが設定または宣言する @name (SET @x =、@x :=、INTO @x、DECLARE @x) はセッション変数のままです。PostgreSQL：@ の直後に名前が続く場合のみ対象で、\"@ x\" の演算子は対象外です。Oracle：行頭の @file はスクリプト呼び出しです。SQLite は常に @name をパラメーターとして扱います。"
+  param_dollar: "パラメーターの接頭辞  $name"
+  d_param_dollar: "$name もパラメーターとして扱います。PostgreSQL の $1 と $tag$ の引用符は従来の意味のままです。SQLite は常に $name をパラメーターとして扱います。"
+  param_anon: "無名パラメーター  ?"
+  d_param_anon: "? はパラメーターです (MySQL、SQLite、SQL Server)。PostgreSQL の ? は演算子であり、対象になりません。"
+  no_match: "「%{q}」に一致する設定はありません"
+  k_space: スペースを切り替え
+  k_copy: 選択したセルをコピー
+  k_palette: コマンドパレット
+pal:
+  act_history: クエリ履歴を開く
+  placeholder: "検索…   > コマンド   @ タブ   # テーブル   ! 履歴   $ 接続"
+  s_all: すべて
+  s_commands: コマンド
+  s_tabs: タブ
+  s_objects: テーブル
+  s_history: 履歴
+  s_connections: 接続
+  g_recent: 最近
+  g_commands: コマンド
+  g_tabs: 開いているタブ
+  g_tables: テーブル
+  g_views: ビュー
+  g_schemas: スキーマ
+  g_history: クエリ履歴
+  g_connections: 接続
+  no_catalog: このスペースの接続を一度使うと（エディターに入力するか、スキーマパネルを開くと）、テーブルがここに表示されます。
+  empty_scope: ここにはまだ何もありません。
+  no_match: "「%{q}」に一致するものはありません"
+  h_select: 選択
+  h_open: 開く
+  h_scope: 範囲
+  h_all_spaces: すべてのスペースを検索 · あいまい一致
+export_filter:
+  note: "絞り込み中：%{total} 行中 %{n} 行がエクスポートされます。"
+  done: "%{total} 行中 %{n} 行（絞り込み済み）を %{path} にエクスポートしました"
+
+split2:
+  act_zoom: フォーカス中のペインを一時的に最大化 / 元に戻す
+  act_new: "分割：右に新しいクエリ"
+  act_unsplit: "分割：この分割を解除（タブは残ります）"
+  zoom_tip: このペインを一時的に最大化 (Ctrl+Shift+M)
+  restore_tip: 分割を元に戻す (Ctrl+Shift+M、Esc)
+  row_tip: クリックでフォーカス。タブをここにドロップするとペインとして追加します
+  expand: 各ペインを表示
+  collapse: 折りたたむ
+  menu_zoom: フォーカス中のペインを一時的に最大化
+  dissolve: 分割を解除（タブは残す）
+  close_group: グループのすべてのタブを閉じる
+  remove: 分割から削除
+  drag_out: この行をドラッグして分割から外す
+  full_title: "%{n} ペインの上限に達しました"
+  full_body: "1 つの分割グループには最大 %{n} ペインまで入ります。それ以上ではエディターと結果が小さくなりすぎ、間違ったペインで実行しやすくなります。"
+  full_ask: "「%{name}」をどうしますか？"
+  replace: フォーカス中のペインと入れ替える
+  new_group: 単独で開く
+
+t0:
+  translucency: "サイドバーとタイトルバーの透明度"
+  d_translucency: "ウィンドウ素材を使うとき、サイドバーとタイトルバーをどのくらい透けさせるか（エディター、結果、ページは不透明のままです）。段階が進むごとに、ウィンドウの背後がより多く見えます。"
+  tr_default: "デフォルト"
+  mat_mica: "Mica（デフォルト）"
+
+t3:
+  pal_placeholder: "検索…"
+  d_translucency: "ウィンドウ素材を使うとき、サイドバーとタイトルバーだけがより透けます。エディター、結果、ページは不透明のままです。デフォルトは最初の段階で、右へ進むごとにウィンドウの背後がより多く見えます。"
+
+t2:
+  editor_placeholder: "SQL を入力…"
+  run_hint: "Ctrl+Enter で実行"
+  diagram_fit: "全体"
+  diagram_fit_tip: "図全体をウィンドウに収める"
+
+t4:
+  env_help: "このデータベースにどのくらい慎重に対応するかをアプリに伝えます。サイドバーの接続にもバッジが付きます。できることが変わるのは本番だけです。"
+  env_desc_local: "自分のマシンや使い捨てのデータベース。変更はすぐに実行されます。"
+  env_desc_dev: "共有の開発用データベース。変更はすぐに実行されます。設定で事前の確認を求めることもできます。"
+  env_desc_staging: "リリース前のテストに使うコピー。変更はすぐに実行されるので、書き込む前に接続を確認してください。"
+  env_desc_team: "同僚も使うデータベース。変更はすぐに実行され、全員に影響するので注意してください。"
+  env_desc_prod: "実運用のデータ。既定は読み取り専用です。書き込みやテーブルの変更には先にロック解除（接続名の入力）が必要で、すべての変更が記録されます。"
+  menu_move_space: "スペースへ移動"
+  menu_new_here: "ここで新しいクエリ"
+  menu_edit: "接続を編集…"
+  menu_delete: "接続を削除"
+  menu_split: "分割"
+  existing: "既存の接続を使う"
+  find_placeholder: "検索"
+  replace_placeholder: "置換後の文字列"
+  find_case: "大文字と小文字を区別"
+  find_prev: "前の一致"
+  find_next: "次の一致 (Enter)"
+  find_replace_toggle: "置換 (Ctrl+H)"
+  find_close: "閉じる (Esc)"
+  replace_one: "この一致を置換"
+  replace_all: "すべて置換"
+
+routines:
+  kind_types: 型
+  edit_source: "ソースを編集"
+  compile: コンパイル
+  save: "データベースに保存"
+  reload: 再読み込み
+  overwrite: 上書き
+  spec: 仕様部
+  body: 本体
+  valid: VALID
+  invalid: INVALID
+  open_error: "ソースを読み取れませんでした：%{msg}"
+  empty: "保存するものがありません：エディターが空です。"
+  no_errors: "コンパイルエラーはありません。コンパイルは、テキスト全体を 1 つの CREATE OR REPLACE として送信します。"
+  save_hint: "データベースに保存は、テキスト全体を 1 つの文として送信します。"
+  errors_title: "コンパイルメッセージ %{n} 件（クリックで該当行へ移動）"
+  compiled_ok: "コンパイル完了：VALID"
+  compiled_errors: "エラーありでコンパイル：INVALID"
+  saved_ok: "データベースに保存しました"
+  save_failed: "保存されませんでした：%{msg}"
+  conflict_title: "サーバー上で変更されています"
+  conflict_body: "開いた後に、誰かがサーバー上でこのオブジェクトを変更しました。再読み込みするとあなたの編集は失われ、上書きすると相手のバージョンがあなたのものに置き換わります。"
+  drop_create_title: "DROP + CREATE で保存しますか？"
+  drop_create_body: "MySQL ではルーチンをその場で置き換えられません。古いものを削除してから、あなたのものを作成します。これはアトミックではありません。CREATE が失敗するとオブジェクトは失われます（テキストはエディターに残ります）。"
+
+# Grid selection statistics and foreign-key navigation
+selstats:
+  count: "%{count} 件選択"
+  numeric: "%{count} 件選択 · 合計 %{sum} · 平均 %{avg} · 最小 %{min} · 最大 %{max}"
+  tip: "クリックでコピー。NULL のセルは数えません（NULL %{nulls} 件）。数値は %{numeric} 個の数値セットのみを使います。"
+fk:
+  open_ref: "参照先の行を開く · %{table} (%{cols})"
+  show_ref: "参照元の行を表示 · %{table} (%{cols})"
+  open_hint: "参照先の行を開く (Ctrl+クリック)"
+
+runview:
+  status_idle: 準備完了
+  status_connecting: 接続中…
+  status_running: 実行中…
+  status_streaming: "取得中… %{n} 行"
+  status_cancelling: 停止中…
+  status_paused: 上限に到達 · 続きあり
+  status_done: 完了
+  status_cancelled: キャンセル済み
+  status_failed: 失敗
+  status_released: 完了 · 残りは解放済み
+  status_capped: メモリ上限で停止
+  footer_streaming: "ここまで %{n} 行…"
+  footer_paused_limit: "%{n} 行を表示（上限） · 続きあり"
+  footer_paused_total: "%{total} 行中 %{n} 行を表示 · 続きあり"
+  footer_paused: "%{n} 行を表示 · 続きあり"
+  footer_done: "全 %{n} 行を読み込みました"
+  footer_cancelled: "キャンセル · %{n} 行を保持"
+  footer_failed: "失敗 · %{n} 行が届いていました"
+  footer_released: "%{n} 行を表示 · 残りは解放されました。続きを見るには再実行してください"
+  footer_capped: "%{n} 行を保持 · メモリ上限で停止"
+  load_more: さらに読み込む
+  load_more_hint: 次の行のまとまりを取得
+  load_all: すべて読み込む
+  load_all_hint: "残りのすべての行を取得（メモリ上限で停止）"
+  release: 解放
+  release_hint: サーバーカーソルを解放し、表示中の行は保持
+  limit_hint: "行数の上限：クエリは %{n} 行で一時停止し、サーバー上でカーソルを保持します。「さらに読み込む」で次のまとまり、「すべて読み込む」で残り全部を取得し、「解放」でカーソルを解放します。"
+  limit_hint_unlimited: "行数の上限なし：設定のメモリ上限まで、すべての行を取得します。"
+
+sqlite:
+  engine: SQLite
+  file: データベースファイル
+  file_placeholder: C:\path\to\file.db
+  browse: 参照…
+  browse_prompt: SQLite データベースファイルを選択
+  new_file: 新規ファイル…
+  new_file_prompt: SQLite データベースファイルを作成
+  read_only: 読み取り専用で開く
+  read_only_note: 読み取り専用の接続では、何を実行してもファイルは変更できません。
+  err_file: データベースファイルを選択してください。
+  err_create: "ファイルを作成できませんでした：%{msg}"
+  note: "SQLite 接続はこのコンピューター上のファイルです。ホスト、ユーザー、パスワードは保存されません。"
+  explain_no_analyze: SQLite には Explain Analyze がありません。クエリプランには Explain を使ってください。
+  ro_no_pk_rowid: "テーブル %{table} に主キーがありません。行を編集するには rowid を選択してください：SELECT rowid, * FROM %{table}。"
+
+ssh:
+  page: SSH
+  enable: SSH トンネル経由で接続
+  note: "多くのサーバーは踏み台ホスト経由でしか到達できません。その場合、上のデータベースのホストとポートは踏み台ホストから見たものとして扱われます。"
+  host: SSH ホスト
+  user: SSH ユーザー
+  auth: 認証
+  auth_password: パスワード
+  auth_key: 秘密鍵ファイル
+  auth_agent: SSH エージェント
+  key_file: 秘密鍵ファイル
+  password: SSH パスワード
+  passphrase: 鍵のパスフレーズ（ある場合）
+  secret_store: Windows 資格情報マネージャーに保存され、connections.json には保存されません。
+  secret_keep: シークレットは保存済みです。変更しない場合は空のままにしてください。
+  agent_note: Windows の OpenSSH エージェントまたは Pageant を使います。
+  err_host: SSH ホストを入力してください。
+  err_port: SSH ポートは 1 から 65535 の数値にしてください。
+  err_user: SSH ユーザーを入力してください。
+  err_key: 秘密鍵ファイルを選択してください。
+  trust: "%{host} を信頼して再テスト"
+
+structure:
+  open: 構造
+  button: 構造
+  button_hint: このテーブルの構造（列、インデックス、キー、DDL）を開く
+  palette: "構造：%{table} (%{conn})"
+  refresh: 更新
+  read_only: 読み取り専用の構造
+  loading: 構造を読み取り中...
+  failed: "構造を読み取れませんでした：%{msg}"
+  columns: 列
+  indexes: インデックス
+  foreign_keys: 外部キー
+  triggers: トリガー
+  checks: チェック
+  ddl: DDL
+  col_name: 名前
+  col_type: 型
+  col_nullable: NULL 可
+  col_default: デフォルト
+  col_pk: PK
+  col_auto: 自動採番
+  col_comment: コメント
+  col_columns: 列
+  col_unique: 一意
+  col_references: 参照先
+  col_from: 参照元
+  col_on_delete: 削除時
+  col_on_update: 更新時
+  col_event: タイミングとイベント
+  col_expression: 式
+  empty_columns: 列がありません。
+  empty_indexes: インデックスがありません。
+  empty_fks: 外部キーはなく、このテーブルを指す他のテーブルもありません。
+  empty_triggers: このテーブルにトリガーはありません。クリックするとソースを開きます。
+  empty_checks: チェック制約がありません。
+  fk_outgoing: "他のテーブルを参照 (%{n})"
+  fk_incoming: "参照されている (%{n})"
+  ddl_failed: "DDL がありません：%{msg}"
+  copy_ddl: コピー
+  copied: DDL をコピーしました。
+txn:
+  mode_auto: 自動コミット
+  mode_manual: 手動
+  mode_tip: "このタブのトランザクションモード (Ctrl+Alt+T)。自動コミット：各文がコミットされます。手動：最初の変更でタブ専用の接続上でトランザクションが始まり、コミットまたはロールバックで終了します。"
+  pill_open: "トランザクション中 · %{n} 件の文 · %{conn}"
+  pill_aborted: "トランザクション失敗 · %{n} 件の文 · %{conn} · ロールバックのみ可能"
+  commit: コミット
+  rollback: ロールバック
+  cancel: キャンセル
+  commit_tip: 開いているトランザクションをコミット (Ctrl+Alt+Enter)
+  rollback_tip: 開いているトランザクションをロールバック (Ctrl+Alt+Z)
+  act_commit: トランザクションをコミット
+  act_rollback: トランザクションをロールバック
+  act_mode: "トランザクションモード：自動コミット / 手動"
+  statements: "%{n} 件の文"
+  prompt_title: 開いているトランザクション
+  prompt_body: "これらのタブには、コミットされていないトランザクションがあります。先にコミットまたはロールバックしてください。キャンセルすると、すべてそのままになります。"
+  end_failed: "トランザクションを終了できませんでした：%{msg}"
+  busy: このタブでは文がまだ実行中です。停止するか、待ってください。
+  note_lost: 接続が失われました。サーバーが開いていたトランザクションをロールバックしました。
+  note_server_rollback: サーバーがトランザクション全体をロールバックしました（デッドロック、または SQLite で変更が中断された場合）。
+  note_aborted: "PostgreSQL：文が失敗したため、トランザクションは中止されました。ロールバックのみ可能です。"
+  note_statement_undone: サーバーはその文だけを取り消しました。トランザクションは開いたままです。
+  note_ddl: DDL がトランザクションをコミットしました。次の変更から新しいトランザクションが始まります。
+  note_typed: スクリプト内の COMMIT / ROLLBACK でトランザクションが終了しました。
+  note_committed: コミットしました。
+  note_rolled_back: ロールバックしました。
+  apply_undone: 編集は取り消されました（この適用の前までロールバック）。トランザクションは開いたままです。
+  idle_warning: "「%{name}」に、%{n} 分間アイドル状態の開いたトランザクションがあります。コミットまたはロールバックするまでロックを保持します。"
+  idle_never: しない
+  setting_prod_manual: 本番のタブを手動モードで開始する
+  setting_prod_manual_note: 本番接続のクエリタブは、自分でコミットまたはロールバックするトランザクションの中で実行されます。
+  setting_idle: アイドルトランザクションの警告
+  setting_idle_note: 手動トランザクションでこの時間文が実行されなかった場合に警告します。
+redis:
+  db_index: DB インデックス (0-15)
+  err_db: DB インデックスは 0 から 15 の数値にしてください。
+  err_connect: 接続できませんでした
+  err_command: 接続しましたが、サーバーがチェックを拒否しました
+  pattern: "パターン（例：user:*）、Enter で検索"
+  type_all: すべて
+  keys_count: "DB 内 %{n} キー · %{loaded} 件読み込み済み"
+  keys_loaded: "%{loaded} キーを読み込み済み"
+  refresh: 更新
+  loading: 読み込み中...
+  no_keys: キーがありません
+  load_more: さらに読み込む
+  capped: "%{n} キーで停止しました。パターンを絞ると残りを表示できます。"
+  all_loaded: 一致するすべてのキーを読み込みました。
+  tab_browser: "キー · %{name}"
+  tab_console: "コンソール · %{name}"
+  tab_info: "サーバー · %{name}"
+  conn_missing: この接続はもう存在しません。
+  bad_tab: この Redis タブを復元できませんでした。
+  use_browser: "Redis にはテーブルがありません。接続メニューから「キーを参照」を開いてください。"
+  menu_browse: キーを参照
+  menu_console: Redis コンソール
+  menu_info: サーバー情報
+  blocked_prod: この本番接続はロックされています。書き込みコマンドを送るにはロックを解除してください。
+  unsupported_select: "ここでは SELECT を使えません。キーブラウザーの DB 切り替えを使ってください。"
+  unsupported_stream: このコマンドは応答をストリーミングするため、コンソールではサポートされていません。
+  unsupported_session: このコマンドは接続セッションを変更するため、コンソールではサポートされていません。
+  unsupported_blocking: ブロッキングコマンドはコンソールではサポートされていません。
+  danger_title: このコマンドを実行しますか？
+  run_anyway: 実行
+  danger_flushall: FLUSHALL はすべてのデータベースのすべてのキーを削除します。
+  danger_flushdb: FLUSHDB はこのデータベースのすべてのキーを削除します。
+  danger_shutdown: SHUTDOWN はサーバーを停止します。
+  danger_debug: DEBUG はサーバーをクラッシュまたは停止させる可能性があります。
+  danger_config_set: CONFIG SET は稼働中のサーバー設定を変更します。
+  danger_keys: KEYS はキー空間全体を走査し、大きなデータベースではサーバーをブロックします。代わりにキーブラウザー (SCAN) を使ってください。
+  danger_admin: このコマンドはサーバー、ユーザー、またはスクリプトを変更します。
+  console_hint: コマンドを入力します（例：GET user:1）（Enter または Ctrl+Enter で送信、上 / 下キーで履歴）
+  console_empty: 応答がここにツリーで表示されます。
+  run: 実行
+  show_all: すべてのフィールド
+  binary_readonly: この値はバイナリのため、読み取り専用で表示されます。
+  too_big_edit: この値は読み込み済みの範囲より大きいため、ここでは編集できません。
+  edit_value: 値を編集
+  save: 保存
+  ttl_invalid: "秒数、または 30s、10m、2h、1d の形式で指定してください。空または 0 で有効期限を削除します。"
+  ttl_title: 有効期間 (TTL)
+  ttl_hint: "期限（秒、または 10m / 2h / 1d）。空 = 期限なし"
+  rename_title: キーの名前を変更
+  new_name: 新しい名前
+  rename: 名前を変更
+  delete_title: キーを削除
+  delete_body: "%{key} を削除しますか？この操作は元に戻せません。"
+  delete: 削除
+  add_field: フィールドを追加
+  field: フィールド
+  value: 値
+  push_tail: 末尾に追加
+  push_head: 先頭に追加
+  add_member: メンバーを追加
+  member: メンバー
+  score: スコア
+  edit_score: スコアを編集
+  score_invalid: スコアは数値にしてください。
+  add: 追加
+  bytes: "%{n} バイト"
+  items: "%{n} 件"
+  fmt_auto: 自動
+  fmt_raw: 生データ
+  str_capped: "先頭の %{n} を表示中"
+  key_missing: このキーは存在しません（もう存在しません）。
+  type_unsupported: "型 %{ty} はここでは表示されません。"
+  json_invalid: 有効な JSON ではありません。
+  empty: 空
+  range: "%{total} 件中 %{from}-%{to}"
+  shown: "%{total} 件中 %{n} 件を表示"
+
+wavea:
+  wrong_part: "このテキストはパッケージ %{want} を作成しますが、開いているのは %{active} 部です。先に %{want} タブに切り替えてください。"
+  part_spec: 仕様部
+  part_body: 本体
+  first_of: "%{total} 件中、先頭の %{n} 件"
+  first_n: "先頭の %{n} 件（サーバーにさらにあります）"
+  load_more: さらに読み込む
+  sqlite_ro_blocked: "この SQLite ファイルは読み取り専用で開かれています。文は送信されませんでした。書き込むには、接続を編集して「読み取り専用で開く」のチェックを外してください。"
+  chip_ro: 読み取り専用
+  shared_title: 共有オブジェクトをコンパイル
+  shared_not_owner: "%{user} として接続していますが、%{name} の所有者は %{owner} です。コンパイルすると、%{owner}.%{name} を使うすべてのユーザーが実行するコードが、今すぐサーバー上で置き換わります。"
+  shared_apps: "共有の Oracle E-Business Suite スキーマである APPS として接続しています。%{owner}.%{name} をコンパイルすると、すべてのモジュールとユーザーが実行する共有オブジェクトが、今すぐサーバー上で変更されます。"
+  shared_type: "続行するにはオブジェクト名 %{name} を入力してください。"
+imp:
+  title: データをインポート
+  menu_into: データをインポート…
+  menu_new: 新しいテーブルにインポート…
+  palette: "ファイルからデータをインポート…"
+  s_file: 1 ファイル
+  s_map: 2 列
+  s_opts: 3 オプション
+  s_run: 4 インポート
+  choose: ファイルを選択…
+  no_file: ファイルが選択されていません (.csv .tsv .txt .xlsx .xls .ods)
+  new_table: 新しいテーブル名
+  new_table_ph: テーブル名
+  target: インポート先のテーブル
+  sheet: シート
+  delimiter: 区切り文字
+  quote: 引用符
+  header: 1 行目はヘッダー
+  encoding: エンコーディング
+  yes: はい
+  no: "いいえ"
+  preview: "プレビュー：先頭 %{n} 行"
+  skip: スキップ
+  use: 使用
+  map_hint: "ターゲットをクリックして変更します。スキップに設定した列はインポートされません。"
+  new_hint: "新しいテーブルの列名と SQL 型です（推測が違っていれば編集してください）。"
+  empty_null: 空の値を NULL にする
+  trim: 前後のスペースを削除
+  date_format: "日付の形式（空 = 自動、例：%d/%m/%Y）"
+  date_ph: "自動：2024-03-05"
+  on_error: エラー時
+  on_stop: 停止
+  on_skip: 行をスキップしてログに記録
+  save_errors: 失敗した行をファイルの隣に CSV として保存
+  tx: トランザクション
+  tx_single: 1 つのトランザクション
+  tx_batch: バッチごとに 1 つ
+  batch: バッチサイズ（行数）
+  clear: 先にテーブルを空にする
+  clear_confirm: "インポートの前に %{table} のすべての行が削除されます。確認するにはもう一度ボタンを押してください。"
+  back: 戻る
+  next: 次へ
+  run: インポート
+  run_confirm: 行を削除してインポート
+  close: 閉じる
+  err_table: テーブル名を入力してください。
+  err_no_map: マッピングされた列がありません。
+  err_cols: 列名と型を入力し、重複しないようにしてください。
+  progress: "読み取り %{read} · 挿入 %{ok} · スキップ %{skipped} · %{rate} 行/秒"
+  done: "%{n} 行をインポートし、%{skipped} 行をスキップしました（%{secs} 秒）。"
+  failed: "インポートが停止しました：%{msg}"
+  rolled_back: すべてロールバックされました。
+  cancelled_rolled: キャンセルしました。すべてロールバックされ、テーブルは変更されていません。
+  cancelled_kept: "キャンセルしました。完了したバッチの %{n} 行がテーブルに残ります。"
+  cancelled_dropped: キャンセルしました。新しいテーブルには行がなかったため、削除されました。
+  errors_saved: "失敗した行を %{path} に保存しました"
+
+act:
+  menu: サーバーアクティビティ
+  palette: "サーバーアクティビティ：%{name}"
+  tab_title: "アクティビティ · %{name}"
+  conn_missing: この接続はもう存在しません。
+  sessions: セッション
+  variables: 変数
+  status: ステータス
+  refresh: 更新
+  filter_ph: 絞り込み
+  auto: 自動更新
+  interval_off: オフ
+  n_sessions: "%{n} セッション"
+  n_rows: "%{n} 行"
+  col_id: ID
+  col_user: ユーザー
+  col_host: ホスト
+  col_db: データベース
+  col_state: 状態
+  col_time: 時間
+  col_sql: SQL
+  mine: (自分)
+  loading: 読み込み中…
+  no_rows: 表示するものがありません。
+  pick: セッションを選択すると、その SQL を表示して強制終了できます。
+  no_sql: 文はありません。
+  copy_sql: SQL をコピー
+  open_in_tab: クエリタブで開く
+  copy_kill: Kill 文をコピー
+  kill_query: クエリを強制終了
+  kill_session: セッションを強制終了
+  kill_go: 強制終了
+  copy_all: すべてコピー
+  click_copy: クリックでコピー
+  copied: コピーしました。
+  killed: 完了しました。
+  kill_failed: "強制終了に失敗しました：%{msg}"
+  own_refused: これは、サーバーアクティビティのページ自身が使っているセッションです。終了するとこのページが切断されるため、拒否されました。
+  kill_unsupported: このサーバーにはそのような操作がありません。
+  confirm_query: 実行中のクエリを強制終了しますか？
+  confirm_session: セッションを強制終了しますか？
+  confirm_body: "セッション %{id}（%{host} の %{user}）が実行中：%{sql}"
+  oracle_type: "確認のため %{name} と入力してください。セッションはサーバー上で直ちに終了します。"
+qp:
+  title: クエリパラメーター
+  hint: "パラメーターの値はバインド値として送信され、SQL に直接埋め込まれることはありません。"
+  hint_vars: "変数 ${name} はテキストとして SQL に埋め込まれ、このタブで保持されます。Enter で実行、Esc でキャンセル。"
+  kind_var: 変数
+  kind_param: パラメーター
+  run: 実行
+  one_statement: パラメーターは 1 つの文ずつ使えます。文を 1 つだけ選択して、もう一度実行してください。
+  type_tip: "クリックで型を変更：テキスト、数値、日付、NULL"
+  not_number: 数値ではありません
+  t_text: テキスト
+  t_number: 数値
+  t_date: 日付
+  t_null: NULL
+sq:
+  tab_title: 保存済み
+  subtitle: 保存したクエリとスニペット
+  act_save: クエリをライブラリに保存…
+  act_open: 保存したクエリとスニペット
+  s_saved: 保存済み
+  g_saved: 保存したクエリ
+  search: 保存したクエリを検索
+  queries: クエリ
+  snippets: スニペット
+  import: インポート…
+  export: エクスポート…
+  imported: "保存したクエリを %{n} 件インポートしました。"
+  import_failed: "インポートできませんでした：%{msg}"
+  exported: 保存したクエリをエクスポートしました。
+  export_failed: "エクスポートできませんでした：%{msg}"
+  unfiled: フォルダーなし
+  empty: "保存したクエリはまだありません。コマンドパレットの「クエリをライブラリに保存」で、現在の SQL を追加できます。"
+  no_match: 一致する保存済みクエリはありません。
+  pick: 左側で保存したクエリを選択してください。
+  f_name: 名前
+  f_folder: フォルダー
+  f_desc: 説明
+  f_conn: 接続
+  any_conn: 任意の接続
+  save_changes: 変更を保存
+  delete: 削除
+  open: 新しいタブで開く
+  run: 開いて実行
+  name_required: 名前は必須です。
+  nothing_to_save: 保存する SQL がありません。
+  save_title: クエリを保存
+  saved_toast: ライブラリに保存しました。
+  s_prefix: 接頭辞
+  prefix_invalid: "接頭辞に使えるのは英字、数字、_ のみです。"
+  builtin: 組み込み
+  new_snippet: 新しいスニペット
+  snip_hint: "エディターで接頭辞を入力し、オートコンプリートから選びます。${1:default} は入力する場所を示し、デフォルトのテキストが挿入されます。"
+  fk_on: 外部キーから結合条件を作成
+
+exp2:
+  title: エクスポート
+  export_btn: エクスポート…
+  cancel_btn: キャンセル
+  fmt_csv: CSV
+  fmt_csv_excel: Excel 用 CSV
+  fmt_xlsx: Excel (.xlsx)
+  fmt_json: JSON
+  fmt_jsonl: JSON Lines
+  fmt_sql: SQL INSERT
+  fmt_tsv: TSV
+  fmt_md: Markdown の表
+  fmt_html: HTML の表
+  desc_csv: カンマ区切りのテキスト、UTF-8。どこでも開けます。
+  desc_csv_excel: Excel が日本語や中国語のテキストを正しく読めるよう、UTF-8 の BOM を付けた CSV。
+  desc_xlsx: 太字で固定されたヘッダー、数値と日付は実際のセルとして出力するブック。1,048,576 行で分割されます。
+  desc_json: オブジェクトの配列 1 つ。数値は数値のまま、NULL は null になります。
+  desc_jsonl: 1 行に JSON オブジェクト 1 つ。ストリーム処理や読み込みが簡単です。
+  desc_sql: このデータベースの引用規則に合わせた INSERT 文。1 文に複数の行を含みます。
+  desc_tsv: タブ区切りのテキスト。タブと改行はエスケープされます。
+  desc_md: ドキュメントや Issue に貼り付けられるパイプ区切りの表。
+  desc_html: 表を 1 つ含む Web ページ。
+  src_loaded: "グリッドに読み込み済みの行 (%{n})、現在の絞り込みと並び順を適用"
+  src_loaded_none: グリッドに読み込まれた行がありません
+  src_full: サーバーからのクエリ結果の全体
+  full_note: クエリは別の接続で再実行され、行は直接ファイルに書き込まれるため、どんなサイズでもメモリは小さく保たれます。グリッドの絞り込みと並び順は適用されません。キャンセルするとサーバー上のクエリが停止します。
+  full_refused: "結果の全体は利用できません：%{why}"
+  full_none: 再実行する文がありません。
+  full_multi: エディターに複数の文があります。先に、実行したい文を単独で実行してください。
+  full_not_select: エクスポートのために再実行できるのは、読み取り (SELECT) のみです。
+  table_name: INSERT 文のテーブル名
+  batch_rows: 1 文あたりの行数
+  header: 1 行目に列名を書き込む
+  open_folder: 完了したらファイルをフォルダーで表示
+  xlsx_note: "数値と日付はセルとして書き込まれ、NULL は空のセルになり、長いテキストは Excel の 32,767 文字の上限で切り捨てられます。1,048,576 行を超えると、次のシートに続きます。"
+  progress_full: "サーバーからエクスポート中：%{rows} 行 · %{mb} MB · %{rate} 行/秒"
+  export_table: テーブルをエクスポート…
+  copy_tsv: TSV
+  copy_jsonl: JSON Lines
+  copy_html: HTML の表
+
+redis2:
+  revert: 元に戻す
+  modified: 変更あり
+  unsaved_first: "未保存の変更があります。先に保存するか元に戻してください。"
+  discard_title: 未保存の変更を破棄しますか？
+  discard_body: "%{key} に未保存の変更があります。別のキーを開くと破棄されます。"
+  discard: 破棄
+  revert_tip: 読み込んだ値に戻す
+  deleted: "%{n} キーを削除しました"
+  key_name: キー名
+  new_key: "新しい %{ty} キー"
+  add_key: 新しいキー
+  view_list: フラットなリストで表示
+  view_tree: ツリーで表示（":" で分割）
+  delete_prefix: "%{prefix} 以下のすべてのキーを削除…"
+  delete_prefix_body: "%{prefix} で始まるすべてのキーを削除しますか？%{n} 件が読み込み済みで、残りはサーバーをスキャンして削除します。この操作は元に戻せません。"
+  delete_selected: "選択した %{n} 件を削除"
+  delete_many_body: "選択した %{n} 個のキーを削除しますか？この操作は元に戻せません。"
+  scanned: "%{total} キー中 %{n} キーをスキャン済み"
+  copy_name: キー名をコピー
+  set_ttl: TTL を設定…
+  click_rename: クリックで名前を変更
+  click_ttl: クリックで有効期限を変更
+  locked_tip: この本番接続はロックされています。クリックでロック解除。
+  locked: ロック中
+  memory: メモリ
+  pick_key: キーを選択すると値が表示されます
+  db_keys: "DB %{db} · %{n} キー"
+  status_keys: "DB %{db} · %{n} キー"
+  slow_empty: 記録された低速コマンドはありません。
+  menu_slow: スローログ
+  ago: "%{t}前"
+viewer2:
+  text: テキスト
+  image: 画像
+  copy: コピー
+  save: ファイルに保存…
+  saved: "%{path} に保存しました"
+  save_failed: "保存できませんでした：%{err}"
+  wrap_on: 折り返す
+  wrap_off: 折り返さない
+  expand_all: すべて展開
+  collapse_all: すべて折りたたむ
+  copy_path: パスをコピー
+  copy_node: 値をコピー
+  no_selection: ノードを選択するとパスが表示されます
+  bytes: "%{n} バイト"
+  lines: "%{n} 行"
+  formatted: 整形済み
+  open: ビューアー
+hp2:
+  params: "パラメーター"
+gate:
+  fn_note: SELECT から呼び出される関数は、副作用のチェック対象になりません。
+dataerr:
+  datafile: "%{file} を読み取れなかったため、%{backup} として保管しました。再起動するまで、このファイルへの変更は保存されません（次回の起動では空の %{file} から始まります）。"
+  settings_save: "設定を保存できませんでした：%{msg}"
+  history_save: "クエリ履歴を保存できませんでした：%{msg}"
+  saved_save: "保存したクエリまたはスニペットを保存できませんでした：%{msg}"
+  spaces_save: "ワークスペースのレイアウトを保存できませんでした：%{msg}"
+  cred_delete: "接続は削除されましたが、そのパスワードを資格情報マネージャーから削除できませんでした：%{msg}"
+
+keymap:
+  invalid: "keymap.json：%{n} 件のエントリが使用できずスキップされました（詳細はログを参照）。"
+
+colmenu:
+  tip: "絞り込み / 並べ替え"
+  tip_filtered: "絞り込み済み — 絞り込み / 並べ替え"
+  tip_asc: "昇順で並べ替え済み — 絞り込み / 並べ替え"
+  tip_desc: "降順で並べ替え済み — 絞り込み / 並べ替え"
+  order_asc: "%{col} の昇順で並べ替え"
+  order_desc: "%{col} の降順で並べ替え"
+  by_value: "値で絞り込み"
+  cell_value: "セルの値"
+  custom: "カスタム"
+  clipboard: "クリップボード"
+  save: "絞り込み設定を保存"
+  reset: "デフォルトの絞り込みに戻す"
+  clear: "すべての絞り込み / 並べ替えを解除"
+  raw: "カスタム絞り込み..."
+  raw_title: "カスタム絞り込み"
+  raw_label: "WHERE 句"
+  value_title: "%{col} を絞り込み"
+  apply: "適用"
+  remove: "削除"
+  saved: "このクエリの絞り込み設定を保存しました。"
+  save_failed: "絞り込み設定を保存できませんでした：%{msg}"
+upd:
+  label: "アップデート"
+  auto: "アップデートを自動で確認する"
+  auto_note: "GitHub で新しいリリースを 1 日に 1 回ほど確認します。"
+  checking: "アップデートを確認中…"
+  available: "Locus %{v} が利用できます。"
+  up_to_date: "Locus は最新です（%{when}に確認）。"
+  never: "まだ確認していません。"
+  failed: "アップデートを確認できませんでした：%{msg}"
+  by_command: "このコピーは Scoop で管理されています。次のコマンドで更新してください："
+  copy: "コピー"
+  copied: "コマンドをコピーしました。"
+  dismiss: "閉じる"
+  check_now: "今すぐ確認"
+  hint: "Locus %{v} が利用できます"
+  hint_tip: "新しいバージョンが利用できます：設定 › バージョン情報 を開いてください"
+  toast: "Locus %{v} が利用できます：設定 › バージョン情報 をご覧ください。"
+  auto_download: "アップデートを自動でダウンロードする"
+  auto_download_note: "新しいバージョンはバックグラウンドでダウンロードされ、署名が検証されます。インストールされるのは、「再起動して更新」を選んだときだけです。"
+  beta: "テストバージョン（ベータ）を受け取る"
+  beta_note: "安定版の前にリリース候補も提供します。テストが少なく、問題がある可能性があります。安定版を待つ場合はオフにしてください。"
+  download_update: "ダウンロードして更新"
+  downloading: "Locus %{v} をダウンロード中…"
+  downloading_pct: "Locus %{v} をダウンロード中… %{p}%"
+  ready: "Locus %{v} をダウンロードして検証しました。再起動して更新してください。"
+  dl_failed: "ダウンロードに失敗しました：%{msg}"
+  unsigned: "Locus %{v} が利用できますが、このリリースは署名されていないため、自己更新できません。リリースページからダウンロードしてください。"
+  bad_signature: "ダウンロードしたファイルが署名チェックに通らなかったため、削除しました (%{msg})。"
+  retry: "再試行"
+  restart: "再起動して更新"
+  release_page: "リリースページ"
+  hint_ready: "再起動して Locus %{v} に更新"
+  toast_ready: "Locus %{v} の準備ができました：再起動して更新してください（設定 › バージョン情報）。"
+  not_ready: "アップデートはまだダウンロードされていません。"
+  cannot_write: "Locus はこのフォルダーでは自身を置き換えられません (%{msg})。新しいバージョンをリリースページからダウンロードしてください。"
+  updated: "Locus %{v} に更新しました。"
+vars:
+  act_show: "変数を表示"
+  title: "変数"
+  hint: "変数はテキストです。文の中の ${name} は、チェックして実行する前に値に置き換えられます。@set name = value で定義します。"
+  empty: "変数はまだありません。エディターに @set name = value と書いて実行してください。"
+  new_name: "新しい名前"
+  new_value: "値"
+  delete: "変数を削除"
+  add: "変数を追加"
+  bad_name: "変数名に使えるのは英字、数字、_ のみです。"
+  bad_command: "有効なコマンドではありません：%{line}"
+  done: "変数：このタブに %{n} 件を定義しました。"
+mcp:
+  enable: "MCP サーバー"
+  enable_note: "Locus を開いている間、Claude Code や Cursor などの AI ツールが、ローカル URL 経由であなたの接続にクエリを送れるようにします。デフォルトはオフです。"
+  status: "ステータス"
+  listening: "%{url} で待ち受け中"
+  "off": "オフ"
+  failed: "起動していません：%{msg}"
+  port: "ポート"
+  port_note: "127.0.0.1 のみ。ポートが使用中の場合は別のポートを選んでください。Locus が自動で切り替えることはありません。"
+  port_bad: "1024 から 65535 のポートを入力してください。"
+  apply: "適用"
+  url: "URL"
+  token: "トークン"
+  token_note: "クライアントは Authorization: Bearer として送信します。Windows 資格情報マネージャーに保存されます。再生成すると、すべてのクライアントが締め出されます。"
+  token_none: "サーバーを初めてオンにしたときに作成されます"
+  regenerate: "再生成"
+  copy: "コピー"
+  copied: "コピーしました"
+  snippet_claude: "Claude Code"
+  snippet_json: "Cursor / その他のクライアント (JSON)"
+  access_title: "接続のアクセス"
+  access_note: "オフ：MCP から見えません。読み取り専用：何かを送る前に書き込みを拒否します。読み書き：書き込みが実行されます。本番では Locus が先に確認します。"
+  access_off: "オフ"
+  access_ro: "読み取り専用"
+  access_rw: "読み書き"
+  edit: "編集"
+  no_conns: "SQL 接続はまだありません。"
+  form_page: "MCP"
+  form_label: "MCP アクセス"
+  form_help: "MCP サーバー（設定 › MCP）に接続した AI ツールが、この接続で行えること。"
+  default_mark: "%{label}（デフォルト）"
+  form_off: "MCP クライアントからは見えません。"
+  form_ro: "読み取りのみ。書き込みや DDL は送信前に拒否され、読み取りは読み取り専用トランザクションで実行されます。"
+  form_rw: "読み書き可。書き込みは確認なしで直ちに実行されます。"
+  form_rw_prod: "読み書き可。すべての書き込みは、Locus で許可または拒否するまで待機します（60 秒後に拒否）。"
+  confirm_title: "本番への MCP 書き込み"
+  confirm_body: "MCP クライアント %{client} からの要求：書き込みを行う文 %{n} 件 (%{kws})。"
+  confirm_timeout: "%{n} 秒以内に応答がなかったため拒否しました。何も送信されません。"
+  allow: "許可"
+  deny: "拒否"
+  expired: "MCP の書き込みに時間内に応答がなかったため、拒否されました。"
+  bar_busy: "MCP · %{conn} で %{tool}"
+  bar_busy_tip: "%{client} が MCP 経由で Locus を使用中です"
+  bar_idle_tip: "MCP サーバーはオンです（設定 › MCP）"
+  history_tip: "MCP クライアント %{client} から送信"
+git:
+  set_cat: Git
+  act_toggle: Git パネルを切り替え
+  act_commit: "Git：コミット"
+  act_pull: "Git：プル"
+  act_push: "Git：プッシュ"
+  act_fetch: "Git：フェッチ"
+  act_branch: "Git：ブランチを切り替え…"
+  act_refresh: "Git：更新"
+  age_now: たった今
+  age_min: "%{n} 分前"
+  age_hour: "%{n} 時間前"
+  age_day: "%{n} 日前"
+  age_month: "%{n} か月前"
+  age_year: "%{n} 年前"
+  amend: 修正
+  amend_btn: コミットを修正
+  bind_folder: フォルダーを関連付け…
+  branch_filter: ブランチを検索または作成
+  branches_tip: ブランチを切り替えまたは作成
+  branches_title: ブランチ
+  busy_commit: コミット中…
+  busy_fetch: フェッチ中…
+  busy_pull: プル中…
+  busy_push: プッシュ中…
+  busy_switch: "%{name} に切り替え中…"
+  cancelled: キャンセルしました。
+  changes: 変更
+  clean: 変更なし
+  commit: コミット
+  commit_all: すべてコミット
+  commit_anyway: このままコミット
+  commit_files: "%{n} ファイル"
+  commit_tip: コミット (Ctrl+Enter)。何もステージされていない場合は、追跡中のファイルの変更がコミットされます。
+  create_branch: "ブランチ「%{name}」を作成"
+  detached: 切り離された HEAD
+  diff_bad_spec: この差分タブは読み取れません。
+  diff_binary: バイナリファイル
+  diff_commit: "コミット %{short}"
+  diff_empty: 差分はありません。
+  diff_split: 左右に並べる
+  diff_staged: ステージ済み
+  diff_subtitle: 読み取り専用の差分
+  diff_tab: 差分
+  diff_unified: 統合
+  diff_unstaged: 未ステージ
+  diff_untracked: 新規ファイル
+  diff_whole: コミット全体
+  discard: 破棄
+  discard_all: すべての変更を破棄
+  discard_body: "%{what} への変更を破棄しますか？"
+  discard_note: ファイルはステージされた状態に戻ります。この操作は元に戻せません。
+  discard_note_untracked: "新規ファイル %{n} 件が削除されます。この操作は元に戻せません。"
+  discard_title: 変更を破棄
+  fetch: フェッチ
+  fetch_off: "オフ"
+  file_history_none: 現在のタブは、このリポジトリのファイルではありません。
+  file_history_tip: 現在のタブのファイルの履歴
+  g_changes: 変更
+  g_conflicts: マージの競合
+  g_staged: ステージ済み
+  history: 履歴
+  history_of: "%{file} の履歴"
+  init: リポジトリを初期化
+  init_ignore: ".gitignore を追加 (*.env、.locus/)"
+  install: Git を入手
+  loading: 読み込み中…
+  missing: Git が見つかりません
+  missing_note: "Locus はインストール済みの git (%{program}) を実行します。インストールするか、設定 › Git でパスを指定してください。"
+  msg_placeholder: メッセージ（Ctrl+Enter でコミット）
+  n_files: "%{n} ファイル"
+  no_commits: まだコミットがありません。
+  no_folder: このスペースにはフォルダーが関連付けられていません
+  no_folder_note: .sql ファイルのフォルダーを関連付けると、その Git リポジトリがここに表示されます。
+  no_repo: このフォルダーは Git リポジトリではありません
+  no_repo_note: 初期化すると、.sql ファイルを追跡できます。
+  no_subject: (メッセージなし)
+  no_upstream: アップストリームなし
+  open_diff: 差分を開く
+  open_file: ファイルを開く
+  pull: プル
+  pull_ff: Fast-forward のみ
+  pull_merge: マージ
+  pull_rebase: リベース
+  push: プッシュ
+  refresh: 更新
+  remote: リモート
+  retry: 再試行
+  secret_cloud: クラウドのアクセスキー
+  secret_env: ".env ファイル"
+  secret_key: 秘密鍵
+  secret_more: "…ほか %{n} 件"
+  secret_note: このコミットには認証情報が含まれているようです。リポジトリを読める人なら誰でも読み取れます。
+  secret_password: パスワード
+  secret_title: このコミットに認証情報が含まれていませんか？
+  secret_url: 接続 URL 内のパスワード
+  set_fetch: 自動でフェッチ
+  set_fetch_note: リポジトリを開いている間、バックグラウンドで git fetch を実行します。デフォルトはオフです。
+  set_path: Git の実行ファイル
+  set_path_note: git.exe のフルパス。空の場合は PATH にある git を使います。
+  set_path_placeholder: git (PATH から)
+  set_pull: プルのモード
+  set_pull_note: プルがリモートの変更をどう取り込むか。Fast-forward のみなら、思わぬマージが作られることはありません。
+  set_scan: コミット前に認証情報をスキャン
+  set_scan_note: コミットされる内容に含まれる、接続 URL 内のパスワード、password=… の行、秘密鍵、.env ファイルを警告します。
+  stage: ステージ
+  stage_all: すべてステージ
+  status_changes: "%{branch} · %{n} 件の変更"
+  status_clean: "%{branch} · 変更なし"
+  status_tip: Git パネルを開く
+  tab_commit: "%{name} @ %{short}"
+  tab_diff: "%{name}（変更）"
+  tab_staged: "%{name}（ステージ済み）"
+  timeout: Git が時間内に終了せず、停止されました。
+  unstage: ステージ解除
+  unstage_all: すべてステージ解除
+
+rename:
+  menu: "名前を変更…"
+  act: "選択したテーブルまたはビューの名前を変更"
+  unsupported: "このエンジンでは、この種類のオブジェクトを 1 つの文で名前変更できません。"
+  select_first: "先にスキーマパネルでテーブルを選択してください。"
+  failed: "名前の変更に失敗しました：%{msg}"
