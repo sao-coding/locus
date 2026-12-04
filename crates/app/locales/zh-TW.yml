@@ -91,6 +91,7 @@ tm:
   split_up: 向上分割
   unsplit: 從分割中移除
   rename_title: 重新命名分頁
+  new_space: 新增空間…
 pane:
   split_right: 向右分割（Ctrl+\）
   split_down: 向下分割（Ctrl+Shift+\）

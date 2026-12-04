@@ -91,6 +91,7 @@ tm:
   split_up: Split up
   unsplit: Remove from split
   rename_title: Rename tab
+  new_space: New Space…
 pane:
   split_right: Split right (Ctrl+\)
   split_down: Split down (Ctrl+Shift+\)

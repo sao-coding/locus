@@ -14,12 +14,13 @@
 //! Copy name
 //! ```
 //!
-//! Visibility rule (documented once, applied by [`spec`]): an item that can never apply to this
-//! kind of tab is **hidden** (Split / Rename on a page tab such as History or Settings; Move to
-//! Space when there is no other Space; Remove from split when the tab is not in a split group).
-//! An item that applies to the kind but has nothing to do right now is **disabled**, because
-//! seeing it keeps the menu stable (Close others / to the right / all with nothing to close).
-//! Kind-specific extras would go in a group of their own at the end; no tab kind has any yet.
+//! Rule (documented once, applied by [`spec`]): the menu never changes shape. An item that does
+//! not apply right now is **disabled**, never hidden (Rename on a History / Settings page,
+//! Split on a page or a pane, Remove from split outside a group, Close others / to the right /
+//! all with nothing to close). Move to Space always lists the other Spaces and "New Space…".
+//! Icons: only rows with a distinct glyph have one (Close has the x, the other close rows keep
+//! the empty icon column), so no two rows show the same icon. Kind-specific extras would go in a
+//! group of their own at the end; no tab kind has any yet.
 use super::*;
 use crate::shell::menu::{item, off, row};
 use std::rc::Rc;
@@ -42,6 +43,7 @@ pub(crate) enum Cmd {
     Split(SplitAxis, bool),
     Unsplit,
     MoveToSpace(usize),
+    MoveToNewSpace,
     CopyName,
 }
 
@@ -50,7 +52,7 @@ pub(crate) enum Cmd {
 pub(crate) enum Entry {
     Item { cmd: Cmd, enabled: bool },
     Sep,
-    SplitMenu,
+    SplitMenu { enabled: bool },
     SpaceMenu(Vec<(usize, String)>),
 }
 
@@ -81,23 +83,13 @@ pub(crate) fn spec(f: &TabFacts) -> Vec<Entry> {
         Entry::Sep,
         it(Cmd::Pin(!f.pinned), true),
     ];
-    if !f.page {
-        v.push(it(Cmd::Rename, true));
-    }
-    let mut layout = Vec::new();
-    if !f.page && !f.in_pane {
-        layout.push(Entry::SplitMenu);
-    }
-    if f.grouped {
-        layout.push(it(Cmd::Unsplit, true));
-    }
-    if !f.spaces.is_empty() {
-        layout.push(Entry::SpaceMenu(f.spaces.clone()));
-    }
-    if !layout.is_empty() {
-        v.push(Entry::Sep);
-        v.extend(layout);
-    }
+    v.push(it(Cmd::Rename, !f.page));
+    v.push(Entry::Sep);
+    v.push(Entry::SplitMenu {
+        enabled: !f.page && !f.in_pane,
+    });
+    v.push(it(Cmd::Unsplit, f.grouped));
+    v.push(Entry::SpaceMenu(f.spaces.clone()));
     v.push(Entry::Sep);
     v.push(it(Cmd::CopyName, true));
     v
@@ -134,6 +126,7 @@ fn label(cmd: &Cmd) -> String {
         Cmd::Split(SplitAxis::Column, true) => t!("tm.split_up"),
         Cmd::Unsplit => t!("tm.unsplit"),
         Cmd::MoveToSpace(_) => t!("t4.menu_move_space"),
+        Cmd::MoveToNewSpace => t!("tm.new_space"),
         Cmd::CopyName => t!("tm.copy_name"),
     }
     .into_owned()
@@ -141,7 +134,7 @@ fn label(cmd: &Cmd) -> String {
 
 fn icon(cmd: &Cmd) -> Option<&'static str> {
     Some(match cmd {
-        Cmd::Close(_) => "close",
+        Cmd::Close(CloseScope::This) => "close",
         Cmd::Pin(_) => "push",
         Cmd::Rename => "pencil",
         Cmd::Unsplit => "minus",
@@ -208,6 +201,11 @@ impl Locus {
             }
             Cmd::Unsplit => self.unsplit_tab(id, window, cx),
             Cmd::MoveToSpace(j) => self.move_tab_to_space(id, *j, window, cx),
+            Cmd::MoveToNewSpace => {
+                let to = self.push_space(window, cx);
+                self.move_tab_to_space(id, to, window, cx);
+                self.switch_space(to, window, cx);
+            }
             Cmd::CopyName => {
                 if let Some(t) = self.space().tab(id, cx) {
                     let name = t.read(cx).display_title(cx);
@@ -280,10 +278,15 @@ impl Locus {
                             menu.item(off(l, ic, k))
                         }
                     }
-                    Entry::SplitMenu => {
+                    Entry::SplitMenu { enabled: false } => menu.item(off(
+                        t!("t4.menu_split").to_string(),
+                        Some("panel-right"),
+                        None,
+                    )),
+                    Entry::SplitMenu { enabled: true } => {
                         let run = run.clone();
                         menu.submenu_with_icon(
-                            Some(crate::shell::icons::icon("panel-right")),
+                            Some(crate::shell::menu::slot(Some("panel-right"))),
                             t!("t4.menu_split").to_string(),
                             window,
                             cx,
@@ -310,7 +313,7 @@ impl Locus {
                     Entry::SpaceMenu(spaces) => {
                         let run = run.clone();
                         menu.submenu_with_icon(
-                            Some(crate::shell::icons::icon("folder")),
+                            Some(crate::shell::menu::slot(Some("folder"))),
                             t!("t4.menu_move_space").to_string(),
                             window,
                             cx,
@@ -318,7 +321,11 @@ impl Locus {
                                 for (j, name) in spaces.clone() {
                                     sub = sub.item(item(name, None, run(Cmd::MoveToSpace(j))));
                                 }
-                                sub
+                                if !spaces.is_empty() {
+                                    sub = sub.separator();
+                                }
+                                let cmd = Cmd::MoveToNewSpace;
+                                sub.item(row(label(&cmd), Some("plus"), None, false, run(cmd)))
                             },
                         )
                     }
@@ -381,11 +388,19 @@ mod tests {
                         assert_eq!(s[..4], common_head, "{f:?}");
                         assert_eq!(s[4], Cmd::Pin(!pinned), "{f:?}");
                         assert_eq!(*s.last().unwrap(), Cmd::CopyName, "{f:?}");
-                        assert_eq!(s.contains(&Cmd::Rename), !page, "{f:?}");
-                        assert_eq!(s.contains(&Cmd::Unsplit), grouped, "{f:?}");
+                        assert!(s.contains(&Cmd::Rename), "{f:?}");
+                        assert!(s.contains(&Cmd::Unsplit), "{f:?}");
                         let e = spec(&f);
-                        assert_eq!(e.contains(&Entry::SplitMenu), !page && !in_pane, "{f:?}");
+                        assert!(e.contains(&Entry::SplitMenu {
+                            enabled: !page && !in_pane
+                        }));
                         assert!(e.iter().any(|x| matches!(x, Entry::SpaceMenu(_))));
+                        // The same entries in the same order wherever and for whatever tab.
+                        let shape = |e: &[Entry]| -> Vec<std::mem::Discriminant<Entry>> {
+                            e.iter().map(std::mem::discriminant).collect()
+                        };
+                        assert_eq!(shape(&e), shape(&spec(&facts())), "{f:?}");
+                        assert_eq!(cmds(&f).len(), cmds(&facts()).len(), "{f:?}");
                         // No two separators in a row, none at either end.
                         assert!(!matches!(e.first(), Some(Entry::Sep)));
                         assert!(!matches!(e.last(), Some(Entry::Sep)));

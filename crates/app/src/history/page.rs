@@ -4,6 +4,7 @@
 //! never walks the entries on the UI thread); only the visible rows are laid
 //! out.
 use crate::history::{History, HistoryChanged};
+use crate::shell::menu::Tick;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
@@ -493,8 +494,8 @@ impl Render for HistoryPage {
             .dropdown_menu(move |mut menu, _, _| {
                 let m = me.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(t!("hp.all_conns").to_string())
-                        .checked(cur_conn.is_none())
+                    crate::shell::menu::new(t!("hp.all_conns").to_string())
+                        .tick(cur_conn.is_none())
                         .on_click(move |_, _, cx| {
                             let _ = m.update(cx, |this, cx| this.set_conn_filter(None, cx));
                         }),
@@ -502,7 +503,7 @@ impl Render for HistoryPage {
                 for (id, name) in list.iter().cloned() {
                     let m = me.clone();
                     let checked = cur_conn.as_deref() == Some(id.as_str());
-                    menu = menu.item(PopupMenuItem::new(name).checked(checked).on_click(
+                    menu = menu.item(crate::shell::menu::new(name).tick(checked).on_click(
                         move |_, _, cx| {
                             let _ =
                                 m.update(cx, |this, cx| this.set_conn_filter(Some(id.clone()), cx));

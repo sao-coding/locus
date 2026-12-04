@@ -89,7 +89,7 @@ pub fn grid_menu(
         for n in nav {
             let me = me.clone();
             let sql = n.sql;
-            menu = menu.item(PopupMenuItem::new(n.label).on_click(move |_, _, cx| {
+            menu = menu.item(crate::shell::menu::new(n.label).on_click(move |_, _, cx| {
                 let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::Open(sql.clone()), cx));
             }));
         }

@@ -18,7 +18,8 @@ impl Locus {
         cx.notify();
     }
 
-    pub(crate) fn new_space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Adds a Space (one blank tab) without switching to it; returns its index.
+    pub(crate) fn push_space(&mut self, window: &mut Window, cx: &mut Context<Self>) -> usize {
         let n = self.spaces.len();
         let data = self.blank_tab(None, cx);
         let tab = self.make_tab(&data, window, cx);
@@ -40,6 +41,11 @@ impl Locus {
             view: SidebarView::Tabs,
             folder: None,
         });
+        n
+    }
+
+    pub(crate) fn new_space(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let n = self.push_space(window, cx);
         self.switch_space(n, window, cx);
         // v3: no Space header in the sidebar; name it in the Space popover.
         let at = window.mouse_position();

@@ -25,11 +25,14 @@ fn base(
     tone: Tone,
     check: bool,
 ) -> PopupMenuItem {
+    // A bare label is the kit's own row: same geometry, and it carries the accessible label.
+    if kbd.is_none() && meta.is_none() && tone == Tone::Normal && !check {
+        return PopupMenuItem::new(label);
+    }
     PopupMenuItem::element(move |_, cx| {
         let t = crate::shell::theme::tokens(cx);
         h_flex()
             .w_full()
-            .min_w(px(168.))
             .gap(px(S5))
             .justify_between()
             .items_center()
@@ -57,6 +60,21 @@ fn base(
     })
 }
 
+/// Width of the icon column. The kit draws its icon slot 12 px wide (`Icon::xsmall`), but a
+/// minimum size on the icon's own style widens it, so every icon in every menu is 16 px and the
+/// gap to the label (4 px) is the one of the Schema tree rows.
+const ICON: f32 = 16.;
+
+/// The icon of a row: the named glyph, or an empty one of the same size so that rows without an
+/// icon keep their label on the same x. Every row has one, in every menu.
+pub(crate) fn slot(name: Option<&str>) -> Icon {
+    let i = match name {
+        Some(n) => crate::shell::icons::icon(n),
+        None => Icon::empty(),
+    };
+    i.min_w(px(ICON)).min_h(px(ICON))
+}
+
 /// One row: label, optional icon (kit column), optional shortcut, danger or not.
 pub(crate) fn row(
     label: String,
@@ -65,18 +83,15 @@ pub(crate) fn row(
     danger: bool,
     f: impl Fn(&mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
-    let it = base(
+    base(
         label,
         kbd,
         None,
         if danger { Tone::Danger } else { Tone::Normal },
         false,
     )
-    .on_click(move |_, w, cx| f(w, cx));
-    match icon {
-        Some(i) => it.icon(crate::shell::icons::icon(i)),
-        None => it,
-    }
+    .icon(slot(icon))
+    .on_click(move |_, w, cx| f(w, cx))
 }
 
 /// A plain row.
@@ -99,11 +114,7 @@ pub(crate) fn danger(
 
 /// A row without a click handler yet: the caller adds `.on_click(..)` (a `|_, w, cx|` closure).
 pub(crate) fn plain(label: String, icon: Option<&'static str>) -> PopupMenuItem {
-    let it = base(label, None, None, Tone::Normal, false);
-    match icon {
-        Some(i) => it.icon(crate::shell::icons::icon(i)),
-        None => it,
-    }
+    base(label, None, None, Tone::Normal, false).icon(slot(icon))
 }
 
 /// A row that cannot be used now (muted, no click). Prefer hiding a row; use this only where
@@ -113,16 +124,32 @@ pub(crate) fn off(
     icon: Option<&'static str>,
     kbd: Option<&'static str>,
 ) -> PopupMenuItem {
-    let it = base(label, kbd, None, Tone::Normal, false).disabled(true);
-    match icon {
-        Some(i) => it.icon(crate::shell::icons::icon(i)),
-        None => it,
-    }
+    base(label, kbd, None, Tone::Normal, false)
+        .disabled(true)
+        .icon(slot(icon))
 }
 
 /// A section title inside a menu (muted, not clickable).
 pub(crate) fn head(label: String) -> PopupMenuItem {
-    PopupMenuItem::label(label)
+    off(label, None, None)
+}
+
+/// A row for call sites that chain `.on_click(..)` / `.disabled(..)` themselves (replaces
+/// `PopupMenuItem::new`): label plus the empty icon column.
+pub(crate) fn new(label: impl Into<String>) -> PopupMenuItem {
+    plain(label.into(), None)
+}
+
+/// Marks a row of a pick list as the current one: a check in the icon column (every row of
+/// the list has the column, checked or not).
+pub(crate) trait Tick {
+    fn tick(self, on: bool) -> Self;
+}
+
+impl Tick for PopupMenuItem {
+    fn tick(self, on: bool) -> Self {
+        self.icon(slot(on.then_some("check")))
+    }
 }
 
 /// A row with a muted value on the right (a row count, ...) and the kit's check mark in the
@@ -134,7 +161,7 @@ pub(crate) fn meta_row(
     f: impl Fn(&mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
     base(label, None, meta, Tone::Normal, false)
-        .checked(checked)
+        .tick(checked)
         .on_click(move |_, w, cx| f(w, cx))
 }
 
@@ -147,8 +174,8 @@ pub(crate) enum Lead {
 
 fn lead_icon(lead: Lead) -> Icon {
     match lead {
-        Lead::Icon(i, c) => i.text_color(c),
-        Lead::Dot(c) => crate::shell::icons::icon("dot").text_color(c),
+        Lead::Icon(i, c) => i.min_w(px(ICON)).min_h(px(ICON)).text_color(c),
+        Lead::Dot(c) => slot(Some("dot")).text_color(c),
     }
 }
 

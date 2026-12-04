@@ -484,7 +484,7 @@ impl QueryTab {
                         (Format::Html, "exp2.copy_html"),
                     ] {
                         let me = me.clone();
-                        menu = menu.item(PopupMenuItem::new(t!(key).to_string()).on_click(
+                        menu = menu.item(crate::shell::menu::new(t!(key).to_string()).on_click(
                             move |_, window, cx| {
                                 let _ = me.update(cx, |this, cx| this.copy_as(f, window, cx));
                             },
@@ -535,7 +535,7 @@ impl QueryTab {
                             let (me, conn, tables) =
                                 (me.clone(), conn.clone(), query_tables.clone());
                             menu = menu.item(
-                                PopupMenuItem::new(t!("diagram.relations_button").to_string())
+                                crate::shell::menu::new(t!("diagram.relations_button").to_string())
                                     .on_click(move |_, _, cx| {
                                         let _ = me.update(cx, |_, cx| {
                                             cx.emit(
@@ -551,8 +551,8 @@ impl QueryTab {
                         if let Some((schema, table)) = single.clone() {
                             let me = me.clone();
                             menu = menu.item(
-                                PopupMenuItem::new(t!("structure.button").to_string()).on_click(
-                                    move |_, _, cx| {
+                                crate::shell::menu::new(t!("structure.button").to_string())
+                                    .on_click(move |_, _, cx| {
                                         let _ = me.update(cx, |_, cx| {
                                             cx.emit(crate::query::tab::TabEvent::ShowStructure {
                                                 conn_id: conn.clone(),
@@ -560,8 +560,7 @@ impl QueryTab {
                                                 table: table.clone(),
                                             })
                                         });
-                                    },
-                                ),
+                                    }),
                             );
                         }
                     }
@@ -576,7 +575,7 @@ impl QueryTab {
                         (Format::Html, "exp2.copy_html"),
                     ] {
                         let me = me.clone();
-                        menu = menu.item(PopupMenuItem::new(t!(key).to_string()).on_click(
+                        menu = menu.item(crate::shell::menu::new(t!(key).to_string()).on_click(
                             move |_, window, cx| {
                                 let _ = me.update(cx, |this, cx| this.copy_as(f, window, cx));
                             },
@@ -584,7 +583,7 @@ impl QueryTab {
                     }
                     let me = me.clone();
                     menu.separator().item(
-                        PopupMenuItem::new(t!("export.button").to_string()).on_click(
+                        crate::shell::menu::new(t!("export.button").to_string()).on_click(
                             move |_, window, cx| {
                                 let _ = me.update(cx, |this, cx| this.export_current(window, cx));
                             },

@@ -91,6 +91,7 @@ tm:
   split_up: 上に分割
   unsplit: 分割から外す
   rename_title: タブの名前を変更
+  new_space: 新しいスペース…
 pane:
   split_right: 右に分割 (Ctrl+\)
   split_down: 下に分割 (Ctrl+Shift+\)

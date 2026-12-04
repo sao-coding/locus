@@ -46,7 +46,7 @@ impl QueryTab {
         let item =
             |label: String, key: String, f: fn(&mut QueryTab, &str, &mut Context<QueryTab>)| {
                 let weak = weak.clone();
-                PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                crate::shell::menu::new(label).on_click(move |_, _, cx| {
                     let _ = weak.update(cx, |t, cx| f(t, &key, cx));
                 })
             };
