@@ -79,6 +79,18 @@ tab:
   unpin: 固定を解除
   move_to: "スペース「%{space}」へ移動"
   unsaved: 未保存の変更
+tm:
+  close: 閉じる
+  close_others: 他を閉じる
+  close_right: 右側を閉じる
+  close_all: すべて閉じる
+  copy_name: 名前をコピー
+  split_right: 右に分割
+  split_down: 下に分割
+  split_left: 左に分割
+  split_up: 上に分割
+  unsplit: 分割から外す
+  rename_title: タブの名前を変更
 pane:
   split_right: 右に分割 (Ctrl+\)
   split_down: 下に分割 (Ctrl+Shift+\)

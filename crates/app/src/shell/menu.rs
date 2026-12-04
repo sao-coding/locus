@@ -1,10 +1,63 @@
-//! Context-menu rows (audit pass T4): one layout for every menu. Label left, optional icon,
-//! shortcut right-aligned in `tx4` mono, destructive rows in `red_text`, one row height.
-//! Group rows with `PopupMenu::separator()` (safe actions first, destructive last) and put
-//! long lists into `PopupMenu::submenu_with_icon`.
+//! The one context-menu row component. Every right-click / dropdown menu in the app builds its
+//! rows here (or uses a plain kit `PopupMenuItem::new` row, which has the same geometry), so
+//! all menus share: kit frame (radius, border, shadow, `.occlude()`, scroll, Up/Down/Enter/Esc,
+//! window clamping), the kit's icon column (12 px glyph + 4 px gap; it exists in every row of a
+//! menu as soon as one row has an icon, so labels stay on one x), kit row height and text size,
+//! the shortcut right-aligned in `tx4` mono, destructive rows in `red_text`, muted disabled rows,
+//! the kit separator and submenu chevron.
+//!
+//! Rules: group rows with `PopupMenu::separator()` (safe actions first, destructive last), put
+//! long lists into `PopupMenu::submenu_with_icon`, never add padding / height / font size to a row.
 use super::scale::*;
 use super::*;
 
+/// Looks of a row's label.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tone {
+    Normal,
+    Danger,
+}
+
+fn base(
+    label: String,
+    kbd: Option<&'static str>,
+    meta: Option<String>,
+    tone: Tone,
+    check: bool,
+) -> PopupMenuItem {
+    PopupMenuItem::element(move |_, cx| {
+        let t = crate::shell::theme::tokens(cx);
+        h_flex()
+            .w_full()
+            .min_w(px(168.))
+            .gap(px(S5))
+            .justify_between()
+            .items_center()
+            .when(tone == Tone::Danger, |d| d.text_color(t.red_text))
+            .child(div().min_w_0().truncate().child(label.clone()))
+            .children(
+                meta.clone()
+                    .map(|m| div().flex_none().text_color(t.tx4).child(m)),
+            )
+            .when(check, |d| {
+                d.child(
+                    crate::shell::icons::icon("check")
+                        .size(px(12.))
+                        .flex_none()
+                        .text_color(t.tx2),
+                )
+            })
+            .children(kbd.map(|k| {
+                div()
+                    .flex_none()
+                    .text_size(px(TX_MONO))
+                    .text_color(t.tx4)
+                    .child(k)
+            }))
+    })
+}
+
+/// One row: label, optional icon (kit column), optional shortcut, danger or not.
 pub(crate) fn row(
     label: String,
     icon: Option<&'static str>,
@@ -12,21 +65,13 @@ pub(crate) fn row(
     danger: bool,
     f: impl Fn(&mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
-    let it = PopupMenuItem::element(move |_, cx| {
-        let t = crate::shell::theme::tokens(cx);
-        h_flex()
-            .w_full()
-            .min_w(px(168.))
-            .px(px(S2))
-            .h(px(H_ROW - 2.))
-            .gap(px(S5))
-            .justify_between()
-            .items_center()
-            .text_size(px(TX_BASE))
-            .when(danger, |d| d.text_color(t.red_text))
-            .child(div().child(label.clone()))
-            .children(kbd.map(|k| div().text_size(px(TX_MONO)).text_color(t.tx4).child(k)))
-    })
+    let it = base(
+        label,
+        kbd,
+        None,
+        if danger { Tone::Danger } else { Tone::Normal },
+        false,
+    )
     .on_click(move |_, w, cx| f(w, cx));
     match icon {
         Some(i) => it.icon(crate::shell::icons::icon(i)),
@@ -52,92 +97,95 @@ pub(crate) fn danger(
     row(label, icon, None, true, f)
 }
 
-/// Width of the check column at the right edge of a [`choice`] row. It is there on every
-/// row, checked or not, so names line up.
-const CHECK_COL: f32 = 14.;
-/// The leading icon of [`choice`] / [`lead_item`] rows: drawn by the row itself at 16 px
-/// (the component's own icon slot is 12 px) in a 16 px column shared by all rows of the menu.
-const LEAD: f32 = 16.;
-/// Diameter of the filled dot standing in for a missing icon.
-const DOT: f32 = 8.;
+/// A row without a click handler yet: the caller adds `.on_click(..)` (a `|_, w, cx|` closure).
+pub(crate) fn plain(label: String, icon: Option<&'static str>) -> PopupMenuItem {
+    let it = base(label, None, None, Tone::Normal, false);
+    match icon {
+        Some(i) => it.icon(crate::shell::icons::icon(i)),
+        None => it,
+    }
+}
 
-/// What stands in the icon column.
+/// A row that cannot be used now (muted, no click). Prefer hiding a row; use this only where
+/// seeing that the action exists helps (see `shell::tab_menu`).
+pub(crate) fn off(
+    label: String,
+    icon: Option<&'static str>,
+    kbd: Option<&'static str>,
+) -> PopupMenuItem {
+    let it = base(label, kbd, None, Tone::Normal, false).disabled(true);
+    match icon {
+        Some(i) => it.icon(crate::shell::icons::icon(i)),
+        None => it,
+    }
+}
+
+/// A section title inside a menu (muted, not clickable).
+pub(crate) fn head(label: String) -> PopupMenuItem {
+    PopupMenuItem::label(label)
+}
+
+/// A row with a muted value on the right (a row count, ...) and the kit's check mark in the
+/// icon column when `checked`.
+pub(crate) fn meta_row(
+    label: String,
+    meta: Option<String>,
+    checked: bool,
+    f: impl Fn(&mut Window, &mut App) + 'static,
+) -> PopupMenuItem {
+    base(label, None, meta, Tone::Normal, false)
+        .checked(checked)
+        .on_click(move |_, w, cx| f(w, cx))
+}
+
+/// What stands in the icon column of a Space row.
 #[derive(Clone)]
 pub(crate) enum Lead {
     Icon(Icon, Hsla),
     Dot(Hsla),
 }
 
-fn lead_cell(lead: &Lead) -> Div {
-    let cell = div()
-        .w(px(LEAD))
-        .h(px(LEAD))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center();
+fn lead_icon(lead: Lead) -> Icon {
     match lead {
-        Lead::Icon(i, c) => cell.child(i.clone().size(px(LEAD)).text_color(*c)),
-        Lead::Dot(c) => cell.child(div().size(px(DOT)).rounded_full().bg(*c)),
+        Lead::Icon(i, c) => i.text_color(c),
+        Lead::Dot(c) => crate::shell::icons::icon("dot").text_color(c),
     }
 }
 
-fn lead_row(
-    label: String,
-    lead: Lead,
-    checked: Option<bool>,
-    f: impl Fn(&mut Window, &mut App) + 'static,
-) -> PopupMenuItem {
-    PopupMenuItem::element(move |_, cx| {
-        let t = crate::shell::theme::tokens(cx);
-        h_flex()
-            .w_full()
-            .min_w(px(168.))
-            .px(px(S2))
-            .h(px(H_ROW - 2.))
-            .gap(px(S4))
-            .items_center()
-            .text_size(px(TX_BASE))
-            .child(lead_cell(&lead))
-            .child(div().flex_1().child(label.clone()))
-            .when_some(checked, |d, on| {
-                d.child(
-                    div()
-                        .w(px(CHECK_COL))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_end()
-                        .when(on, |d| {
-                            d.child(
-                                crate::shell::icons::icon("check")
-                                    .size(px(14.))
-                                    .text_color(t.tx2),
-                            )
-                        }),
-                )
-            })
-    })
-    .on_click(move |_, w, cx| f(w, cx))
-}
-
-/// A choice row (one of several, e.g. a Space): the lead, the name, and the check mark of the
-/// current one in its own fixed column on the right.
+/// A choice row (one of several, e.g. a Space): the lead in the icon column and, for the
+/// current one, the kit's check mark on the right.
 pub(crate) fn choice(
     label: String,
     lead: Lead,
     checked: bool,
     f: impl Fn(&mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
-    lead_row(label, lead, Some(checked), f)
+    // The icon column holds the Space's own icon, so the current one gets a check on the right.
+    base(label, None, None, Tone::Normal, checked)
+        .icon(lead_icon(lead))
+        .on_click(move |_, w, cx| f(w, cx))
 }
 
-/// An action row in the same layout as [`choice`] (same 16 px icon column), for menus that
-/// mix both.
+/// An action row in the same layout as [`choice`], for menus that mix both.
 pub(crate) fn lead_item(
     label: String,
     lead: Lead,
     f: impl Fn(&mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
-    lead_row(label, lead, None, f)
+    base(label, None, None, Tone::Normal, false)
+        .icon(lead_icon(lead))
+        .on_click(move |_, w, cx| f(w, cx))
+}
+
+/// A menu entity shown at window position `pos` above everything else, clamped inside the
+/// window with the same 4 px margin the kit uses for submenus. Use this for every menu opened
+/// by hand (grid cells, diagram tables); `context_menu` / `dropdown_menu` do the same themselves.
+pub(crate) fn popup_at(menu: &Entity<PopupMenu>, pos: Point<Pixels>) -> impl IntoElement {
+    deferred(
+        anchored()
+            .position(pos)
+            .snap_to_window_with_margin(Edges::all(px(4.)))
+            .child(menu.clone()),
+    )
+    .with_priority(1)
 }

@@ -6,7 +6,6 @@
 
 use super::grid::{GridUp, ResultGrid};
 use crate::redis::{Field, prompt};
-use gpui_kit::component::h_flex;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{TableSelection, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -79,31 +78,19 @@ fn send(me: &WeakEntity<TableState<ResultGrid>>, a: ColAct, cx: &mut App) {
     let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::Col(a), cx));
 }
 
-/// Width of the icon column: every row reserves it, so all labels start at the same x.
-const ICON_W: f32 = 16.;
+use crate::shell::menu::{head, off, plain};
 
-/// One menu row: a fixed-width icon column (empty when `icon` is `None`), then the text.
-/// `head` = muted section title; `dim` = disabled look.
-fn row(icon: Option<&'static str>, text: String, head: bool, dim: bool) -> PopupMenuItem {
-    PopupMenuItem::element(move |_, cx| {
-        let t = crate::shell::theme::tokens(cx);
-        let slot = div()
-            .flex_none()
-            .w(px(ICON_W))
-            .h(px(ICON_W))
-            .flex()
-            .items_center()
-            .justify_center()
-            .children(icon.map(|i| crate::shell::icons::icon(i).size(px(14.)).text_color(t.tx3)));
-        h_flex()
-            .w_full()
-            .gap_2()
-            .items_center()
-            .when(head, |d| d.text_xs().text_color(t.tx4))
-            .when(dim, |d| d.opacity(0.45))
-            .child(slot)
-            .child(div().min_w_0().truncate().child(text.clone()))
-    })
+/// `dim` = disabled look.
+fn row(icon: Option<&'static str>, text: String, dim: bool) -> PopupMenuItem {
+    if dim {
+        off(text, icon, None)
+    } else {
+        plain(text, icon)
+    }
+}
+
+fn with_icon(icon: &'static str, text: String) -> PopupMenuItem {
+    row(Some(icon), text, false)
 }
 
 fn entry(
@@ -113,17 +100,7 @@ fn entry(
     on: bool,
 ) -> PopupMenuItem {
     let me = me.clone();
-    row(None, text, false, !on)
-        .disabled(!on)
-        .on_click(move |_, _, cx| send(&me, act.clone(), cx))
-}
-
-fn with_icon(icon: &'static str, text: String) -> PopupMenuItem {
-    row(Some(icon), text, false, false)
-}
-
-fn head(text: String) -> PopupMenuItem {
-    row(None, text, true, false)
+    row(None, text, !on).on_click(move |_, _, cx| send(&me, act.clone(), cx))
 }
 /// Asks for a value, then adds `col <op> value`.
 fn ask_value(
@@ -215,15 +192,9 @@ fn custom_section(
     for op in Op::ALL {
         let (me, col, numeric) = (me.clone(), ctx.col.clone(), ctx.numeric);
         menu = menu.item(
-            row(
-                None,
-                format!("{} {} ..", ctx.col, op.symbol()),
-                false,
-                false,
-            )
-            .on_click(move |_, window, cx| {
-                ask_value(&me, &col, op, numeric, String::new(), window, cx)
-            }),
+            row(None, format!("{} {} ..", ctx.col, op.symbol()), false).on_click(
+                move |_, window, cx| ask_value(&me, &col, op, numeric, String::new(), window, cx),
+            ),
         );
     }
     menu
@@ -319,7 +290,7 @@ pub fn build(
         ));
     let me = me.clone();
     menu.item(
-        row(None, t!("colmenu.raw").to_string(), false, false)
+        row(None, t!("colmenu.raw").to_string(), false)
             .on_click(move |_, window, cx| ask_raw(&me, window, cx)),
     )
 }

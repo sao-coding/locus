@@ -26,6 +26,7 @@ pub(crate) mod space_popover;
 pub(crate) mod statusbar;
 pub(crate) mod style;
 pub(crate) mod tab_list;
+pub(crate) mod tab_menu;
 pub(crate) mod tabs;
 pub(crate) mod theme;
 pub(crate) mod titlebar;

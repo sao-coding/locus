@@ -70,12 +70,12 @@ impl Locus {
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let theme = cx.theme().clone();
+        let me = cx.entity().downgrade();
         let tr = tab.read(cx);
         let id = tr.id.clone();
         let title = tr.display_title(cx);
         let busy = tr.busy(cx);
         let dirty = tr.doc.modified;
-        let pinned = tr.pinned;
         let kind = tab_kind(tr);
         let failed = tr.status.read(cx).phase == locus_core::query::status::Phase::Failed;
         let focused = self.space().focused_tab_id() == id;
@@ -146,6 +146,7 @@ impl Locus {
                             .bg(t.acc),
                     )
                 })
+                .context_menu(self.tab_context_menu(&id, me.clone(), cx))
                 .into_any_element();
         }
         row = row
@@ -157,17 +158,6 @@ impl Locus {
             row.hover(|s| s.bg(t.hv))
         };
         let label = self.tab_label(&title, renaming, &conn, focused, cx);
-        let me = cx.entity().downgrade();
-        let spaces: Vec<(usize, String)> = self
-            .spaces
-            .iter()
-            .enumerate()
-            .filter(|(j, _)| *j != self.active_space)
-            .map(|(j, s)| (j, s.name.clone()))
-            .collect();
-        let cid = id.clone();
-        let can_split = !self.is_page(&id, cx) && !self.space().panes().contains(&id);
-        let grouped = self.space().groups.group_of(&id).is_some();
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
         let row_el = row
@@ -196,7 +186,7 @@ impl Locus {
             )
             .children(self.git_tab_marker(tab, cx))
             .child(close)
-            .context_menu(Self::tab_menu(me, cid, pinned, can_split, grouped, spaces));
+            .context_menu(self.tab_context_menu(&id, me.clone(), cx));
         if self.reduce_motion {
             return row_el.into_any_element();
         }
@@ -306,111 +296,6 @@ impl Locus {
                         )),
                     ),
             )
-    }
-
-    /// Right-click menu of a tab row: rename, pin, split, move to another Space, close.
-    fn tab_menu(
-        me: WeakEntity<Locus>,
-        cid: String,
-        pinned: bool,
-        can_split: bool,
-        grouped: bool,
-        spaces: Vec<(usize, String)>,
-    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
-        move |menu: PopupMenu, window, cx| {
-            use crate::shell::menu::item;
-            let act = |f: Box<dyn Fn(&mut Locus, &mut Window, &mut Context<Locus>)>| {
-                let me = me.clone();
-                move |window: &mut Window, cx: &mut App| {
-                    let _ = me.update(cx, |this, cx| f(this, window, cx));
-                }
-            };
-            // Group 1: the tab itself.
-            let (c1, c2) = (cid.clone(), cid.clone());
-            let mut menu = menu
-                .item(item(
-                    t!("tab.rename").into_owned(),
-                    Some("pencil"),
-                    act(Box::new(move |this, w, cx| {
-                        this.start_rename(Rename::Tab(c1.clone()), w, cx)
-                    })),
-                ))
-                .item(item(
-                    if pinned {
-                        t!("tab.unpin")
-                    } else {
-                        t!("tab.pin")
-                    }
-                    .into_owned(),
-                    Some("push"),
-                    act(Box::new(move |this, _, cx| {
-                        this.set_pinned(&c2, !pinned, cx)
-                    })),
-                ));
-            // Group 2: layout.
-            if can_split || grouped {
-                menu = menu.separator();
-            }
-            if can_split {
-                let (cid2, me2) = (cid.clone(), me.clone());
-                menu = menu.submenu_with_icon(
-                    Some(crate::shell::icons::icon("panel-right")),
-                    t!("t4.menu_split").to_string(),
-                    window,
-                    cx,
-                    move |mut sub, _, _| {
-                        for (key, axis, before) in [
-                            ("pane.split_right", SplitAxis::Row, false),
-                            ("pane.split_left", SplitAxis::Row, true),
-                            ("pane.split_down", SplitAxis::Column, false),
-                            ("pane.split_up", SplitAxis::Column, true),
-                        ] {
-                            let (c, me) = (cid2.clone(), me2.clone());
-                            sub = sub.item(item(t!(key).into_owned(), None, move |w, cx| {
-                                let _ = me.update(cx, |this, cx| {
-                                    this.split(Some(c.clone()), axis, before, w, cx)
-                                });
-                            }));
-                        }
-                        sub
-                    },
-                );
-            }
-            if grouped {
-                let c = cid.clone();
-                menu = menu.item(item(
-                    t!("split2.remove").into_owned(),
-                    Some("minus"),
-                    act(Box::new(move |this, w, cx| this.unsplit_tab(&c, w, cx))),
-                ));
-            }
-            // Group 3: Spaces (a submenu, not one row per Space).
-            if !spaces.is_empty() {
-                let (cid2, me2, spaces2) = (cid.clone(), me.clone(), spaces.clone());
-                menu = menu.separator().submenu_with_icon(
-                    Some(crate::shell::icons::icon("folder")),
-                    t!("t4.menu_move_space").to_string(),
-                    window,
-                    cx,
-                    move |mut sub, _, _| {
-                        for (j, name) in spaces2.clone() {
-                            let (c, me) = (cid2.clone(), me2.clone());
-                            sub = sub.item(item(name, None, move |w, cx| {
-                                let _ =
-                                    me.update(cx, |this, cx| this.move_tab_to_space(&c, j, w, cx));
-                            }));
-                        }
-                        sub
-                    },
-                );
-            }
-            let c5 = cid.clone();
-            menu.separator().item(item(
-                t!("tab.close").into_owned(),
-                Some("close"),
-                act(Box::new(move |this, w, cx| this.close_tab(&c5, w, cx))),
-            ))
-        }
     }
 
     /// One sidebar row for a split group: collapsed it shows one segment per
@@ -618,6 +503,7 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
         let col = s.accent(cx);
+        let me = cx.entity().downgrade();
         let mut rows = v_flex().mb(px(1.)).child(header);
         if open {
             for (ix, id) in panes.iter().enumerate() {
@@ -642,7 +528,7 @@ impl Locus {
                     conn: conn.as_ref().map(|c| c.name.clone().into()),
                     marker,
                 };
-                let (i1, i2, i3) = (id.clone(), id.clone(), id.clone());
+                let (i1, i2, i3, i4) = (id.clone(), id.clone(), id.clone(), id.clone());
                 rows = rows.child(
                     h_flex()
                         .id(("seg", ix))
@@ -720,7 +606,8 @@ impl Locus {
                         )
                         .on_click(
                             cx.listener(move |this, _, window, cx| this.show_tab(&i2, window, cx)),
-                        ),
+                        )
+                        .context_menu(self.tab_context_menu(&i4, me.clone(), cx)),
                 );
             }
         }

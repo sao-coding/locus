@@ -96,36 +96,9 @@ const STRIP_MENU_W: f32 = 596.0;
 /// Narrowest the row filter gets.
 const FILTER_MIN_W: f32 = 160.0;
 
-/// One row of the all-results menu, sized like the shell's context-menu rows: a fixed icon
-/// column for the check, the name, and the row count right-aligned in a muted colour.
+/// One row of the all-results menu: the name, the row count right-aligned, a check on the open one.
 fn overflow_row(label: String, count: Option<String>, on: bool) -> PopupMenuItem {
-    PopupMenuItem::element(move |_, cx| {
-        let t = crate::shell::theme::tokens(cx);
-        h_flex()
-            .w_full()
-            .min_w(px(220.))
-            .px(px(S2))
-            .h(px(H_ROW - 4.))
-            .gap(px(S4))
-            .items_center()
-            .text_size(px(TX_BASE))
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(16.))
-                    .h(px(16.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .children(on.then(|| crate::shell::icons::icon("check").size(px(14.)))),
-            )
-            .child(div().flex_1().min_w_0().truncate().child(label.clone()))
-            .children(
-                count
-                    .clone()
-                    .map(|c| div().flex_none().text_color(t.tx4).child(c)),
-            )
-    })
+    crate::shell::menu::meta_row(label, count, on, |_, _| {})
 }
 impl QueryTab {
     fn do_strip_act(&mut self, act: StripAct, cx: &mut Context<Self>) {

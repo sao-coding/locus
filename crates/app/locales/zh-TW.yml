@@ -79,6 +79,18 @@ tab:
   unpin: 取消釘選
   move_to: "移到空間「%{space}」"
   unsaved: 有未儲存的變更
+tm:
+  close: 關閉
+  close_others: 關閉其他
+  close_right: 關閉右側
+  close_all: 全部關閉
+  copy_name: 複製名稱
+  split_right: 向右分割
+  split_down: 向下分割
+  split_left: 向左分割
+  split_up: 向上分割
+  unsplit: 從分割中移除
+  rename_title: 重新命名分頁
 pane:
   split_right: 向右分割（Ctrl+\）
   split_down: 向下分割（Ctrl+Shift+\）

@@ -196,6 +196,7 @@ impl Locus {
             .gap(px(scale::S2))
             .px(px(scale::S5))
             .pb(px(scale::S4));
+        let me = cx.entity().downgrade();
         let mut any_pin = false;
         for (i, tab) in ordered
             .iter()
@@ -208,8 +209,7 @@ impl Locus {
             let on = id == focused;
             let kind = tab_kind(tr);
             let title = tr.display_title(cx);
-            let me = cx.entity().downgrade();
-            let id2 = id.clone();
+            let (id2, me) = (id.clone(), me.clone());
             pins = pins.child(
                 h_flex()
                     .id(("pin", i))
@@ -240,17 +240,7 @@ impl Locus {
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.show_tab(&id, window, cx)),
                     )
-                    .context_menu(move |menu: PopupMenu, _, _| {
-                        let me = me.clone();
-                        let id = id2.clone();
-                        menu.item(crate::shell::menu::item(
-                            t!("tab.unpin").to_string(),
-                            Some("push"),
-                            move |_, cx| {
-                                let _ = me.update(cx, |this, cx| this.set_pinned(&id, false, cx));
-                            },
-                        ))
-                    }),
+                    .context_menu(self.tab_context_menu(&id2, me, cx)),
             );
         }
         any_pin.then_some(pins)
