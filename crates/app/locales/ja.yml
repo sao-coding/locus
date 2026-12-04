@@ -163,6 +163,7 @@ edit:
   ro_expression: 列がテーブルの列ではなく式です。
   ro_joined: 結果が複数のテーブルを組み合わせています。
   ro_no_pk: "テーブル %{table} に主キーがありません。"
+  ro_connection: 接続が読み取り専用です。
   ro_pk_missing: "結果にキー列 %{column} が含まれていません。"
   ro_no_catalog: この接続ではテーブルのキーを取得できません。
   ro_oracle: Oracle の結果の編集はまだサポートされていません（読み取り専用）。
@@ -241,6 +242,14 @@ conn:
   err_host: ホストを入力してください。
   err_port: 1 から 65535 のポートを入力してください。
   err_user: ユーザー名を入力してください。
+  dbeaver_palette: "DBeaver から接続をインポート…"
+  dbeaver_pick: "DBeaver の既定のフォルダーが見つかりませんでした。data-sources.json があるフォルダー（DBeaver のワークスペースフォルダー内の General › .dbeaver）を選択してください。"
+  dbeaver_none: "DBeaver の data-sources.json に接続が見つかりませんでした。"
+  dbeaver_done: "DBeaver から %{count} 件の接続をこのスペースにインポートしました。"
+  dbeaver_same: "%{count} 件はすでに Locus にあるため、スキップしました。"
+  dbeaver_unsupported: "Locus ではサポートされていません：%{names}。"
+  dbeaver_no_creds: "DBeaver に保存されたユーザー名とパスワードを読み取れませんでした（マスターパスワードが設定されている可能性があります）。各接続を編集して入力してください。"
+  dbeaver_failed: "DBeaver の接続を読み取れませんでした：%{msg}"
 lang:
   label: 言語
   en: English
@@ -1313,6 +1322,7 @@ dataerr:
   saved_save: "保存したクエリまたはスニペットを保存できませんでした：%{msg}"
   spaces_save: "ワークスペースのレイアウトを保存できませんでした：%{msg}"
   cred_delete: "接続は削除されましたが、そのパスワードを資格情報マネージャーから削除できませんでした：%{msg}"
+  portable_readonly: "Locus は %{dir} に書き込めないため、ポータブルモードは一時的にオフになり、データは AppData に保存されます。プログラムの隣にデータを置くには、Locus のフォルダーを書き込める場所（ドキュメントや USB ドライブなど）に移動してください。"
 
 keymap:
   invalid: "keymap.json：%{n} 件のエントリが使用できずスキップされました（詳細はログを参照）。"
@@ -1555,3 +1565,29 @@ rename:
   unsupported: "このエンジンでは、この種類のオブジェクトを 1 つの文で名前変更できません。"
   select_first: "先にスキーマパネルでテーブルを選択してください。"
   failed: "名前の変更に失敗しました：%{msg}"
+
+schema_compare:
+  menu_base: 比較の基準に設定
+  menu_with: "%{schema} (%{conn}) と構造を比較"
+  base_set: "比較の基準：%{schema} (%{conn})。別のスキーマを右クリックすると、それと比較します。"
+  title: 構造を比較
+  side_a: "A：%{conn} · %{schema}"
+  side_b: "B：%{conn} · %{schema}"
+  reading: 両方のスキーマの構造を読み取り中…
+  failed: "%{conn} を読み取れませんでした：%{msg}"
+  copy: テキストとしてコピー
+  copied: コピーしました。
+  close: 閉じる
+  only_a_tables: "A にのみあるテーブル (%{n})"
+  only_b_tables: "B にのみあるテーブル (%{n})"
+  changed_tables: "列が異なるテーブル (%{n})"
+  only_a_col: "A にのみ存在：%{col}"
+  only_b_col: "B にのみ存在：%{col}"
+  type: "%{col}：型 %{a} → %{b}"
+  nullable: "%{col}：NULL 可 %{a} → %{b}"
+  pk: "%{col}：主キー %{a} → %{b}"
+  "yes": "はい"
+  "no": "いいえ"
+  same: "%{n} 個のテーブルは同じです。"
+  identical: "両側でテーブルと列が同じです（%{n} テーブル）。"
+  truncated: "片側の列数が 1 回の読み取りの上限を超えています。最後のテーブルが読み取られず、存在しないように見える場合があります。"
