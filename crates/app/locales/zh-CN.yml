@@ -268,7 +268,7 @@ objects:
   not_connected: 尚未连接。在这个连接上执行一次查询后即可浏览。
   not_available: 这个连接不支持浏览对象。
   no_connections: 这个空间还没有连接。
-  open_hint: 单击即可打开数据
+  open_hint: 单击展开，双击打开数据
   none: （无）
   view_ddl: 查看 DDL（只读）
   ddl_title: "DDL · %{name}"

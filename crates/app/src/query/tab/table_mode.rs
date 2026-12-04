@@ -223,7 +223,15 @@ impl QueryTab {
                     .min_w_0()
                     .child(Input::new(&m.filter)),
             )
-            .child(h_flex().flex_none().items_center().child(sort).children(dir.map(|d| div().ml(px(-sc::S4)).child(d)))) // arrow hugs the sort label
+            // The arrow sits right after the sort label: no gap and a compact button, never an
+            // overlap (a negative margin made the two hit areas overlap).
+            .child(
+                h_flex()
+                    .flex_none()
+                    .items_center()
+                    .child(div().id("tblv-sort-box").child(sort).test_support())
+                    .children(dir.map(|d| div().id("tblv-dir-box").child(d.compact()).test_support())),
+            )
             .child(
                 Button::new("tblv-sql")
                     .ghost()

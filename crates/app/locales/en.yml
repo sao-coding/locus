@@ -268,7 +268,7 @@ objects:
   not_connected: Not connected yet. Run a query on this connection to browse it.
   not_available: Not available for this connection.
   no_connections: This Space has no connections yet.
-  open_hint: Click to open its rows in a tab
+  open_hint: Click to expand, double-click to open its rows
   none: (none)
   view_ddl: View DDL (read-only)
   ddl_title: "DDL · %{name}"

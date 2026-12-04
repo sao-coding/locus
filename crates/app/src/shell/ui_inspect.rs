@@ -185,6 +185,44 @@ mod tests {
         assert_eq!(sql, r#"SELECT * FROM "main"."users""#);
     }
 
+    /// The sort button and its direction arrow sit side by side: close together, on one
+    /// row, and never overlapping (overlapping hit areas steal each other's clicks).
+    #[gpui_kit::test]
+    fn table_view_sort_and_arrow_do_not_overlap(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
+                let tab = l.active_tab(cx);
+                tab.update(cx, |t, _| {
+                    // Set the order directly: running the view would start a real query.
+                    t.table_mode.as_mut().unwrap().view.order = Some(("name".into(), false));
+                });
+            });
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "table-view-sort");
+            let sort = bounds(w, "tblv-sort-box");
+            let dir = bounds(w, "tblv-dir-box");
+            assert!(
+                dir.left() >= sort.right() - px(0.5),
+                "arrow overlaps the sort button: sort {sort:?}, arrow {dir:?}"
+            );
+            assert!(
+                dir.left() - sort.right() <= px(4.),
+                "arrow is detached from the sort button: sort {sort:?}, arrow {dir:?}"
+            );
+            assert_v_centers_aligned(&[("sort", sort), ("arrow", dir)], 0.5);
+        });
+    }
+
     /// A window with `results` result tabs (`(name, rows)`) in the active query tab.
     fn with_results(
         cx: &mut TestAppContext,
@@ -315,6 +353,9 @@ mod tests {
             let header = bounds(w, "conns-toggle");
             assert!(file.exists());
             assert_left_aligned(&[("search", search), ("connections header", header)], 0.5);
+            // The `+` button's hover box ends where the search box ends.
+            let add = bounds(w, "add-conn");
+            assert_right_aligned(&[("search", search), ("add connection", add)], 0.5);
         });
     }
 

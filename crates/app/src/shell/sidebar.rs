@@ -134,8 +134,7 @@ impl Locus {
         let conn_head = h_flex()
             .flex_none()
             .h(px(scale::H_CONTROL))
-            .mx(px(scale::S4))
-            .pl(px(scale::S2))
+            .mx(px(scale::S5))
             .items_center()
             .child(
                 section_label(

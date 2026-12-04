@@ -268,7 +268,7 @@ objects:
   not_connected: まだ接続していません。この接続でクエリを実行すると参照できます。
   not_available: この接続では利用できません。
   no_connections: このスペースにはまだ接続がありません。
-  open_hint: クリックで行をタブで開く
+  open_hint: クリックで展開、ダブルクリックで行を開く
   none: (なし)
   view_ddl: DDL を表示（読み取り専用）
   ddl_title: "DDL · %{name}"

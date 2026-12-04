@@ -268,7 +268,7 @@ objects:
   not_connected: 尚未連線。在這個連線上執行一次查詢後即可瀏覽。
   not_available: 這個連線不支援瀏覽物件。
   no_connections: 這個空間還沒有連線。
-  open_hint: 單擊即可開啟資料
+  open_hint: 單擊展開，雙擊開啟資料
   none: （無）
   view_ddl: 檢視 DDL（唯讀）
   ddl_title: "DDL · %{name}"
