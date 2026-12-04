@@ -11,6 +11,7 @@ pub mod driver;
 pub mod engine;
 pub mod guard;
 pub mod pool;
+pub mod schema_diff;
 pub mod sshcfg;
 pub mod store;
 pub mod tunnel;
