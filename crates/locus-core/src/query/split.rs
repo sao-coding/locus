@@ -29,7 +29,7 @@ pub fn editor_height(pane_h: f32, share: Option<f32>) -> f32 {
 
 /// The share to remember after a drag left the editor `editor_px` of a `container_px` pane.
 pub fn share_of(editor_px: f32, container_px: f32) -> Option<f32> {
-    if !(container_px > 0.0) {
+    if container_px.is_nan() || container_px <= 0.0 {
         return None;
     }
     clamp_share(editor_px / container_px)

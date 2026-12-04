@@ -368,7 +368,10 @@ mod next_sort_tests {
     #[test]
     fn header_clicks_go_ascending_descending_none() {
         assert_eq!(next_sort(None), Some(ColumnSort::Ascending));
-        assert_eq!(next_sort(Some(ColumnSort::Ascending)), Some(ColumnSort::Descending));
+        assert_eq!(
+            next_sort(Some(ColumnSort::Ascending)),
+            Some(ColumnSort::Descending)
+        );
         assert_eq!(next_sort(Some(ColumnSort::Descending)), None);
     }
 }

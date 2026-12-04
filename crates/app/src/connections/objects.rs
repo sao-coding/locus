@@ -60,10 +60,7 @@ pub enum ObjectsEvent {
     /// Whole-schema diagram of the schema a connection is on (connection row).
     OpenConnDiagram(String),
     /// "Diagram" on a schema.
-    OpenDiagram {
-        conn_id: String,
-        schema: String,
-    },
+    OpenDiagram { conn_id: String, schema: String },
     /// "Compare structure with …" on a schema: `a` is the base picked first
     /// ("Set as comparison base"), `b` the schema right-clicked now. Both are (connection id, schema).
     CompareSchemas {

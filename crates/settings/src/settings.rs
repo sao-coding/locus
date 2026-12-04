@@ -459,6 +459,10 @@ mod editor_split_tests {
         };
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back.editor_split, Some(0.4));
-        assert!(!serde_json::to_string(&Settings::default()).unwrap().contains("editor_split"));
+        assert!(
+            !serde_json::to_string(&Settings::default())
+                .unwrap()
+                .contains("editor_split")
+        );
     }
 }
