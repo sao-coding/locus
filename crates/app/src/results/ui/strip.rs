@@ -21,7 +21,7 @@ fn strip_tab(
     h_flex()
         .id(id)
         .flex_none()
-        .when_some(width, |d, w| d.w(px(w)))
+        .when_some(width, |d, w| d.w(px(w)).min_w(px(2.0 * pad + 24.)))
         .h(px(H_ROW + S2))
         .px(px(pad))
         .gap(px(S3))
@@ -43,33 +43,32 @@ fn strip_tab(
                 gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(w, cx)
             })
         })
-        // Label and count share a baseline; the pair is centred in the tab.
+        // Label and count sit on the shared bar baseline (CJK and Latin line up); the pair is
+        // centred in the tab and only the label gives way.
         .child(
             h_flex()
                 .min_w_0()
+                .overflow_hidden()
                 .when(width.is_some(), |d| d.flex_1())
                 .gap(px(S3))
-                .items_baseline()
+                .items_center()
                 .when_some(icon, |d, name| {
                     d.child(crate::shell::icons::icon(name).size(px(14.)).flex_none())
                 })
                 .when(icon.is_none(), |d| {
                     d.child(
-                        div()
+                        crate::shell::bar_text(label.clone(), TX_BASE, cx)
                             .flex_shrink(1.)
                             .min_w_0()
-                            .truncate()
-                            .child(label.clone()),
+                            .truncate(),
                     )
                 })
                 .when_some(count, |d, c| {
                     d.child(
-                        div()
+                        crate::shell::bar_text(c, TX_XS, cx)
                             .flex_none()
-                            .text_size(px(TX_XS))
                             .font_weight(FontWeight::NORMAL)
-                            .text_color(t.tx4)
-                            .child(c),
+                            .text_color(t.tx4),
                     )
                 }),
         )
@@ -297,6 +296,7 @@ impl QueryTab {
                 el = el.child(div().size(px(S3)).rounded_full().bg(t.red));
             }
             el.on_click(cx.listener(move |this, _, _, cx| this.do_strip_act(act, cx)))
+                .test_support()
         };
         // Natural width of a tab: padding, label, gap and count.
         let natural: Vec<f32> = tabs

@@ -31,6 +31,8 @@ pub(crate) mod theme;
 pub(crate) mod titlebar;
 pub(crate) mod toast;
 #[cfg(test)]
+pub(crate) mod ui_inspect;
+#[cfg(test)]
 pub(crate) mod ui_tests;
 pub(crate) mod welcome;
 

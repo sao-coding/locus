@@ -670,6 +670,25 @@ hp:
   rerun: 重新执行
   unknown_conn: 连接已删除
 sp:
+  cat_spaces: Spaces
+  cat_connections: 连接
+  m_edit: "编辑…"
+  m_space_sub: "%{conns} 个连接 · %{tabs} 个标签页"
+  m_space_git: " · Git：%{path}"
+  m_new_space: "+ 新建 Space"
+  m_all_conns: "全部连接 · %{n}"
+  m_list_sep: "、"
+  m_used_in: " · 用于 %{spaces}"
+  m_new_conn: "+ 新建连接"
+  m_import: "导入（DBeaver / .env）"
+  m_import_dbeaver: "从 DBeaver 导入…"
+  m_import_env: "从 .env 文件导入…"
+  m_export: "导出（不含密码）"
+  m_env_none: ".env 文件中没有可识别的连接 URL。"
+  m_env_done: "已从 .env 导入 %{count} 个连接到此 Space。"
+  m_env_failed: "无法读取 .env 文件：%{msg}"
+  m_exported: "已导出连接（不含密码）。"
+  m_export_failed: "无法导出连接：%{msg}"
   subtitle: 更改会立即生效
   search: 搜索设置
   cat_general: 常规

@@ -670,6 +670,25 @@ hp:
   rerun: Re-run
   unknown_conn: Connection removed
 sp:
+  cat_spaces: Spaces
+  cat_connections: Connections
+  m_edit: "Edit…"
+  m_space_sub: "%{conns} connections · %{tabs} tabs"
+  m_space_git: " · Git: %{path}"
+  m_new_space: "+ New Space"
+  m_all_conns: "All connections · %{n}"
+  m_list_sep: ", "
+  m_used_in: " · used in %{spaces}"
+  m_new_conn: "+ New connection"
+  m_import: "Import (DBeaver / .env)"
+  m_import_dbeaver: "From DBeaver…"
+  m_import_env: "From a .env file…"
+  m_export: "Export (without passwords)"
+  m_env_none: "No connection URL found in the .env file."
+  m_env_done: "Imported %{count} connections from .env into this Space."
+  m_env_failed: "Could not read the .env file: %{msg}"
+  m_exported: "Connections exported (without passwords)."
+  m_export_failed: "Could not export connections: %{msg}"
   subtitle: Changes apply at once
   search: Search settings
   cat_general: General

@@ -380,6 +380,25 @@ impl QueryTab {
         }
     }
 
+    /// UI tests: one empty result tab per `(name, rows)`, as if the statements had run.
+    #[cfg(test)]
+    pub(crate) fn test_push_results(
+        &mut self,
+        results: &[(&str, u64)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for (name, rows) in results {
+            self.on_columns(Vec::new(), window, cx);
+            if let Some(r) = self.out.results.last_mut() {
+                r.name = Some((*name).to_string());
+                r.rows = *rows;
+            }
+        }
+        self.out.active = 0;
+        cx.notify();
+    }
+
     pub(super) fn on_event(&mut self, ev: QueryEvent, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
             QueryEvent::Started { session_id } => {

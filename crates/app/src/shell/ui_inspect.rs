@@ -1,0 +1,295 @@
+//! UI inspection for agents and tests: dump the last frame's geometry to JSON and
+//! assert alignment with a tolerance, instead of guessing from code or pixels.
+//!
+//! Elements show up when they carry an id registered with `.test_support()` (or
+//! are Kit controls that register themselves); every painted text shows up with
+//! its `ElementId` path. See `.claude/skills/ui-inspect/SKILL.md`.
+#![allow(dead_code)] // a toolkit: not every helper is used by a test yet
+use gpui_kit::base::test_support::texts;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{Bounds, ElementId, Pixels, Window};
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+fn path_str(path: &[ElementId]) -> String {
+    path.iter()
+        .map(|id| id.to_string())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn rect(b: Bounds<Pixels>) -> Value {
+    let (x, y) = (f32::from(b.origin.x), f32::from(b.origin.y));
+    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+    json!({ "x": x, "y": y, "w": w, "h": h, "right": x + w, "bottom": y + h,
+            "cx": x + w / 2., "cy": y + h / 2. })
+}
+
+/// Every observed element and painted text of the last frame, in window pixels.
+pub(crate) fn dump(window: &Window) -> Value {
+    let elements: Vec<Value> = window
+        .elements()
+        .iter()
+        .map(|e| {
+            json!({
+                "path": path_str(e.path()),
+                "role": e.role().map(|r| format!("{r:?}")),
+                "label": e.label(),
+                "visible": e.visible(),
+                "bounds": rect(e.bounds()),
+            })
+        })
+        .collect();
+    let texts: Vec<Value> = texts(window)
+        .iter()
+        .map(|t| {
+            json!({
+                "text": t.text(),
+                "path": path_str(t.path()),
+                "visible": t.visible(),
+                "bounds": rect(t.bounds()),
+            })
+        })
+        .collect();
+    json!({ "elements": elements, "texts": texts })
+}
+
+/// Writes [`dump`] to `target/ui-inspect/<name>.json` and returns the path.
+pub(crate) fn dump_to_file(window: &Window, name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/ui-inspect");
+    std::fs::create_dir_all(&dir).expect("create target/ui-inspect");
+    let file = dir.join(format!("{name}.json"));
+    let body = serde_json::to_string_pretty(&dump(window)).expect("serialize dump");
+    std::fs::write(&file, body).expect("write dump");
+    file
+}
+
+/// Bounds of the unique observed element `id` (panics with the registered paths).
+pub(crate) fn bounds(window: &Window, id: &'static str) -> Bounds<Pixels> {
+    window.find(id).bounds()
+}
+
+/// Bounds of the unique visible painted text equal to `text`.
+pub(crate) fn text_bounds(window: &Window, text: &str) -> Bounds<Pixels> {
+    let found: Vec<_> = texts(window)
+        .into_iter()
+        .filter(|t| t.text() == text && t.visible())
+        .collect();
+    assert_eq!(
+        found.len(),
+        1,
+        "painted text {text:?}: {} matches",
+        found.len()
+    );
+    found[0].bounds()
+}
+
+fn spread(
+    what: &str,
+    items: &[(&str, Bounds<Pixels>)],
+    key: impl Fn(Bounds<Pixels>) -> f32,
+    tol: f32,
+) {
+    let vals: Vec<(&str, f32)> = items.iter().map(|(n, b)| (*n, key(*b))).collect();
+    let min = vals.iter().map(|v| v.1).fold(f32::INFINITY, f32::min);
+    let max = vals.iter().map(|v| v.1).fold(f32::NEG_INFINITY, f32::max);
+    assert!(
+        max - min <= tol,
+        "{what} differ by {} px (tolerance {tol}): {vals:?}",
+        max - min
+    );
+}
+
+/// The left edges agree within `tol` px.
+pub(crate) fn assert_left_aligned(items: &[(&str, Bounds<Pixels>)], tol: f32) {
+    spread("left edges", items, |b| f32::from(b.left()), tol);
+}
+
+/// The right edges agree within `tol` px.
+pub(crate) fn assert_right_aligned(items: &[(&str, Bounds<Pixels>)], tol: f32) {
+    spread("right edges", items, |b| f32::from(b.right()), tol);
+}
+
+/// The vertical centers agree within `tol` px.
+pub(crate) fn assert_v_centers_aligned(items: &[(&str, Bounds<Pixels>)], tol: f32) {
+    spread("vertical centers", items, |b| f32::from(b.center().y), tol);
+}
+
+/// `inner` lies inside `outer` with at least `min` px on every side.
+pub(crate) fn assert_inset(outer: Bounds<Pixels>, inner: Bounds<Pixels>, min: f32, what: &str) {
+    let sides = [
+        ("left", f32::from(inner.left() - outer.left())),
+        ("top", f32::from(inner.top() - outer.top())),
+        ("right", f32::from(outer.right() - inner.right())),
+        ("bottom", f32::from(outer.bottom() - inner.bottom())),
+    ];
+    for (side, gap) in sides {
+        assert!(
+            gap + 0.01 >= min,
+            "{what}: {side} padding {gap} px < {min} px"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::ui_tests::{in_window, locus, sqlite};
+    use gpui_kit::{TestAppContext, px};
+    use locus_core::connection::store::Env;
+
+    /// A window with `results` result tabs (`(name, rows)`) in the active query tab.
+    fn with_results(
+        cx: &mut TestAppContext,
+        w: f32,
+        results: &[(&str, u64)],
+    ) -> gpui_kit::AnyWindowHandle {
+        let (h, l) = locus(
+            cx,
+            w,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            let tab = l.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| t.test_push_results(results, window, cx));
+        });
+        // The strip measures its width on one frame and fits its tabs on the next.
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        h
+    }
+
+    /// The result tabs of the strip (`rtab` ids), left to right.
+    fn result_tabs(w: &Window) -> Vec<(String, Bounds<Pixels>)> {
+        let mut v: Vec<_> = w
+            .elements()
+            .iter()
+            .filter(|e| e.path().iter().any(|id| id.to_string().starts_with("rtab")))
+            .map(|e| (path_str(e.path()), e.bounds()))
+            .collect();
+        v.sort_by(|a, b| a.1.left().partial_cmp(&b.1.left()).unwrap());
+        v
+    }
+
+    /// "資料" and its row count are centered on one line inside their tab.
+    #[test]
+    fn result_tab_label_and_count_are_vertically_centered() {
+        crate::shell::ui_tests::with_fallback_text(|cx| {
+            let h = with_results(cx, 1300., &[("資料", 17), ("資料表", 3)]);
+            in_window(cx, h, |w, _| {
+                dump_to_file(w, "result-tab");
+                let tab = result_tabs(w).remove(0).1;
+                let label = text_bounds(w, "資料");
+                let count = text_bounds(w, "17");
+                println!("tab {tab:?}\nlabel {label:?}\ncount {count:?}");
+                assert_v_centers_aligned(&[("label", label), ("count", count)], 1.0);
+                assert_v_centers_aligned(&[("tab", tab), ("label", label)], 1.0);
+            });
+        });
+    }
+
+    /// Many result tabs: each keeps its side padding around its text.
+    #[test]
+    fn many_result_tabs_keep_their_padding() {
+        for win_w in [620., 760., 900., 1100., 1300.] {
+            crate::shell::ui_tests::with_fallback_text(|cx| {
+                let names = [
+                    "eng_revise_items",
+                    "eng_revise_parts",
+                    "eng_revise_orders",
+                    "eng_revise_lines",
+                    "eng_revise_stock",
+                    "eng_revise_users",
+                    "eng_revise_notes",
+                    "eng_revise_logs",
+                ];
+                let results: Vec<(&str, u64)> = names.iter().map(|n| (*n, 1)).collect();
+                let h = with_results(cx, win_w, &results);
+                in_window(cx, h, |w, _| {
+                    dump_to_file(w, "result-tabs-many");
+                    let tabs = result_tabs(w);
+                    assert!(tabs.len() >= 3, "window {win_w}: tabs: {tabs:?}");
+                    let pad = crate::shell::scale::S5;
+                    let all = texts(w);
+                    let mut checked = 0;
+                    for (path, tab) in &tabs {
+                        let inside: Vec<_> = all
+                            .iter()
+                            .filter(|t| t.visible() && tab.contains(&t.bounds().center()))
+                            .collect();
+                        // Only the result tabs (rtab-0..N) are under test, not Plan, Messages, Stats.
+                        if inside.is_empty()
+                            || !path
+                                .rsplit('-')
+                                .next()
+                                .and_then(|n| n.parse::<usize>().ok())
+                                .is_some_and(|n| n < results.len())
+                        {
+                            continue;
+                        }
+                        for t in inside {
+                            let b = t.bounds();
+                            let path = path.rsplit('/').next().unwrap_or(path);
+                            let (l, r) = (
+                                f32::from(b.left() - tab.left()),
+                                f32::from(tab.right() - b.right()),
+                            );
+                            println!("{path}: {:?} left {l} right {r}", t.text());
+                            assert!(
+                                l + 0.5 >= pad && r + 0.5 >= pad,
+                                "window {win_w}: {path} {:?}: left {l} right {r} px < padding {pad}",
+                                t.text()
+                            );
+                            checked += 1;
+                        }
+                    }
+                    assert!(checked >= 2, "window {win_w}: texts checked: {checked}");
+                });
+            });
+        }
+    }
+
+    /// The search field and the Connections section header start at one left edge.
+    #[gpui_kit::test]
+    fn sidebar_search_and_section_header_share_a_left_edge(cx: &mut TestAppContext) {
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |w, _| {
+            let file = dump_to_file(w, "sidebar");
+            let search = bounds(w, "sb-search");
+            let header = bounds(w, "conns-toggle");
+            assert!(file.exists());
+            assert_left_aligned(&[("search", search), ("connections header", header)], 0.5);
+        });
+    }
+
+    /// The Connections header: label centered in its toggle with the side padding,
+    /// and the `+` button on the same row center.
+    #[gpui_kit::test]
+    fn sidebar_connections_header_is_centered_and_padded(cx: &mut TestAppContext) {
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |w, _| {
+            let toggle = bounds(w, "conns-toggle");
+            let label = text_bounds(w, &rust_i18n::t!("sidebar.connections"));
+            assert_v_centers_aligned(&[("toggle", toggle), ("label", label)], 1.0);
+            assert_inset(toggle, label, 0.0, "Connections label in its toggle");
+            assert!(label.left() - toggle.left() >= px(crate::shell::scale::S3));
+            let add = bounds(w, "add-conn");
+            assert_v_centers_aligned(&[("connections toggle", toggle), ("+", add)], 0.5);
+        });
+    }
+}

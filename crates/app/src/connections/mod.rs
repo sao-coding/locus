@@ -9,3 +9,4 @@ pub mod objects;
 pub mod ops;
 pub mod rename;
 pub mod ssh;
+pub mod transfer;
