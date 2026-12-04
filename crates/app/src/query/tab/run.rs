@@ -380,6 +380,21 @@ impl QueryTab {
         }
     }
 
+    /// UI tests: a finished, empty result with these columns, as if a run had returned it.
+    #[cfg(test)]
+    pub(crate) fn test_push_columns(
+        &mut self,
+        cols: Vec<locus_core::connection::db::ColumnMeta>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.on_columns(cols, window, cx);
+        self.out.active = self.out.results.len() - 1;
+        if let Some(t) = self.current_table() {
+            t.update(cx, |t, _| t.delegate_mut().sortable = true);
+        }
+    }
+
     /// UI tests: one empty result tab per `(name, rows)`, as if the statements had run.
     #[cfg(test)]
     pub(crate) fn test_push_results(
@@ -443,9 +458,20 @@ impl QueryTab {
             let mut g = ResultGrid::new();
             g.reset(cols);
             self.cv_grid(&mut g);
+            let tab_sort = tab_weak.clone();
             g.on_up = Some(std::rc::Rc::new(move |m, cx| {
                 let _ = tab_weak.update(cx, |t, cx| t.grid_up(m, cx));
             }));
+            if let Some(m) = &self.table_mode {
+                g.show_server_order(m.view.order.as_ref());
+                g.on_sort = Some(std::rc::Rc::new(move |order, window, cx| {
+                    let tab = tab_sort.clone();
+                    // Later: the run replaces this grid, which is being updated now.
+                    window.defer(cx, move |window, cx| {
+                        let _ = tab.update(cx, |t, cx| t.set_table_order(order, window, cx));
+                    });
+                }));
+            }
             TableState::new(g, window, cx)
                 .cell_selectable(true)
                 .row_selectable(true)

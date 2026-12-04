@@ -20,6 +20,7 @@ mod export;
 mod menu;
 mod nav;
 mod render;
+mod sortcmp;
 mod stats;
 mod view;
 
@@ -104,6 +105,9 @@ pub struct ResultGrid {
     pub fk: Option<FkCtx>,
     /// Messages up to the query tab (open a tab, selection numbers ready).
     pub on_up: Option<Rc<dyn Fn(GridUp, &mut App)>>,
+    /// Table view: a header sort is an ORDER BY the server runs (column, descending; `None` = off),
+    /// sent here instead of reordering the loaded rows. Kept across `reset`.
+    pub on_sort: Option<Rc<dyn Fn(Option<(String, bool)>, &mut Window, &mut App)>>,
     sel_job: Option<SelJob>,
     sel_task: Option<Task<()>>,
     /// Numbers of the finished range selection (two or more cells).
@@ -149,6 +153,7 @@ impl ResultGrid {
             right_col: 0,
             fk: None,
             on_up: None,
+            on_sort: None,
             sel_job: None,
             sel_task: None,
             sel_summary: None,
@@ -626,5 +631,28 @@ impl ResultGrid {
         );
         self.range = Some((a, end));
         end
+    }
+}
+
+impl ResultGrid {
+    /// Table view: shows `order` (the view's ORDER BY) as the header's sort arrow.
+    pub fn show_server_order(&mut self, order: Option<&(String, bool)>) {
+        self.order = None;
+        self.sort = order.and_then(|(name, desc)| {
+            let c = self.rs.columns().iter().position(|c| &c.name == name)?;
+            Some((
+                c,
+                if *desc {
+                    ColumnSort::Descending
+                } else {
+                    ColumnSort::Ascending
+                },
+            ))
+        });
+    }
+
+    #[cfg(test)]
+    pub fn sort_state(&self) -> (Option<(usize, ColumnSort)>, bool) {
+        (self.sort, self.order.is_some())
     }
 }

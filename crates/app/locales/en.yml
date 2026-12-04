@@ -1611,12 +1611,6 @@ schema_compare:
   truncated: "One side has more columns than a single read allows: its last tables were not read, so they may show as missing."
 tblv:
   where_ph: "WHERE condition, e.g. email LIKE '%@x.com' (Enter to apply)"
-  sort: Sort
-  sort_by: "Sort: %{col}"
-  sort_tip: Sort rows by a column
-  no_sort: No sort
-  asc: Ascending (click for descending)
-  desc: Descending (click for ascending)
   sql: SQL
   sql_tip: Open this view's SQL in a new query tab
   refresh: Refresh

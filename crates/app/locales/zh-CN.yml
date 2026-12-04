@@ -1612,12 +1612,6 @@ schema_compare:
   truncated: "有一边的字段超过一次能读的上限，最后几个表没读到，可能会被列成缺少。"
 tblv:
   where_ph: "WHERE 条件，如 email LIKE '%@x.com'（按 Enter 应用）"
-  sort: 排序
-  sort_by: "排序：%{col}"
-  sort_tip: 按字段排序
-  no_sort: 不排序
-  asc: 升序（点按改为降序）
-  desc: 降序（点按改为升序）
   sql: SQL
   sql_tip: 在新查询标签页中打开此视图的 SQL
   refresh: 刷新

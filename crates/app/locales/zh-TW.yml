@@ -1612,12 +1612,6 @@ schema_compare:
   truncated: "有一邊的欄位超過一次能讀的上限，最後幾個資料表沒讀到，可能會被列成缺少。"
 tblv:
   where_ph: "WHERE 條件，如 email LIKE '%@x.com'（按 Enter 套用）"
-  sort: 排序
-  sort_by: "排序：%{col}"
-  sort_tip: 依欄位排序
-  no_sort: 不排序
-  asc: 遞增（按一下改為遞減）
-  desc: 遞減（按一下改為遞增）
   sql: SQL
   sql_tip: 在新查詢分頁中開啟此檢視的 SQL
   refresh: 更新

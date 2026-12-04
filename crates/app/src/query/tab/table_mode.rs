@@ -1,12 +1,11 @@
 //! Table view: a table opened from the object tree shows its grid at full
-//! height with a WHERE field, a sort and "SQL" (a query tab of the same SQL)
-//! above it, in place of the editor. The editor keeps the SQL behind the view,
+//! height with a WHERE field and "SQL" (a query tab of the same SQL) above it,
+//! in place of the editor; a header sort is its ORDER BY. The editor keeps the SQL behind the view,
 //! so Run, persistence and a restored tab see an ordinary query.
 
 use super::*;
 use crate::shell::icons::icon;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use locus_core::connection::store::DbKind;
 use locus_core::query::table_view::TableView;
 
@@ -85,7 +84,9 @@ impl QueryTab {
         if !std::mem::take(&mut m.run_on_show) {
             return;
         }
-        cx.defer_in(window, |this, window, cx| this.apply_table_filter(window, cx));
+        cx.defer_in(window, |this, window, cx| {
+            this.apply_table_filter(window, cx)
+        });
     }
 
     fn rerun_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -105,6 +106,7 @@ impl QueryTab {
         self.rerun_table(window, cx);
     }
 
+    /// A column header sort: the ORDER BY of the view, run again.
     pub(crate) fn set_table_order(
         &mut self,
         order: Option<(String, bool)>,
@@ -138,69 +140,6 @@ impl QueryTab {
             return div().into_any_element();
         };
         let theme = cx.theme().clone();
-        let me = cx.entity().downgrade();
-        let cols: Vec<String> = self
-            .current_table()
-            .map(|t| {
-                t.read(cx)
-                    .delegate()
-                    .rs
-                    .columns()
-                    .iter()
-                    .map(|c| c.name.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
-        let order = m.view.order.clone();
-        let sort_label = match &order {
-            Some((c, _)) => t!("tblv.sort_by", col = c).into_owned(),
-            None => t!("tblv.sort").into_owned(),
-        };
-        let cur = order.clone();
-        let sort = Button::new("tblv-sort")
-            .ghost()
-            .icon(icon("list-ordered"))
-            .label(sort_label)
-            .tooltip(t!("tblv.sort_tip").to_string())
-            .dropdown_menu(move |mut menu, _, _| {
-                let m = me.clone();
-                menu = menu.item(
-                    PopupMenuItem::new(t!("tblv.no_sort").to_string())
-                        .checked(cur.is_none())
-                        .on_click(move |_, w, cx| {
-                            let _ = m.update(cx, |t, cx| t.set_table_order(None, w, cx));
-                        }),
-                );
-                let desc = cur.as_ref().is_some_and(|(_, d)| *d);
-                for c in cols.iter().cloned() {
-                    let m = me.clone();
-                    let checked = cur.as_ref().is_some_and(|(o, _)| *o == c);
-                    menu = menu.item(PopupMenuItem::new(c.clone()).checked(checked).on_click(
-                        move |_, w, cx| {
-                            let o = Some((c.clone(), desc));
-                            let _ = m.update(cx, |t, cx| t.set_table_order(o, w, cx));
-                        },
-                    ));
-                }
-                menu
-            });
-        let dir = order.as_ref().map(|(c, desc)| {
-            let (c, desc) = (c.clone(), *desc);
-            Button::new("tblv-dir")
-                .ghost()
-                .icon(icon(if desc { "chevron-down" } else { "chevron-up" }))
-                .tooltip(
-                    if desc {
-                        t!("tblv.desc")
-                    } else {
-                        t!("tblv.asc")
-                    }
-                    .to_string(),
-                )
-                .on_click(cx.listener(move |t, _, w, cx| {
-                    t.set_table_order(Some((c.clone(), !desc)), w, cx)
-                }))
-        });
         h_flex()
             .id("table-bar")
             .flex_none()
@@ -222,15 +161,6 @@ impl QueryTab {
                     .flex_1()
                     .min_w_0()
                     .child(Input::new(&m.filter)),
-            )
-            // The arrow sits right after the sort label: no gap and a compact button, never an
-            // overlap (a negative margin made the two hit areas overlap).
-            .child(
-                h_flex()
-                    .flex_none()
-                    .items_center()
-                    .child(div().id("tblv-sort-box").child(sort).test_support())
-                    .children(dir.map(|d| div().id("tblv-dir-box").child(d.compact()).test_support())),
             )
             .child(
                 Button::new("tblv-sql")

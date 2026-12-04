@@ -185,10 +185,13 @@ mod tests {
         assert_eq!(sql, r#"SELECT * FROM "main"."users""#);
     }
 
-    /// The sort button and its direction arrow sit side by side: close together, on one
-    /// row, and never overlapping (overlapping hit areas steal each other's clicks).
+    /// Table view: a header sort is the view's ORDER BY (run on the server), not a
+    /// reorder of the loaded rows; the next result shows the arrow on that column.
     #[gpui_kit::test]
-    fn table_view_sort_and_arrow_do_not_overlap(cx: &mut TestAppContext) {
+    fn table_view_header_sort_is_order_by(cx: &mut TestAppContext) {
+        use gpui_kit::component::table::{ColumnSort, TableDelegate as _};
+        use locus_core::connection::db::ColumnMeta;
+        use std::{cell::RefCell, rc::Rc};
         let (h, view) = locus(
             cx,
             1300.,
@@ -196,31 +199,138 @@ mod tests {
             &["d1"],
             None,
         );
+        let cols = || {
+            ["id", "name"]
+                .iter()
+                .map(|n| ColumnMeta {
+                    name: (*n).into(),
+                    type_name: if *n == "id" { "INTEGER" } else { "TEXT" }.into(),
+                    nullable: None,
+                    origin: None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let sent: Rc<RefCell<Vec<Option<(String, bool)>>>> = Rc::default();
         in_window(cx, h, |window, cx| {
             view.update(cx, |l, cx| {
                 l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
-                let tab = l.active_tab(cx);
-                tab.update(cx, |t, _| {
-                    // Set the order directly: running the view would start a real query.
-                    t.table_mode.as_mut().unwrap().view.order = Some(("name".into(), false));
-                });
+            });
+            let tab = view.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| t.test_push_columns(cols(), window, cx));
+            let table = tab.read(cx).current_table().unwrap().clone();
+            table.update(cx, |t, cx| {
+                // Capture the order instead of running it: a real run would start a query.
+                let s = sent.clone();
+                t.delegate_mut().on_sort = Some(Rc::new(move |o, _, _| s.borrow_mut().push(o)));
+                t.delegate_mut()
+                    .perform_sort(1, ColumnSort::Ascending, window, cx);
+                assert_eq!(
+                    t.delegate().sort_state(),
+                    (Some((1, ColumnSort::Ascending)), false),
+                    "arrow on `name`, rows left in server order"
+                );
+                t.delegate_mut()
+                    .perform_sort(1, ColumnSort::Descending, window, cx);
+                t.delegate_mut()
+                    .perform_sort(1, ColumnSort::Default, window, cx);
+                assert_eq!(t.delegate().sort_state(), (None, false));
             });
         });
-        crate::shell::ui_tests::frame(cx, h);
-        in_window(cx, h, |w, _| {
-            dump_to_file(w, "table-view-sort");
-            let sort = bounds(w, "tblv-sort-box");
-            let dir = bounds(w, "tblv-dir-box");
-            assert!(
-                dir.left() >= sort.right() - px(0.5),
-                "arrow overlaps the sort button: sort {sort:?}, arrow {dir:?}"
-            );
-            assert!(
-                dir.left() - sort.right() <= px(4.),
-                "arrow is detached from the sort button: sort {sort:?}, arrow {dir:?}"
-            );
-            assert_v_centers_aligned(&[("sort", sort), ("arrow", dir)], 0.5);
+        assert_eq!(
+            *sent.borrow(),
+            vec![
+                Some(("name".into(), false)),
+                Some(("name".into(), true)),
+                None
+            ]
+        );
+        // What the tab does with it: the view's ORDER BY, and the re-run's grid shows it.
+        in_window(cx, h, |window, cx| {
+            let tab = view.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| {
+                t.table_mode.as_mut().unwrap().view.order = Some(("name".into(), true));
+                assert_eq!(
+                    t.table_sql().unwrap(),
+                    r#"SELECT * FROM "main"."users" ORDER BY "name" DESC"#
+                );
+                t.test_push_columns(cols(), window, cx);
+                let sort = t.current_table().unwrap().read(cx).delegate().sort_state();
+                assert_eq!(sort, (Some((1, ColumnSort::Descending)), false));
+            });
         });
+    }
+
+    /// Table view, restored with `ORDER BY name ASC`: clicking the header's sort icon goes
+    /// asc -> desc -> none -> asc (the table's own cycle would go asc -> none).
+    #[gpui_kit::test]
+    fn table_view_header_click_cycles_from_the_view_order(cx: &mut TestAppContext) {
+        use gpui_kit::component::table::ColumnSort;
+        use locus_core::connection::db::ColumnMeta;
+        use std::{cell::RefCell, rc::Rc};
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        let cols: Vec<ColumnMeta> = ["id", "name"]
+            .iter()
+            .map(|n| ColumnMeta {
+                name: (*n).into(),
+                type_name: "TEXT".into(),
+                nullable: None,
+                origin: None,
+            })
+            .collect();
+        let sent: Rc<RefCell<Vec<Option<(String, bool)>>>> = Rc::default();
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
+            });
+            let tab = view.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| {
+                t.table_mode.as_mut().unwrap().view.order = Some(("name".into(), false));
+                t.test_push_columns(cols, window, cx);
+            });
+            let table = tab.read(cx).current_table().unwrap().clone();
+            table.update(cx, |t, cx| {
+                // Capture the order instead of running it: a real run would start a query.
+                let s = sent.clone();
+                t.delegate_mut().on_sort = Some(Rc::new(move |o, _, _| s.borrow_mut().push(o)));
+                t.refresh(cx);
+            });
+        });
+        let table = cx.update(|cx| {
+            let tab = view.read(cx).active_tab(cx);
+            tab.read(cx).current_table().unwrap().clone()
+        });
+        let sort = |cx: &mut TestAppContext| cx.update(|cx| table.read(cx).delegate().sort_state());
+        crate::shell::ui_tests::frame(cx, h);
+        assert_eq!(sort(cx), (Some((1, ColumnSort::Ascending)), false));
+        let expect = [
+            (
+                Some(("name".to_string(), true)),
+                Some((1, ColumnSort::Descending)),
+            ),
+            (None, None),
+            (
+                Some(("name".to_string(), false)),
+                Some((1, ColumnSort::Ascending)),
+            ),
+        ];
+        for (i, (order, shown)) in expect.into_iter().enumerate() {
+            in_window(cx, h, |w, cx| w.click(("icon-sort", 1usize), cx));
+            crate::shell::ui_tests::frame(cx, h);
+            assert_eq!(
+                sent.borrow().last().cloned(),
+                Some(order),
+                "click {}",
+                i + 1
+            );
+            assert_eq!(sort(cx), (shown, false), "click {}", i + 1);
+        }
+        assert_eq!(sent.borrow().len(), 3);
     }
 
     /// A window with `results` result tabs (`(name, rows)`) in the active query tab.
