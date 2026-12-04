@@ -60,7 +60,7 @@ For an in-process SQL engine such as DuckDB:
 4. Add its persisted `DbKind` spelling in `crates/locus-core/src/connection/store.rs`; do not change existing spellings.
 5. Add an `EngineSpec` in `crates/locus-core/src/connection/engine.rs` for its label, fields, SQL capabilities, quoting, `url_schemes` and `tls_url_scheme`.
 6. Add its connector and `CONNECTORS` entry in `crates/locus-core/src/connection/driver.rs`; the generic path handles SSH, logging and read-only setup.
-7. Add translations to `crates/app/locales/en.yml`, `zh-CN.yml` and `zh-TW.yml` for any new labels or notices.
+7. Add translations to `crates/app/locales/en.yml`, `zh-CN.yml`, `zh-TW.yml` and `ja.yml` for any new labels or notices.
 
 The form's engine picker, default port, connection-field visibility, and
 ordinary database-field label are read from `EngineSpec`; only genuinely

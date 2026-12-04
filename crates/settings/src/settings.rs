@@ -3,7 +3,7 @@
 use crate::datafile;
 use serde::{Deserialize, Serialize};
 
-pub const LANGUAGES: &[&str] = &["en", "zh-TW", "zh-CN"];
+pub const LANGUAGES: &[&str] = &["en", "zh-TW", "zh-CN", "ja"];
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Settings {
@@ -208,7 +208,7 @@ pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()>
 /// Maps the OS locale (`zh-TW`, `zh-Hant-HK`, `en-US`, ...) to a supported
 /// language. Traditional Chinese (`zh-TW`, `zh-HK`, `zh-MO`, `zh-Hant*`) gets
 /// `zh-TW`, every other Chinese (`zh-CN`, `zh-SG`, `zh-Hans*`, plain `zh`) gets
-/// `zh-CN`, everything else `en`.
+/// `zh-CN`, Japanese (`ja`, `ja-JP`) gets `ja`, everything else `en`.
 pub fn system_language() -> &'static str {
     let loc = sys_locale::get_locale().unwrap_or_default();
     pick_language(&loc)
@@ -217,7 +217,9 @@ pub fn system_language() -> &'static str {
 fn pick_language(loc: &str) -> &'static str {
     let l = loc.to_ascii_lowercase().replace('_', "-");
     let zh = l == "zh" || l.starts_with("zh-");
-    if !zh {
+    if l == "ja" || l.starts_with("ja-") {
+        "ja"
+    } else if !zh {
         "en"
     } else if l.contains("hans") {
         "zh-CN"
@@ -376,9 +378,13 @@ mod tests {
         for l in ["zh-TW", "zh-HK", "zh-MO", "zh-Hant", "zh-Hant-TW", "zh_TW"] {
             assert_eq!(pick_language(l), "zh-TW", "{l}");
         }
-        for l in ["en-US", "en", "ja-JP", "", "zhuang"] {
+        for l in ["en-US", "en", "", "zhuang", "jam"] {
             assert_eq!(pick_language(l), "en", "{l}");
         }
+        for l in ["ja", "ja-JP", "ja_JP", "JA"] {
+            assert_eq!(pick_language(l), "ja", "{l}");
+        }
+        assert_eq!(normalize("JA"), "ja");
         assert_eq!(normalize("ZH-tw"), "zh-TW");
         assert_eq!(normalize("zh-cn"), "zh-CN");
     }

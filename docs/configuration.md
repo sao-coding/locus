@@ -61,7 +61,7 @@ are ignored, so older settings files remain usable. The `"log"` field uses the s
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `language` | string | OS language (`en`, `zh-TW`, or `zh-CN`) | Interface language. |
+| `language` | string | OS language (`en`, `zh-TW`, `zh-CN`, or `ja`) | Interface language. |
 | `theme` | string | system | `light`, `dark`, or `system`. |
 | `row_limit` | integer | `100000` | Row limit for new tabs; `0` means unlimited. |
 | `font_size` | number | `13` px | UI and editor font size. |

@@ -19,7 +19,8 @@
   <a href="#功能">功能</a> ·
   <a href="#常见问题">常见问题</a> ·
   <a href="README.md">English</a> ·
-  <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
@@ -116,7 +117,7 @@ minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUW
 **工作区**
 - Space：把连接和标签页分组，每个 Space 有自己的颜色和图标
 - 垂直标签页；工作区最多分成 4 格（`Ctrl+Shift+M` 临时放大其中一格）
-- 命令面板、查询历史、浅色 / 深色 / 跟随系统主题、English、简体中文与繁體中文
+- 命令面板、查询历史、浅色 / 深色 / 跟随系统主题、English、简体中文、繁體中文与日本語
 
 **查询**
 - SQL 编辑器：语法高亮、查找 / 替换、格式化、补全，并根据外键建议 JOIN

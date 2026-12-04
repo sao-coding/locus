@@ -91,6 +91,11 @@ mod tests {
     }
 
     #[test]
+    fn ja_has_every_key_and_placeholder_of_en() {
+        check("ja", include_str!("../../app/locales/ja.yml"));
+    }
+
+    #[test]
     fn a_missing_key_is_detected() {
         let en = flatten(include_str!("../../app/locales/en.yml"));
         let cut = include_str!("../../app/locales/zh-CN.yml").replace("  save: 保存\n", "");
@@ -99,6 +104,6 @@ mod tests {
 
     #[test]
     fn every_language_has_a_locale_file_test() {
-        assert_eq!(locus_settings::LANGUAGES, &["en", "zh-TW", "zh-CN"]);
+        assert_eq!(locus_settings::LANGUAGES, &["en", "zh-TW", "zh-CN", "ja"]);
     }
 }

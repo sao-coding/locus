@@ -255,6 +255,7 @@ lang:
   en: English
   zh-TW: 繁體中文
   zh-CN: 简体中文
+  ja: 日本語
 views:
   tabs: 连接与标签页
   objects: 数据库对象

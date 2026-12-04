@@ -19,7 +19,8 @@
   <a href="#features">Features</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="README.zh-TW.md">繁體中文</a>
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
@@ -121,7 +122,7 @@ build.
 **Workspace**
 - Spaces: group connections and tabs, each with its own colors and icon
 - Vertical tabs; split the work area into up to 4 panes (`Ctrl+Shift+M` zooms one temporarily)
-- Command palette, query history, light / dark / system theme, English, 简体中文 and 繁體中文
+- Command palette, query history, light / dark / system theme, English, 简体中文, 繁體中文 and 日本語
 
 **Query**
 - SQL editor with syntax highlighting, find / replace, formatting, completion, and JOIN
