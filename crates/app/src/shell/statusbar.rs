@@ -125,10 +125,12 @@ impl Locus {
             Some(c) => {
                 let (st, label) = self.conn_state(&c.id, cx);
                 h_flex()
+                    .min_w_0()
                     .gap(px(scale::S6))
                     .items_center()
                     .child(
                         h_flex()
+                            .flex_none()
                             .gap(px(scale::S3))
                             .items_center()
                             .text_color(t.tx2)
@@ -145,6 +147,7 @@ impl Locus {
                         let can = locus_core::connection::activity::of(c.kind).is_some();
                         div()
                             .id("status-version")
+                            .flex_none()
                             .when(can, |d| {
                                 d.cursor_pointer()
                                     .hover(|h| h.text_color(t.tx))
@@ -155,25 +158,51 @@ impl Locus {
                             })
                             .child(v)
                     }))
-                    .children(
-                        match crate::redis::health(&c.id)
-                            .filter(|_| !locus_core::connection::engine::spec(c.kind).is_sql)
-                        {
-                            Some(h) => Some(match h.keys {
-                                Some(n) => t!(
-                                    "redis2.status_keys",
-                                    db = h.db,
-                                    n = locus_core::util::fmt::count(n)
-                                )
-                                .into_owned(),
-                                None => format!("DB {}", h.db),
-                            }),
-                            None => c.database.clone(),
-                        },
-                    )
+                    .children(Self::status_database(c).map(|(shown, full)| {
+                        // The only item here that can be long: it gives way so the
+                        // right side of the bar stays visible.
+                        div()
+                            .id("status-database")
+                            .min_w_0()
+                            .truncate()
+                            .when_some(full, |d, full| d.tooltip(tip(full)))
+                            .child(shown)
+                    }))
             }
             None => h_flex().child("—"),
         }
+    }
+
+    /// The database part of the status bar, and the full text for a tooltip when
+    /// it is shortened. A file database shows only the file name: the whole path
+    /// pushed the caret, encoding and row limit off the bar.
+    fn status_database(c: &SavedConnection) -> Option<(String, Option<String>)> {
+        if let Some(h) = crate::redis::health(&c.id)
+            .filter(|_| !locus_core::connection::engine::spec(c.kind).is_sql)
+        {
+            let shown = match h.keys {
+                Some(n) => t!(
+                    "redis2.status_keys",
+                    db = h.db,
+                    n = locus_core::util::fmt::count(n)
+                )
+                .into_owned(),
+                None => format!("DB {}", h.db),
+            };
+            return Some((shown, None));
+        }
+        let db = c.database.clone()?;
+        if !locus_core::connection::engine::spec(c.kind).uses_file_path {
+            return Some((db, None));
+        }
+        let name = std::path::Path::new(&db)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .filter(|n| *n != db);
+        Some(match name {
+            Some(n) => (n, Some(db)),
+            None => (db, None),
+        })
     }
 }
 
