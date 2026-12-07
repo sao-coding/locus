@@ -13,6 +13,7 @@
 //! `Affected` instead. A query that fails before it reaches the server sends
 //! only `Finished(Outcome::Failed)`.
 
+pub mod affected;
 mod batch;
 mod catalog;
 pub mod classify;

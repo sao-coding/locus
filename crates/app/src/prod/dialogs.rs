@@ -119,6 +119,7 @@ impl Locus {
         let first = Cell::new(true);
         let keyword = type_keyword.clone().unwrap_or_default();
         let prod = g.conn.env == Env::Prod;
+        let estimate = self.start_estimate(&g, window, cx);
         window.open_pop_dialog(cx, move |dialog, window, cx| {
             let t = crate::shell::theme::tokens(cx);
             if first.replace(false)
@@ -148,6 +149,12 @@ impl Locus {
                     t,
                     cx,
                 ));
+            }
+            if let Some(line) = estimate
+                .as_ref()
+                .and_then(|e| super::estimate::estimate_line(*e.borrow(), t))
+            {
+                body = body.child(line);
             }
             body = body.child(sql_preview(&g.preview, t, cx));
             if prod {

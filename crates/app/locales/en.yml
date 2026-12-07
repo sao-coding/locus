@@ -500,6 +500,10 @@ prod:
   confirm_title: "Confirm %{kw}"
   confirm_target: Target
   confirm_no_where: "No WHERE clause: this affects every row of the table."
+  estimate_counting: "Counting the rows that match…"
+  estimate_rows: "%{n} rows match."
+  estimate_none: "No rows match: nothing will change."
+  estimate_slow: "Still counting after %{s} s, so the count was stopped."
   confirm_multi: "%{n} writing statements: %{kws}"
   confirm_type: "Type %{kw} to enable the button"
   confirm_btn: "Run %{kw}"

@@ -4,6 +4,7 @@
 //! The decisions themselves are `locus_core::connection::guard` (pure, unit-tested); the log is
 //! `locus_core::connection::audit`.
 mod dialogs;
+mod estimate;
 mod gate;
 #[cfg(test)]
 pub(crate) use gate::TEST_AUDIT;

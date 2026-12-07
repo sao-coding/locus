@@ -500,6 +500,10 @@ prod:
   confirm_title: "確認執行 %{kw}"
   confirm_target: 目標
   confirm_no_where: "沒有 WHERE 條件 — 會影響整張資料表。"
+  estimate_counting: "正在計算符合的資料…"
+  estimate_rows: "符合的資料：%{n} 列"
+  estimate_none: "沒有符合的資料，執行後不會改到任何一列。"
+  estimate_slow: "超過 %{s} 秒還沒算完，已停止計算。"
   confirm_multi: "%{n} 個寫入語句：%{kws}"
   confirm_type: "輸入 %{kw} 以啟用按鈕"
   confirm_btn: "執行 %{kw}"
