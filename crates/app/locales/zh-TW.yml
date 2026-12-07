@@ -167,6 +167,12 @@ grid:
   set_null: 設為 NULL
   add_row: 新增一列
   delete_row: 刪除／還原這一列
+  delete_rows: "刪除 %{n} 列"
+  restore_rows: "還原 %{n} 列"
+  rows_picked: "已選 %{n} 列"
+  rows_pick_hint: 在列號上按 Shift 選一段，按 Ctrl 加選或取消。
+  copy_rows: 複製
+  clear_pick: 取消選取
 viewer:
   empty: "（空）"
   title: "%{column} 的內容"
@@ -182,13 +188,15 @@ edit:
   ro_oracle: 尚未支援編輯 Oracle 結果（唯讀）。
   ro_catalog_error: "無法讀取資料表的主鍵（%{msg}）。"
   editable_hint: "可編輯：雙擊或按 F2 編輯儲存格，按右鍵有更多選項。"
-  pending: "%{n} 項待套用的變更"
+  count_edited: "修改 %{n} 列"
+  count_deleted: "刪除 %{n} 列"
+  count_added: "新增 %{n} 列"
   preview: 預覽 SQL
   preview_title: 套用時會執行的陳述式
   preview_note: 在同一個交易中執行。值以繫結參數傳送（列在每個陳述式後面），不會直接貼進 SQL。
-  apply: 套用
+  apply_n: "套用 %{n} 項變更"
   applying: 套用中…
-  discard: 捨棄
+  discard: 全部復原
   err_statement: "第 %{n} 個陳述式失敗：%{msg}"
   err_rows: "第 %{n} 個陳述式會影響 %{rows} 列，而不是剛好一列。"
   err_cancelled: 陳述式已被取消。

@@ -167,6 +167,12 @@ grid:
   set_null: Set NULL
   add_row: Add row
   delete_row: Delete / restore row
+  delete_rows: "Delete %{n} rows"
+  restore_rows: "Restore %{n} rows"
+  rows_picked: "%{n} rows selected"
+  rows_pick_hint: Shift+click a row number to select a run, Ctrl+click to add or remove one.
+  copy_rows: Copy
+  clear_pick: Clear selection
 viewer:
   empty: "(empty)"
   title: "Value of %{column}"
@@ -182,13 +188,15 @@ edit:
   ro_oracle: editing Oracle results is not supported yet (read-only).
   ro_catalog_error: "could not read the table's keys (%{msg})."
   editable_hint: "Editable: double-click or F2 edits a cell, right-click for more."
-  pending: "%{n} pending changes"
+  count_edited: "%{n} edited"
+  count_deleted: "%{n} deleted"
+  count_added: "%{n} added"
   preview: Preview SQL
   preview_title: Statements Apply will run
   preview_note: One transaction. Values are sent as bound parameters (shown after each statement), never pasted into the SQL.
-  apply: Apply
+  apply_n: "Apply %{n} changes"
   applying: Applying…
-  discard: Discard
+  discard: Discard all
   err_statement: "Statement %{n} failed: %{msg}"
   err_rows: "Statement %{n} would change %{rows} rows instead of exactly one."
   err_cancelled: The statement was cancelled.

@@ -20,12 +20,15 @@ mod export;
 mod menu;
 mod nav;
 mod render;
+mod rowsel;
 mod sortcmp;
 mod stats;
 mod view;
 
 pub use menu::grid_menu;
 pub use nav::{FkCtx, GridUp, NavItem};
+pub use rowsel::GUTTER_W;
+use rowsel::RowSel;
 
 /// Longest prefix of a cell drawn in the grid; the full value stays in the
 /// result set (the value viewer shows all of it).
@@ -54,13 +57,20 @@ pub struct Staged {
 
 impl Staged {
     pub fn count(&self) -> usize {
-        let edited_rows: BTreeSet<usize> = self
+        let (edited, deleted, added) = self.counts();
+        edited + deleted + added
+    }
+
+    /// Rows edited, deleted and added, for the bar above the grid.
+    pub fn counts(&self) -> (usize, usize, usize) {
+        let edited = self
             .cells
             .keys()
             .map(|(r, _)| *r)
             .filter(|r| !self.deleted.contains(r))
-            .collect();
-        edited_rows.len() + self.new_rows.len() + self.deleted.len()
+            .collect::<BTreeSet<_>>()
+            .len();
+        (edited, self.deleted.len(), self.new_rows.len())
     }
 }
 
@@ -99,6 +109,8 @@ pub struct ResultGrid {
     pub filter_text: String,
     scan_pos: usize,
     dragging: bool,
+    /// Whole rows picked in the row-number gutter (`rowsel.rs`).
+    rowsel: RowSel,
     /// Column of the last right click (set from `TableEvent::RightClickedCell`): the delegate cannot read its own entity while the table builds the menu.
     pub right_col: usize,
     /// Foreign-key navigation: the single source table of the result and its keys.
@@ -150,6 +162,7 @@ impl ResultGrid {
             filter_text: String::new(),
             scan_pos: 0,
             dragging: false,
+            rowsel: RowSel::default(),
             right_col: 0,
             fk: None,
             on_up: None,
@@ -190,6 +203,7 @@ impl ResultGrid {
         self.staged = Staged::default();
         self.editing = None;
         self.fk = None;
+        self.rowsel = RowSel::default();
         self.sel_job = None;
         self.sel_task = None;
         self.sel_summary = None;
@@ -305,6 +319,8 @@ impl ResultGrid {
                 let i = r - self.view_rows();
                 if i < self.staged.new_rows.len() {
                     self.staged.new_rows.remove(i);
+                    // New rows after it moved up one: their selection would point at the wrong rows.
+                    self.clear_row_selection();
                 }
             }
         }
@@ -313,6 +329,7 @@ impl ResultGrid {
     pub fn discard(&mut self) {
         self.staged = Staged::default();
         self.editing = None;
+        self.clear_row_selection();
     }
 
     /// The statements Apply runs, in order: DELETE, UPDATE, INSERT. Values are

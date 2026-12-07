@@ -87,15 +87,20 @@ impl QueryTab {
             ),
         });
         let staged = g.staged.count();
+        let counts = g.staged.counts();
         let ro = g.read_only_reason.clone();
         let editable = g.editable();
         let no_new_rows = g.staged.new_rows.is_empty();
+        let picked = g.rows_selected();
+        let picked_deleted = g.selection_all_deleted();
         let mut col = v_flex().size_full();
         if let Some((text, color)) = note {
             col = col.child(line_bar("note", IconName::Info, text, color, cx));
         }
         col = col.children(self.render_chips(cx));
-        if ro.is_none() && editable && staged == 0 && self.ap.error.is_none() {
+        if picked > 0 {
+            col = col.child(self.render_row_pick(picked, picked_deleted, editable, cx));
+        } else if ro.is_none() && editable && staged == 0 && self.ap.error.is_none() {
             col = col.child(
                 h_flex()
                     .id("editable")
@@ -115,27 +120,11 @@ impl QueryTab {
                             .truncate()
                             .child(t!("edit.editable_hint").to_string()),
                     )
-                    .child(
-                        Button::new("add-row")
-                            .small()
-                            .ghost()
-                            .icon(IconName::Plus)
-                            .label(t!("grid.add_row").to_string())
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(t) = this.current_table() {
-                                    t.update(cx, |t, cx| {
-                                        let r = t.delegate_mut().add_row();
-                                        t.scroll_to_row(r, cx);
-                                        cx.notify();
-                                    });
-                                }
-                                cx.notify();
-                            })),
-                    ),
+                    .child(self.add_row_button(cx)),
             );
         }
         if editable && (staged > 0 || self.ap.error.is_some()) {
-            col = col.child(self.render_pending(staged, cx));
+            col = col.child(self.render_pending(counts, cx));
         }
         let body = if r.rows == 0 && no_new_rows && r.note == Some(Note::Cancelled) {
             empty(t!("results.cancelled_empty").into_owned(), cx)
@@ -149,101 +138,6 @@ impl QueryTab {
         col.child(Self::grid_actions(div().flex_1().min_h_0(), cx).child(body))
             .children(pager)
             .into_any_element()
-    }
-
-    pub(super) fn render_pending(&self, staged: usize, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme().clone();
-        v_flex()
-            .id("pending")
-            .flex_none()
-            .px(px(sc::S5))
-            .py(px(sc::S2))
-            .gap(px(sc::S2))
-            .bg(theme.warning.opacity(0.10))
-            .border_b_1()
-            .border_color(theme.border)
-            .child(
-                h_flex()
-                    .gap(px(sc::S4))
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(sc::TX_BASE))
-                            .font_medium()
-                            .truncate()
-                            .child(t!("edit.pending", n = staged.to_string()).to_string()),
-                    )
-                    .child(
-                        Button::new("add-row")
-                            .small()
-                            .ghost()
-                            .icon(IconName::Plus)
-                            .tooltip(t!("grid.add_row").to_string())
-                            .disabled(self.ap.applying)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(t) = this.current_table() {
-                                    t.update(cx, |t, cx| {
-                                        let r = t.delegate_mut().add_row();
-                                        t.scroll_to_row(r, cx);
-                                        cx.notify();
-                                    });
-                                }
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("preview")
-                            .small()
-                            .ghost()
-                            .label(t!("edit.preview").to_string())
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.preview_edits(window, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("discard")
-                            .small()
-                            .label(t!("edit.discard").to_string())
-                            .disabled(self.ap.applying)
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(t) = this.current_table() {
-                                    t.update(cx, |t, cx| {
-                                        t.delegate_mut().discard();
-                                        cx.notify();
-                                    });
-                                }
-                                this.ap.error = None;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("apply")
-                            .small()
-                            .primary()
-                            .label(
-                                if self.ap.applying {
-                                    t!("edit.applying")
-                                } else {
-                                    t!("edit.apply")
-                                }
-                                .to_string(),
-                            )
-                            .disabled(self.ap.applying || staged == 0)
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(TabEvent::ApplyRequest))),
-                    ),
-            )
-            .when_some(self.ap.error.clone(), |v, e| {
-                v.child(
-                    div()
-                        .id("apply-error")
-                        .text_size(px(sc::TX_BASE))
-                        .text_color(theme.danger)
-                        .whitespace_normal()
-                        .child(e),
-                )
-            })
     }
 
     pub(super) fn render_messages(&self, cx: &mut Context<Self>) -> AnyElement {

@@ -472,9 +472,12 @@ impl QueryTab {
                     });
                 }));
             }
+            // Whole rows are picked in the grid's own row-number gutter (`rowsel.rs`), which
+            // takes the place of the table's narrow row header.
             TableState::new(g, window, cx)
                 .cell_selectable(true)
-                .row_selectable(true)
+                .row_header(false)
+                .row_selectable(false)
         });
         let sub = cx.subscribe_in(
             &table,
@@ -485,9 +488,10 @@ impl QueryTab {
                     let weak = table.downgrade();
                     table.update(cx, |t, _| t.delegate_mut().right_col = c);
                     let editable = table.read(cx).delegate().editable();
+                    let picked = table.read(cx).delegate().menu_picked(r);
                     let nav = table.read(cx).delegate().nav_items(r, c);
                     let menu = PopupMenu::build(window, cx, move |m, _, _| {
-                        crate::results::grid::grid_menu(weak, r, c, editable, nav, m)
+                        crate::results::grid::grid_menu(weak, r, c, editable, picked, nav, m)
                     });
                     let pos = window.mouse_position();
                     menu.read(cx).focus_handle(cx).focus(window, cx);

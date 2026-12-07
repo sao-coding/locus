@@ -126,16 +126,40 @@ impl TableDelegate for ResultGrid {
             .children(menu)
     }
 
+    fn render_header(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        // The table adds the column headers after this: the cell above the row numbers.
+        let tk = crate::shell::theme::tokens(cx);
+        div().id("header").child(
+            div()
+                .flex_none()
+                .w(px(GUTTER_W))
+                .h_full()
+                .border_r_1()
+                .border_color(tk.ln),
+        )
+    }
+
     fn render_tr(
         &mut self,
         r: usize,
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
-        let theme = cx.theme();
-        let row = div().id(("row", r));
+        let theme = cx.theme().clone();
+        let tk = crate::shell::theme::tokens(cx);
+        // The table adds the cells after this child, so the row number stays at the left
+        // edge while the cells scroll sideways.
+        let row = div().id(("row", r)).child(self.render_gutter(r, cx));
+        if self.row_selected(r) {
+            return row.bg(tk.sel);
+        }
         match self.source_row(r) {
-            None => row.bg(theme.success.opacity(0.14)),
+            None if r < self.rows_count_all() => row.bg(theme.success.opacity(0.14)),
+            None => row,
             Some(src) if self.staged.deleted.contains(&src) => {
                 row.bg(theme.danger.opacity(0.14)).line_through()
             }
@@ -244,6 +268,7 @@ impl TableDelegate for ResultGrid {
                 MouseButton::Left,
                 cx.listener(move |t, ev: &MouseDownEvent, _, cx| {
                     let g = t.delegate_mut();
+                    g.clear_row_selection();
                     if ev.modifiers.shift
                         && let Some((a, _)) = g.range
                     {
@@ -328,6 +353,7 @@ impl TableDelegate for ResultGrid {
             r,
             self.right_col,
             self.editable(),
+            self.menu_picked(r),
             self.nav_items(r, self.right_col),
             menu,
         )
@@ -349,6 +375,65 @@ impl TableDelegate for ResultGrid {
 
     fn cell_text(&self, r: usize, c: usize, _: &App) -> String {
         self.value(r, c).unwrap_or_default()
+    }
+}
+
+impl ResultGrid {
+    /// Row number at the left of row `r`: click, Shift+click, Ctrl+click and drag
+    /// pick whole rows (`rowsel.rs`). Empty for the filler rows under the last one.
+    fn render_gutter(&self, r: usize, cx: &mut Context<TableState<Self>>) -> Stateful<Div> {
+        let tk = crate::shell::theme::tokens(cx);
+        let cell = div()
+            .id(("gutter", r))
+            .flex_none()
+            .w(px(GUTTER_W))
+            .h_full()
+            .px(px(crate::shell::scale::S3))
+            .flex()
+            .items_center()
+            .justify_end()
+            .border_r_1()
+            .border_color(tk.ln)
+            .text_size(px(crate::shell::scale::TX_XS))
+            .font_family(cx.theme().mono_font_family.clone());
+        if r >= self.rows_count_all() {
+            return cell;
+        }
+        let selected = self.row_selected(r);
+        let label = match self.source_row(r) {
+            Some(_) => (self.page.map(|(s, _)| s).unwrap_or(0) + r + 1).to_string(),
+            None => "+".into(),
+        };
+        cell.cursor_pointer()
+            .text_color(if selected { tk.tx } else { tk.tx3 })
+            .when(selected, |d| d.font_weight(FontWeight::SEMIBOLD))
+            .hover(|d| d.text_color(tk.tx))
+            .child(label)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |t, ev: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let ctrl = ev.modifiers.control || ev.modifiers.platform;
+                    t.delegate_mut().click_row(r, ev.modifiers.shift, ctrl);
+                    // The table takes the keys (Delete, Ctrl+C) after a row pick too.
+                    t.focus_handle(cx).focus(window, cx);
+                    cx.notify();
+                }),
+            )
+            .on_mouse_move(cx.listener(move |t, ev: &MouseMoveEvent, _, cx| {
+                let g = t.delegate_mut();
+                if ev.pressed_button == Some(MouseButton::Left) {
+                    if g.drag_row(r) {
+                        cx.notify();
+                    }
+                } else {
+                    g.end_row_drag();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|t, _, _, _| t.delegate_mut().end_row_drag()),
+            )
     }
 }
 

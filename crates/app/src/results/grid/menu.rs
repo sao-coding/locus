@@ -1,11 +1,14 @@
 use super::*;
 
-/// The grid's context menu for display row `r`, column `col`.
+/// The grid's context menu for display row `r`, column `col`. `picked` is the
+/// number of rows picked in the gutter when `r` is one of them (0 otherwise): the
+/// row items then act on all of them.
 pub fn grid_menu(
     me: WeakEntity<TableState<ResultGrid>>,
     r: usize,
     col: usize,
     editable: bool,
+    picked: usize,
     nav: Vec<NavItem>,
     menu: PopupMenu,
 ) -> PopupMenu {
@@ -43,21 +46,25 @@ pub fn grid_menu(
             None,
             |g, r, _, _, cx| {
                 let n = g.rs.columns().len();
-                cx.write_to_clipboard(ClipboardItem::new_string(g.copy_rows_tsv(&[r], 0..n)))
+                cx.write_to_clipboard(ClipboardItem::new_string(
+                    g.copy_rows_tsv(&g.menu_rows(r), 0..n),
+                ))
             },
         ))
         .item(item(
             t!("grid.copy_csv").into_owned(),
             None,
             |g, r, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(g.copy_rows_csv(&[r])))
+                cx.write_to_clipboard(ClipboardItem::new_string(g.copy_rows_csv(&g.menu_rows(r))))
             },
         ))
         .item(item(
             t!("grid.copy_insert").into_owned(),
             None,
             |g, r, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(g.copy_rows_insert(&[r])))
+                cx.write_to_clipboard(ClipboardItem::new_string(
+                    g.copy_rows_insert(&g.menu_rows(r)),
+                ))
             },
         ))
         .separator()
@@ -122,16 +129,22 @@ pub fn grid_menu(
             .separator()
             .item({
                 let me = me.clone();
-                crate::shell::menu::danger(
-                    t!("grid.delete_row").into_owned(),
-                    None,
-                    move |_, cx| {
-                        let _ = me.update(cx, |t, cx| {
-                            t.delegate_mut().toggle_delete(r);
-                            cx.notify();
-                        });
-                    },
-                )
+                let label = if picked > 1 {
+                    t!("grid.delete_rows", n = picked.to_string()).into_owned()
+                } else {
+                    t!("grid.delete_row").into_owned()
+                };
+                crate::shell::menu::row(label, None, Some("Del"), true, move |_, cx| {
+                    let _ = me.update(cx, |t, cx| {
+                        let g = t.delegate_mut();
+                        if picked > 1 {
+                            g.delete_selected();
+                        } else {
+                            g.toggle_delete(r);
+                        }
+                        cx.notify();
+                    });
+                })
             });
     }
     menu
