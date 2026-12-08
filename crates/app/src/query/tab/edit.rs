@@ -364,7 +364,8 @@ impl QueryTab {
         let Some(table) = self.grid_for_keys(window, cx) else {
             return false;
         };
-        if let Some(text) = table.read(cx).delegate().copy_range() {
+        let g = table.read(cx).delegate();
+        if let Some(text) = g.copy_selected_rows().or_else(|| g.copy_range()) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
             return true;
         }
@@ -408,6 +409,23 @@ impl QueryTab {
             t.scroll_to_row(end.0, cx);
             cx.notify();
         });
+        true
+    }
+
+    /// Delete: mark the rows picked in the row-number gutter for deletion (or restore them).
+    pub(super) fn grid_delete_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(table) = self.grid_for_keys(window, cx) else {
+            return false;
+        };
+        let g = table.read(cx).delegate();
+        if !g.editable() || g.rows_selected() == 0 || self.ap.applying {
+            return false;
+        }
+        table.update(cx, |t, cx| {
+            t.delegate_mut().delete_selected();
+            cx.notify();
+        });
+        cx.notify();
         true
     }
 
@@ -465,6 +483,10 @@ impl QueryTab {
             }))
             .on_action(cx.listener(|this, _: &act::GridEdit, w, cx| {
                 let h = this.grid_edit(w, cx);
+                done(h, cx)
+            }))
+            .on_action(cx.listener(|this, _: &act::GridDeleteRows, w, cx| {
+                let h = this.grid_delete_rows(w, cx);
                 done(h, cx)
             }))
     }

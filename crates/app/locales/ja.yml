@@ -167,6 +167,13 @@ grid:
   set_null: NULL にする
   add_row: 行を追加
   delete_row: 行を削除 / 復元
+  delete_rows: "%{n} 行を削除"
+  restore_rows: "%{n} 行を復元"
+  rows_picked: "%{n} 行を選択中"
+  rows_picked_hidden: "%{n} 行を選択中（うち %{m} 行は別のページかフィルターで非表示）"
+  rows_pick_hint: 行番号を Shift+クリックで範囲選択、Ctrl+クリックで追加・解除。
+  copy_rows: コピー
+  clear_pick: 選択を解除
 viewer:
   empty: "(空)"
   title: "%{column} の値"
@@ -182,13 +189,15 @@ edit:
   ro_oracle: Oracle の結果の編集はまだサポートされていません（読み取り専用）。
   ro_catalog_error: "テーブルのキーを読み取れませんでした (%{msg})。"
   editable_hint: "編集可能：ダブルクリックまたは F2 でセルを編集、右クリックでその他の操作。"
-  pending: "保留中の変更 %{n} 件"
+  count_edited: "変更 %{n} 行"
+  count_deleted: "削除 %{n} 行"
+  count_added: "追加 %{n} 行"
   preview: SQL をプレビュー
   preview_title: 適用で実行される文
   preview_note: 1 つのトランザクションで実行されます。値はバインドパラメーターとして送信され（各文の後に表示）、SQL に直接埋め込まれることはありません。
-  apply: 適用
+  apply_n: "%{n} 件の変更を適用"
   applying: 適用中…
-  discard: 破棄
+  discard: すべて元に戻す
   err_statement: "文 %{n} が失敗しました：%{msg}"
   err_rows: "文 %{n} は、ちょうど 1 行ではなく %{rows} 行を変更してしまいます。"
   err_cancelled: 文はキャンセルされました。

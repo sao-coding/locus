@@ -465,6 +465,7 @@ fn split_statements(sql: &str) -> Vec<std::ops::Range<usize>> {
 // ---- rendering ---------------------------------------------------------------
 mod colview;
 mod edit;
+mod editbar;
 mod paging;
 mod render;
 mod run;

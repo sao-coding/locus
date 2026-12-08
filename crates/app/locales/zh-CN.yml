@@ -167,6 +167,13 @@ grid:
   set_null: 设为 NULL
   add_row: 新增一行
   delete_row: 删除／还原这一行
+  delete_rows: "删除 %{n} 行"
+  restore_rows: "还原 %{n} 行"
+  rows_picked: "已选 %{n} 行"
+  rows_picked_hidden: "已选 %{n} 行（其中 %{m} 行在其他页或被筛选隐藏）"
+  rows_pick_hint: 在行号上按 Shift 选一段，按 Ctrl 加选或取消。
+  copy_rows: 复制
+  clear_pick: 取消选择
 viewer:
   empty: "（空）"
   title: "%{column} 的内容"
@@ -182,13 +189,15 @@ edit:
   ro_oracle: 暂不支持编辑 Oracle 结果（只读）。
   ro_catalog_error: "无法读取表的主键（%{msg}）。"
   editable_hint: "可编辑：双击或按 F2 编辑单元格，右键有更多选项。"
-  pending: "%{n} 项待应用的更改"
+  count_edited: "修改 %{n} 行"
+  count_deleted: "删除 %{n} 行"
+  count_added: "新增 %{n} 行"
   preview: 预览 SQL
   preview_title: 应用时会执行的语句
   preview_note: 在同一个事务中执行。值以绑定参数传递（列在每条语句后面），不会直接拼进 SQL。
-  apply: 应用
+  apply_n: "应用 %{n} 项更改"
   applying: 应用中…
-  discard: 放弃
+  discard: 全部撤销
   err_statement: "第 %{n} 条语句失败：%{msg}"
   err_rows: "第 %{n} 条语句会影响 %{rows} 行，而不是恰好一行。"
   err_cancelled: 语句已被取消。
