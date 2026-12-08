@@ -28,7 +28,7 @@ mod view;
 pub use menu::grid_menu;
 pub use nav::{FkCtx, GridUp, NavItem};
 pub use rowsel::GUTTER_W;
-use rowsel::RowSel;
+use rowsel::{RowId, RowSel};
 
 /// Longest prefix of a cell drawn in the grid; the full value stays in the
 /// result set (the value viewer shows all of it).

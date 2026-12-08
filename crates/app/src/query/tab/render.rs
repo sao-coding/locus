@@ -92,6 +92,11 @@ impl QueryTab {
         let editable = g.editable();
         let no_new_rows = g.staged.new_rows.is_empty();
         let picked = g.rows_selected();
+        let picked_hidden = if picked > 0 {
+            g.rows_selected_hidden()
+        } else {
+            0
+        };
         let picked_deleted = g.selection_all_deleted();
         let mut col = v_flex().size_full();
         if let Some((text, color)) = note {
@@ -99,7 +104,13 @@ impl QueryTab {
         }
         col = col.children(self.render_chips(cx));
         if picked > 0 {
-            col = col.child(self.render_row_pick(picked, picked_deleted, editable, cx));
+            col = col.child(self.render_row_pick(
+                picked,
+                picked_hidden,
+                picked_deleted,
+                editable,
+                cx,
+            ));
         } else if ro.is_none() && editable && staged == 0 && self.ap.error.is_none() {
             col = col.child(
                 h_flex()

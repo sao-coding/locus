@@ -170,6 +170,7 @@ grid:
   delete_rows: "Delete %{n} rows"
   restore_rows: "Restore %{n} rows"
   rows_picked: "%{n} rows selected"
+  rows_picked_hidden: "%{n} rows selected (%{m} not on screen: other pages or filtered out)"
   rows_pick_hint: Shift+click a row number to select a run, Ctrl+click to add or remove one.
   copy_rows: Copy
   clear_pick: Clear selection

@@ -47,7 +47,7 @@ pub fn grid_menu(
             |g, r, _, _, cx| {
                 let n = g.rs.columns().len();
                 cx.write_to_clipboard(ClipboardItem::new_string(
-                    g.copy_rows_tsv(&g.menu_rows(r), 0..n),
+                    g.copy_ids_tsv(&g.menu_rows(r), 0..n),
                 ))
             },
         ))
@@ -55,7 +55,7 @@ pub fn grid_menu(
             t!("grid.copy_csv").into_owned(),
             None,
             |g, r, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(g.copy_rows_csv(&g.menu_rows(r))))
+                cx.write_to_clipboard(ClipboardItem::new_string(g.copy_ids_csv(&g.menu_rows(r))))
             },
         ))
         .item(item(
@@ -63,7 +63,7 @@ pub fn grid_menu(
             None,
             |g, r, _, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(
-                    g.copy_rows_insert(&g.menu_rows(r)),
+                    g.copy_ids_insert(&g.menu_rows(r)),
                 ))
             },
         ))

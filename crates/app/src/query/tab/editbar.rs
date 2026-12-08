@@ -23,11 +23,13 @@ impl QueryTab {
             }))
     }
 
-    /// `n` rows picked in the gutter. `all_deleted`: they are all marked for
-    /// deletion already, so the button restores them.
+    /// `n` rows picked in the gutter, `hidden` of them off screen (another page or
+    /// filtered out). `all_deleted`: they are all marked for deletion already, so
+    /// the button restores them.
     pub(super) fn render_row_pick(
         &self,
         n: usize,
+        hidden: usize,
         all_deleted: bool,
         editable: bool,
         cx: &mut Context<Self>,
@@ -50,7 +52,16 @@ impl QueryTab {
                     .flex_none()
                     .text_size(px(sc::TX_BASE))
                     .font_medium()
-                    .child(t!("grid.rows_picked", n = count.clone()).to_string()),
+                    .child(if hidden > 0 {
+                        t!(
+                            "grid.rows_picked_hidden",
+                            n = count.clone(),
+                            m = hidden.to_string()
+                        )
+                        .to_string()
+                    } else {
+                        t!("grid.rows_picked", n = count.clone()).to_string()
+                    }),
             )
             .child(
                 div()

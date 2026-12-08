@@ -15,11 +15,36 @@ impl ResultGrid {
         self.value(r, c).unwrap_or_default()
     }
 
+    /// Display rows as row ids (filler rows under the last one are skipped).
+    fn ids_of(&self, rows: &[usize]) -> Vec<RowId> {
+        rows.iter().filter_map(|&r| self.row_id(r)).collect()
+    }
+
+    /// Value as shown now of a row given by id, wherever it is (another page, or
+    /// hidden by the filter): staged edit over the stored one. `None` = NULL.
+    pub(super) fn value_id(&self, id: RowId, c: usize) -> Option<String> {
+        match id {
+            RowId::Src(src) => match self.staged.cells.get(&(src, c)) {
+                Some(v) => v.clone(),
+                None => cell_string(self.rs.cell(src, c)),
+            },
+            RowId::New(i) => self
+                .staged
+                .new_rows
+                .get(i)
+                .and_then(|row| row[c].clone().flatten()),
+        }
+    }
+
     pub fn copy_rows_tsv(&self, rows: &[usize], cols: std::ops::Range<usize>) -> String {
-        rows.iter()
-            .map(|&r| {
+        self.copy_ids_tsv(&self.ids_of(rows), cols)
+    }
+
+    pub fn copy_ids_tsv(&self, ids: &[RowId], cols: std::ops::Range<usize>) -> String {
+        ids.iter()
+            .map(|&id| {
                 cols.clone()
-                    .map(|c| Self::tsv_field(self.value(r, c)))
+                    .map(|c| Self::tsv_field(self.value_id(id, c)))
                     .collect::<Vec<_>>()
                     .join("\t")
             })
@@ -27,7 +52,7 @@ impl ResultGrid {
             .join("\r\n")
     }
 
-    pub fn copy_rows_csv(&self, rows: &[usize]) -> String {
+    pub fn copy_ids_csv(&self, ids: &[RowId]) -> String {
         let n = self.rs.columns().len();
         let head = self
             .rs
@@ -37,10 +62,10 @@ impl ResultGrid {
             .collect::<Vec<_>>()
             .join(",");
         let mut out = vec![head];
-        for &r in rows {
+        for &id in ids {
             out.push(
                 (0..n)
-                    .map(|c| csv_field(self.value(r, c)))
+                    .map(|c| csv_field(self.value_id(id, c)))
                     .collect::<Vec<_>>()
                     .join(","),
             );
@@ -48,7 +73,7 @@ impl ResultGrid {
         out.join("\r\n")
     }
 
-    pub fn copy_rows_insert(&self, rows: &[usize]) -> String {
+    pub fn copy_ids_insert(&self, ids: &[RowId]) -> String {
         let cols = self
             .rs
             .columns()
@@ -56,22 +81,17 @@ impl ResultGrid {
             .map(|c| format!("`{}`", c.name.replace('`', "``")))
             .collect::<Vec<_>>()
             .join(", ");
-        rows.iter()
-            .map(|&r| {
+        ids.iter()
+            .map(|&id| {
                 let vals = (0..self.rs.columns().len())
-                    .map(|c| match self.source_row(r).map(|s| self.rs.cell(s, c)) {
-                        Some(Cell::Bytes(b))
-                            if !self
-                                .staged
-                                .cells
-                                .contains_key(&(self.source_row(r).unwrap(), c)) =>
-                        {
-                            hex(b, usize::MAX)
+                    .map(|c| match id {
+                        RowId::Src(s) if !self.staged.cells.contains_key(&(s, c)) => {
+                            match self.rs.cell(s, c) {
+                                Cell::Bytes(b) => hex(b, usize::MAX),
+                                _ => sql_literal(self.value_id(id, c)),
+                            }
                         }
-                        _ => match self.value(r, c) {
-                            None => "NULL".into(),
-                            Some(s) => format!("'{}'", s.replace('\\', "\\\\").replace('\'', "''")),
-                        },
+                        _ => sql_literal(self.value_id(id, c)),
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
@@ -83,7 +103,17 @@ impl ResultGrid {
             .collect::<Vec<_>>()
             .join("\r\n")
     }
+}
 
+/// A value of "copy as INSERT": NULL or a quoted string.
+fn sql_literal(v: Option<String>) -> String {
+    match v {
+        None => "NULL".into(),
+        Some(s) => format!("'{}'", s.replace('\\', "\\\\").replace('\'', "''")),
+    }
+}
+
+impl ResultGrid {
     /// Full text of a cell for the value viewer (binary as complete hex).
     pub fn full_text(&self, r: usize, c: usize) -> Option<String> {
         if let Some(src) = self.source_row(r)

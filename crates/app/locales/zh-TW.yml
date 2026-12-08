@@ -170,6 +170,7 @@ grid:
   delete_rows: "刪除 %{n} 列"
   restore_rows: "還原 %{n} 列"
   rows_picked: "已選 %{n} 列"
+  rows_picked_hidden: "已選 %{n} 列（其中 %{m} 列在其他頁或被篩選隱藏）"
   rows_pick_hint: 在列號上按 Shift 選一段，按 Ctrl 加選或取消。
   copy_rows: 複製
   clear_pick: 取消選取

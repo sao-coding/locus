@@ -170,6 +170,7 @@ grid:
   delete_rows: "%{n} 行を削除"
   restore_rows: "%{n} 行を復元"
   rows_picked: "%{n} 行を選択中"
+  rows_picked_hidden: "%{n} 行を選択中（うち %{m} 行は別のページかフィルターで非表示）"
   rows_pick_hint: 行番号を Shift+クリックで範囲選択、Ctrl+クリックで追加・解除。
   copy_rows: コピー
   clear_pick: 選択を解除
