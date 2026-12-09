@@ -2,11 +2,11 @@
 //! Statistics), the row filter, "Copy as", the Query Plan and Statistics
 //! panes, and the Explain run. State lives in `ResultsUi` inside `QueryTab`.
 
+use crate::menu::{DropdownMenu as _, PopupMenuItem};
 use crate::query::tab::{MsgKind, QueryTab};
 use crate::shell::scale::*;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::table::{TableSelection, TableState};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;

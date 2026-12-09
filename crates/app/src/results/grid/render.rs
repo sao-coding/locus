@@ -350,22 +350,16 @@ impl TableDelegate for ResultGrid {
             .into_any_element()
     }
 
+    /// The table's own row menu stays empty: the grid selects cells, so a right click emits
+    /// `TableEvent::RightClickedCell` and the query tab opens [`grid_menu`] itself.
     fn context_menu(
         &mut self,
-        r: usize,
-        menu: PopupMenu,
+        _: usize,
+        menu: gpui_kit::component::menu::PopupMenu,
         _: &mut Window,
-        cx: &mut Context<TableState<Self>>,
-    ) -> PopupMenu {
-        grid_menu(
-            cx.entity().downgrade(),
-            r,
-            self.right_col,
-            self.editable(),
-            self.menu_picked(r),
-            self.nav_items(r, self.right_col),
-            menu,
-        )
+        _: &mut Context<TableState<Self>>,
+    ) -> gpui_kit::component::menu::PopupMenu {
+        menu
     }
 
     fn render_empty(

@@ -5,8 +5,8 @@
 //! around it.
 
 use super::grid::{GridUp, ResultGrid};
+use crate::menu::{PopupMenu, PopupMenuItem};
 use crate::redis::{Field, prompt};
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{TableSelection, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;

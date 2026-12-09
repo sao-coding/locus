@@ -41,12 +41,10 @@ pub(crate) mod welcome;
 // `crate::palette`, ...) extend `Locus` with `use crate::shell::*;`.
 
 pub(crate) use crate::connections::form::{ConnForm, ConnFormEvent};
+pub(crate) use crate::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 pub(crate) use crate::query::tab::{QueryTab, RunMode, TabEvent};
 pub(crate) use gpui_kit::component::button::{Button, ButtonVariants as _};
 pub(crate) use gpui_kit::component::input::{Input, InputEvent, InputState};
-pub(crate) use gpui_kit::component::menu::{
-    ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem,
-};
 pub(crate) use gpui_kit::component::resizable::{
     ResizableState, h_resizable, resizable_panel, v_resizable,
 };

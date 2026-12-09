@@ -14,9 +14,9 @@ mod render;
 mod state;
 
 use super::meta;
+use crate::menu::PopupMenu;
 use crate::query::tab::{QueryTab, TabEvent, empty};
 use er_diagram::{Density, Depth, EdgeStyle, ErDiagram, ErDiagramEvent, Scope};
-use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::*;
 use locus_core::connection::db::DbObjectKind;
 use locus_core::query::status::error_title;

@@ -2,13 +2,13 @@
 //! Messages), its own run status and its own query task. Tabs keep streaming
 //! while another tab is in front; switching Space or pane never stops them.
 
+use crate::menu::PopupMenu;
 use crate::query::editor::SqlEditor;
 use crate::query::export::ExportJob;
 use crate::query::status::RunStatus;
 use crate::results::grid::{EditTarget, ResultGrid, open_viewer, param_text, truncate_batch};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Editor;
-use gpui_kit::component::menu::PopupMenu;
 use locus_core::connection::db::{
     Canceller, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions,
 };

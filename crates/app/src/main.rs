@@ -15,6 +15,7 @@ mod git;
 mod history;
 mod import;
 mod mcp;
+mod menu;
 mod palette;
 mod panels;
 mod prod;
@@ -145,6 +146,7 @@ fn main() {
         .with_assets(shell::icons::AppAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            menu::init(cx);
             shell::style::watch_menus(cx);
             settings::init(settings, cx);
             // After gpui_kit::init: at the same context depth the later binding wins.

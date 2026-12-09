@@ -112,6 +112,7 @@ pub(crate) fn open<V: Render>(
 ) -> (AnyWindowHandle, Entity<V>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
+        crate::menu::init(cx);
         crate::settings::init(Settings::default(), cx);
     });
     let opts = WindowOptions {
