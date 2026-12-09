@@ -58,7 +58,7 @@ pub fn classify_script(sql: &str) -> Vec<Classified> {
 }
 
 #[derive(Debug, PartialEq)]
-enum T {
+pub(crate) enum T {
     /// Bare word, upper-cased.
     Word(String),
     Punct(u8),
@@ -66,9 +66,11 @@ enum T {
     Lit,
 }
 
-struct Lexed {
-    toks: Vec<T>,
-    unsure: bool,
+pub(crate) struct Lexed {
+    pub(crate) toks: Vec<T>,
+    /// Byte offset in the statement where each token of `toks` starts.
+    pub(crate) starts: Vec<usize>,
+    pub(crate) unsure: bool,
 }
 
 /// End of the quoted run opening at `i`, or `None` when it never closes.
@@ -96,13 +98,15 @@ fn is_word_byte(c: u8) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$' | b'#') || c >= 0x80
 }
 
-fn lex(sql: &str) -> Lexed {
+pub(crate) fn lex(sql: &str) -> Lexed {
     let b = sql.as_bytes();
     let n = b.len();
     let mut toks: Vec<T> = Vec::new();
+    let mut starts: Vec<usize> = Vec::new();
     let mut unsure = false;
     let mut i = 0;
     while i < n {
+        let (start, before) = (i, toks.len());
         let c = b[i];
         if c.is_ascii_whitespace() {
             i += 1;
@@ -259,11 +263,18 @@ fn lex(sql: &str) -> Lexed {
             toks.push(T::Punct(c));
             i += 1;
         }
+        if toks.len() > before {
+            starts.push(start);
+        }
     }
-    Lexed { toks, unsure }
+    Lexed {
+        toks,
+        starts,
+        unsure,
+    }
 }
 
-fn w(t: &[T], i: usize) -> Option<&str> {
+pub(crate) fn w(t: &[T], i: usize) -> Option<&str> {
     match t.get(i) {
         Some(T::Word(s)) => Some(s.as_str()),
         _ => None,
@@ -356,7 +367,7 @@ const STATE_FUNCTIONS: &[&str] = &[
 
 /// The first state-changing function call: a listed built-in followed by `(`,
 /// or an Oracle `DBMS_*.` / `UTL_*.` package call (`DBMS_LOCK.SLEEP` aside).
-fn side_effect_call(t: &[T]) -> Option<String> {
+pub(crate) fn side_effect_call(t: &[T]) -> Option<String> {
     for i in 0..t.len() {
         let Some(x) = w(t, i) else { continue };
         if is_p(t, i + 1, b'(') && STATE_FUNCTIONS.contains(&x.to_ascii_lowercase().as_str()) {

@@ -509,6 +509,11 @@ prod:
   confirm_title: "%{kw} の確認"
   confirm_target: 対象
   confirm_no_where: "WHERE 句がありません。テーブルのすべての行に影響します。"
+  estimate_counting: "条件に合う行を数えています…"
+  estimate_rows: "条件に合う行：%{n} 行"
+  estimate_one: "条件に合う行：1 行"
+  estimate_none: "条件に合う行はありません。実行しても何も変わりません。"
+  estimate_slow: "%{s} 秒たっても数え終わらないため、カウントを止めました。"
   confirm_multi: "書き込みを行う文が %{n} 件：%{kws}"
   confirm_type: "ボタンを有効にするには %{kw} と入力してください"
   confirm_btn: "%{kw} を実行"
