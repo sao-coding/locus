@@ -117,6 +117,17 @@ impl Space {
         self.tabs.iter().find(|t| t.read(cx).id == id).cloned()
     }
 
+    /// Adds a newly opened tab: after the others, or before them when Settings ›
+    /// New tab position is Top (pinned tabs still list first, see `ordered`).
+    /// Restoring a Space does not come through here, so the saved order is kept.
+    pub(crate) fn add_tab(&mut self, tab: Entity<QueryTab>, cx: &App) {
+        if crate::settings::get(cx).new_tabs_on_top() {
+            self.tabs.insert(0, tab);
+        } else {
+            self.tabs.push(tab);
+        }
+    }
+
     /// Tabs in list order: pinned first, then the rest, each in user order.
     pub(crate) fn ordered(&self, cx: &App) -> Vec<Entity<QueryTab>> {
         let mut v: Vec<_> = self

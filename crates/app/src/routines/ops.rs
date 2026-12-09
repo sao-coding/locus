@@ -80,7 +80,7 @@ impl Locus {
                         });
                     });
                     let s = this.space_mut();
-                    s.tabs.push(tab);
+                    s.add_tab(tab, cx);
                     s.show_alone(&data.id, cx);
                     this.sync_space_conns(this.active_space, cx);
                     this.schedule_save(cx);

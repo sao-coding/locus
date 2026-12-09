@@ -69,6 +69,7 @@ enum Ctl {
     Theme,
     FontSize,
     Motion,
+    NewTabPos,
     Material,
     Translucency,
     SpaceTint,
@@ -134,6 +135,12 @@ const DEFS: &[(Cat, &str, &str, Ctl)] = &[
         Ctl::FontSize,
     ),
     (Cat::General, "settings.motion", "sp.d_motion", Ctl::Motion),
+    (
+        Cat::General,
+        "sp.new_tab_pos",
+        "sp.d_new_tab_pos",
+        Ctl::NewTabPos,
+    ),
     (
         Cat::Appearance,
         "settings.material",
@@ -401,6 +408,7 @@ mod tests {
             Ctl::Theme,
             Ctl::FontSize,
             Ctl::Motion,
+            Ctl::NewTabPos,
             Ctl::Material,
             Ctl::Translucency,
             Ctl::SpaceTint,
