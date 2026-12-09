@@ -153,18 +153,27 @@ impl TableDelegate for ResultGrid {
         let tk = crate::shell::theme::tokens(cx);
         // The table adds the cells after this child, so the row number stays at the left
         // edge while the cells scroll sideways.
-        let row = div().id(("row", r)).child(self.render_gutter(r, cx));
-        if self.row_selected(r) {
-            return row.bg(tk.sel);
-        }
-        match self.source_row(r) {
-            None if r < self.rows_count_all() => row.bg(theme.success.opacity(0.14)),
-            None => row,
-            Some(src) if self.staged.deleted.contains(&src) => {
-                row.bg(theme.danger.opacity(0.14)).line_through()
-            }
-            _ => row,
-        }
+        let deleted = self
+            .source_row(r)
+            .is_some_and(|src| self.staged.deleted.contains(&src));
+        let tint = if self.row_selected(r) {
+            Some(tk.sel)
+        } else if deleted {
+            Some(theme.danger.opacity(0.14))
+        } else if self.source_row(r).is_none() && r < self.rows_count_all() {
+            Some(theme.success.opacity(0.14))
+        } else {
+            None
+        };
+        // The table sets its hover background on this same element, after ours, so a row
+        // background would vanish under the pointer. A layer under the cells keeps the
+        // selection, delete and new-row colors visible while hovered.
+        div()
+            .id(("row", r))
+            .relative()
+            .when_some(tint, |d, c| d.child(div().absolute().inset_0().bg(c)))
+            .when(deleted, |d| d.line_through())
+            .child(self.render_gutter(r, cx))
     }
 
     fn render_td(
