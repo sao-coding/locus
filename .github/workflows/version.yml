@@ -16,6 +16,13 @@ name: version
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      prerelease_label:
+        description: Optional prerelease label (e.g. rc) to pass to knope prepare-release
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: version
@@ -63,8 +70,11 @@ jobs:
           args=()
           cur=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           IFS=. read -r major minor _ <<< "${cur%%-*}"
-          if [ "$major" = 0 ] && grep -qlE '^default:[[:space:]]*minor' .changeset/*.md; then
+          if [[ "$cur" != *-* ]] && [ "$major" = 0 ] && grep -qlE '^default:[[:space:]]*minor' .changeset/*.md; then
             args=(--override-version "0.$((minor + 1)).0")
+          fi
+          if [ -n "${{ inputs.prerelease_label }}" ]; then
+            args+=(--prerelease-label "${{ inputs.prerelease_label }}")
           fi
           knope prepare-release "${args[@]}"
           # knope bumps Cargo.toml only; release.yml builds with --locked, so Cargo.lock must follow.
