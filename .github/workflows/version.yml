@@ -48,6 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: changesets pending?
         id: cs
@@ -71,9 +72,19 @@ jobs:
           cur=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           IFS=. read -r major minor _ <<< "${cur%%-*}"
           if [[ "$cur" != *-* ]] && [ "$major" = 0 ] && grep -qlE '^default:[[:space:]]*minor' .changeset/*.md; then
-            args=(--override-version "0.$((minor + 1)).0")
-          fi
-          if [ -n "${{ inputs.prerelease_label }}" ]; then
+            next="0.$((minor + 1)).0"
+            if [ -n "${{ inputs.prerelease_label }}" ]; then
+              label="${{ inputs.prerelease_label }}"
+              last=$(git tag -l "v${next}-${label}.*" --sort=-v:refname | head -1)
+              if [ -n "$last" ]; then
+                args=(--override-version "${next}-${label}.$((${last##*.} + 1))")
+              else
+                args=(--override-version "${next}-${label}.0")
+              fi
+            else
+              args=(--override-version "$next")
+            fi
+          elif [ -n "${{ inputs.prerelease_label }}" ]; then
             args+=(--prerelease-label "${{ inputs.prerelease_label }}")
           fi
           knope prepare-release "${args[@]}"
