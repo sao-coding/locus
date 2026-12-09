@@ -333,6 +333,58 @@ mod tests {
         assert_eq!(sent.borrow().len(), 3);
     }
 
+    /// Right-clicking a column header opens the header menu ("Copy column name"),
+    /// not the row menu of the table.
+    #[gpui_kit::test]
+    fn table_view_header_right_click_offers_copy_column_name(cx: &mut TestAppContext) {
+        use locus_core::connection::db::ColumnMeta;
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        let cols: Vec<ColumnMeta> = ["id", "name"]
+            .iter()
+            .map(|n| ColumnMeta {
+                name: (*n).into(),
+                type_name: "TEXT".into(),
+                nullable: None,
+                origin: None,
+            })
+            .collect();
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
+            });
+            let tab = view.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| t.test_push_columns(cols, window, cx));
+            let table = tab.read(cx).current_table().unwrap().clone();
+            table.update(cx, |t, cx| t.refresh(cx));
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        let label = rust_i18n::t!("grid.copy_column_name").to_string();
+        let row_only = rust_i18n::t!("grid.copy_row").to_string();
+        in_window(cx, h, |w, _| assert!(w.try_find_by_label(&label).is_none()));
+        in_window(cx, h, |w, cx| w.right_click(("th", 1usize), cx));
+        crate::shell::ui_tests::frame(cx, h);
+        let item = in_window(cx, h, |w, _| {
+            let item = w.find_by_label(&label);
+            assert_eq!(item.role(), Some(gpui_kit::Role::MenuItem));
+            assert!(w.try_find_by_label(&row_only).is_none(), "not the row menu");
+            item.bounds().center()
+        });
+        in_window(cx, h, |w, cx| {
+            use gpui_kit::test::TestEventExt as _;
+            w.pointer_down(item, gpui_kit::MouseButton::Left, cx);
+            w.pointer_up(item, gpui_kit::MouseButton::Left, cx);
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        let copied = cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text()));
+        assert_eq!(copied.as_deref(), Some("name"));
+    }
+
     /// A window with `results` result tabs (`(name, rows)`) in the active query tab.
     fn with_results(
         cx: &mut TestAppContext,
