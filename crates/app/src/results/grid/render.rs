@@ -94,11 +94,32 @@ impl TableDelegate for ResultGrid {
             None => (String::new(), String::new()),
         };
         h_flex()
+            .id(("th", col_ix))
+            .test_support()
             .w_full()
             .min_w_0()
             .gap_1()
             .items_center()
             .group(SharedString::from(format!("th{col_ix}")))
+            // Right-click: the header's own menu (copy the name). Stopping here keeps
+            // the table's row menu (on the whole table) from opening as well.
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |t, ev: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let names: Vec<String> = t
+                        .delegate()
+                        .rs
+                        .columns()
+                        .iter()
+                        .map(|c| c.name.clone())
+                        .collect();
+                    let menu =
+                        PopupMenu::build(window, cx, move |m, _, _| header_menu(&names, col_ix, m));
+                    menu.read(cx).focus_handle(cx).focus(window, cx);
+                    t.delegate().up(GridUp::ColMenu(menu, ev.position), cx);
+                }),
+            )
             .child(
                 // Name and type share a baseline (inner row); that row is centred with the icons, the 2 px below lifts it so the cap height is centred.
                 h_flex()

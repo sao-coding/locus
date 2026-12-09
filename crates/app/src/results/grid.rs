@@ -25,7 +25,7 @@ mod sortcmp;
 mod stats;
 mod view;
 
-pub use menu::grid_menu;
+pub use menu::{grid_menu, header_menu};
 pub use nav::{FkCtx, GridUp, NavItem};
 pub use rowsel::GUTTER_W;
 use rowsel::{RowId, RowSel};
