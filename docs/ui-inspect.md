@@ -1,72 +1,53 @@
-# UI inspection
+# Checking UI layout
 
-Layout is measured, not eyeballed. Run `cargo test -p app ui_inspect`.
+When you change layout, spacing or alignment, check it with numbers, not by eye.
+`crates/app/src/shell/ui_inspect.rs` renders the real views in a headless window
+and reads where every element ended up.
 
-
-Helpers live in `crates/app/src/shell/ui_inspect.rs` (test-only). They read the
-last rendered frame of a real view in a headless GPUI window (`gpui_kit::test`),
-all in logical window pixels at scale 1.
-
-## 1. Make the elements measurable
-
-An element appears in the dump / `find` only when its id is registered:
-`.id("x").test_support()`. Kit controls (Button, Input, ...) register themselves.
-`.test_support()` changes the type (`Observed<..>`), so add it where the element
-is handed to `.child(...)` (or last in the chain), not inside a function that must
-return `Stateful<Div>`. Text appears in `texts` only when drawn through the
-text-support path (e.g. `bar_text`), not plain `div().child("...")`.
-
-## 2. Dump the geometry
-
-```rust
-use crate::shell::ui_inspect::*;
-use crate::shell::ui_tests::{in_window, locus, open, sqlite};
-
-let (h, _) = locus(cx, 1300., vec![sqlite("d1", "demo", Env::Dev)], &["d1"], None);
-in_window(cx, h, |w, _| {
-    let file = dump_to_file(w, "sidebar"); // target/ui-inspect/sidebar.json
-});
+```sh
+cargo test -p app ui_inspect
 ```
 
-JSON: `elements[]` (`path` = ElementId chain joined by `/`, `role`, `label`,
-`visible`, `bounds {x,y,w,h,right,bottom,cx,cy}`) and `texts[]` (`text`, `path`,
-`bounds`). Grep it for the ids you care about. Use `open(cx, w, h, |window, cx| ...)`
-for a single view instead of the whole window.
+## What runs automatically
 
-## 3. Automatic sweep (run this first)
+`assert_clean(window, "name")` scans the whole rendered frame and fails on:
 
-`assert_clean(w, "name")` (or `sweep(w, max_row_h, tol)` for the list) checks every
-measured box of the frame without per-element assertions:
+- text that is not vertically centred in its row (more than 1 px off);
+- an element sticking out of its parent;
+- two neighbouring elements that overlap.
 
-- a text inside a row-sized box (<= 40 px tall) is vertically centred (1 px);
-- no element or text sticks out of its nearest measured parent;
-- no two sibling elements overlap (catches negative-margin collisions).
+It already runs on the main window, a table view and the settings page
+(`sweep_main_window`, `sweep_table_view`, `sweep_settings`). For a new screen, add a
+case with `sweep_after(cx, "name", |locus, window, cx| { /* open the screen */ })`.
 
-It only sees what is measurable (see step 1), so tag new rows and controls with
-`.id(..).test_support()` and draw bar text with `bar_text`. The sweep tests
-`sweep_main_window`, `sweep_table_view` and `sweep_settings` cover the main screens;
-add a `sweep_after(cx, "name", |locus, window, cx| ...)` case for a new screen.
-`sweep_reports_overlap_and_off_centre_text` proves the sweep catches both bugs.
+## Making an element measurable
 
-## 4. Assert specific relations
+Only measured elements are checked. Add an id and `.test_support()`:
 
-- `bounds(w, "id")`, `text_bounds(w, "Painted text")`
-- `assert_left_aligned(&[("a", a), ("b", b)], tol)`, `assert_right_aligned`
-- `assert_v_centers_aligned(&[...], tol)`
-- `assert_inset(outer, inner, min_px, "what")` (padding on every side)
+```rust
+div().id("my-row") /* ... */ .test_support()
+```
 
-Failures print the measured values, e.g.
-`left edges differ by 2 px (tolerance 0.5): [("search", 12.0), ("connections header", 10.0)]`.
-Use 0.5 for boxes, 1.0 when text boxes are involved (pixel snapping).
-Spacing constants are in `crate::shell::scale` (`S1`=2 .. `S5`=12).
+Kit controls (Button, Input, ...) are measured already. Text is measured when it
+is drawn with `bar_text` / `bar_mono`, not a plain `div().child("text")`.
 
-Run: `cargo test -p app ui_inspect` (add `-- --include-ignored` for known-failing
-checks). Examples: `ui_inspect::tests` and `shell/ui_tests.rs`.
+## Checking one specific relation
 
-## 5. Look at the real app (Windows)
+```rust
+let search = bounds(w, "sb-search");
+let add = bounds(w, "add-conn");
+assert_right_aligned(&[("search", search), ("add", add)], 0.5);
+```
 
-Headless tests do not render pixels. For a visual check run the app and use the
-`sightline` skill: `sight list --exe locus`, then
-`sight shot --hwnd H --settle 300` (add `--crop x,y,w,h --max-edge 0` for 1:1
-pixels of one area) and open `data.path`. Use the dump for numbers, the shot to
-confirm what a person sees.
+Other helpers: `assert_left_aligned`, `assert_v_centers_aligned`,
+`assert_inset(outer, inner, min_px, "what")` and `text_bounds(w, "text")`. A failure prints
+the measured values, e.g. `right edges differ by 4 px: [("search", 268.0), ("add", 272.0)]`.
+Use 0.5 px tolerance for boxes, 1 px when text is involved.
+
+`dump_to_file(w, "name")` writes every measured box to
+`target/ui-inspect/name.json` if you want to look at the numbers.
+
+## Limits
+
+These tests see positions and sizes, not pixels: colours, hover and pressed states
+still need a look at the running app.
