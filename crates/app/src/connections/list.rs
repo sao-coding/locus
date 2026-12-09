@@ -219,7 +219,7 @@ impl Locus {
             if !spaces.is_empty() {
                 let (cid2, me2, spaces2) = (cid.clone(), me.clone(), spaces.clone());
                 menu = menu.submenu_with_icon(
-                    Some(crate::shell::icons::icon("folder")),
+                    Some(crate::shell::menu::slot(Some("folder"))),
                     t!("t4.menu_move_space").to_string(),
                     window,
                     cx,

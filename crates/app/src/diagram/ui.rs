@@ -492,7 +492,7 @@ impl Locus {
                     cx,
                 )
                 .dropdown_menu(move |mut menu, _, _| {
-                    menu = menu.label(t!("erv3.density").to_string());
+                    menu = menu.item(crate::shell::menu::head(t!("erv3.density").to_string()));
                     for opt in [Density::Full, Density::Keys, Density::Header] {
                         let weak = weak.clone();
                         menu = menu.item(
@@ -503,7 +503,9 @@ impl Locus {
                                 }),
                         );
                     }
-                    menu = menu.separator().label(t!("erv3.edge_style").to_string());
+                    menu = menu
+                        .separator()
+                        .item(crate::shell::menu::head(t!("erv3.edge_style").to_string()));
                     for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
                         let weak = weak.clone();
                         menu = menu.item(

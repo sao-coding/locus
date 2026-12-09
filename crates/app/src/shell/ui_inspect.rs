@@ -447,6 +447,196 @@ mod tests {
         }
     }
 
+    // ---- menus -------------------------------------------------------------------
+
+    use crate::shell::menu;
+    use gpui_kit::component::menu::PopupMenu;
+    use gpui_kit::{
+        AppContext as _, Context, ElementId, Entity, IntoElement, ParentElement as _, Point,
+        Render, Role, Styled as _, div,
+    };
+
+    /// The open menu's rows (kit menu items, separators left out) and our label boxes.
+    fn menu_rows(w: &Window) -> (Vec<Bounds<Pixels>>, Vec<Bounds<Pixels>>) {
+        let rows = w
+            .find_all_by_role(Role::MenuItem)
+            .into_iter()
+            .map(|e| e.bounds())
+            .filter(|b| b.size.height > px(8.))
+            .collect();
+        let labels = gpui_kit::base::test_support::find_all(w, &[], &ElementId::from("menu-row"))
+            .into_iter()
+            .map(|e| e.bounds())
+            .collect();
+        (rows, labels)
+    }
+
+    /// Rows are 32 px (section titles 28), every label box starts at one x, every label is
+    /// centred in its row, the menu is at least 224 px wide and nothing leaves the menu.
+    fn assert_menu_geometry(w: &Window, what: &str) {
+        let panel = bounds(w, "popup-menu");
+        let (rows, labels) = menu_rows(w);
+        assert!(rows.len() >= 3, "{what}: rows found: {rows:?}");
+        for r in &rows {
+            let h = f32::from(r.size.height);
+            assert!(
+                (h - menu::ROW).abs() <= 0.5 || (h - 28.).abs() <= 0.5,
+                "{what}: row height {h} px, want {} px: {r:?}",
+                menu::ROW
+            );
+            assert_inset(panel, *r, 0.0, &format!("{what}: row in the menu"));
+        }
+        assert!(
+            f32::from(panel.size.width) >= menu::MIN_W - 0.5,
+            "{what}: menu width {} px < {} px",
+            f32::from(panel.size.width),
+            menu::MIN_W
+        );
+        let named: Vec<(&str, Bounds<Pixels>)> = labels.iter().map(|b| ("label", *b)).collect();
+        assert_left_aligned(&named, 0.5);
+        for l in &labels {
+            let row = rows
+                .iter()
+                .find(|r| r.contains(&l.center()))
+                .unwrap_or_else(|| panic!("{what}: label box {l:?} outside every row"));
+            assert_v_centers_aligned(&[("row", *row), ("label", *l)], 0.5);
+            assert_inset(*row, *l, 0.0, &format!("{what}: label in its row"));
+            // The icon column: 8 px + 16 px + 8 px from the row's left edge.
+            let lead = f32::from(l.left() - row.left());
+            assert!(
+                (lead - 32.).abs() <= 0.5,
+                "{what}: label starts {lead} px into its row, want 32"
+            );
+        }
+        for t in gpui_kit::base::test_support::texts(w)
+            .iter()
+            .filter(|t| t.visible() && panel.contains(&t.bounds().center()))
+        {
+            let b = t.bounds();
+            let row = rows.iter().find(|r| r.contains(&b.center()));
+            if let Some(row) = row {
+                assert_v_centers_aligned(&[("row", *row), (t.text(), b)], 1.0);
+                assert!(
+                    b.right() <= row.right() + px(0.5),
+                    "{what}: text {:?} runs out of its row: {b:?} vs {row:?}",
+                    t.text()
+                );
+            }
+        }
+    }
+
+    struct MenuHost {
+        menu: Entity<PopupMenu>,
+        at: Point<Pixels>,
+    }
+
+    impl Render for MenuHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(menu::popup_at(&self.menu, self.at))
+        }
+    }
+
+    type Build = dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu;
+
+    /// A window showing the menu `build` makes, opened at `at`.
+    fn menu_host(
+        cx: &mut TestAppContext,
+        at: (f32, f32),
+        build: Box<Build>,
+    ) -> gpui_kit::AnyWindowHandle {
+        let (h, _) = crate::shell::ui_tests::open(cx, 800., 600., move |window, cx| {
+            crate::shell::style::apply_theme(window, cx);
+            let m = PopupMenu::build(window, cx, move |m, window, cx| build(m, window, cx));
+            cx.new(|_| MenuHost {
+                menu: m,
+                at: Point::new(px(at.0), px(at.1)),
+            })
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        h
+    }
+
+    /// Every kind of row `shell::menu` makes, a submenu and a label too long for the menu.
+    fn sample(m: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
+        m.item(menu::row(
+            "Copy".into(),
+            Some("copy"),
+            Some("Ctrl+C"),
+            false,
+            |_, _| {},
+        ))
+        .item(menu::item("Rename".into(), None, |_, _| {}))
+        .item(menu::off("Close to the right".into(), Some("x"), None))
+        .item(menu::item(
+            "A very long label that does not fit into the widest menu the kit allows \
+                 and has to be cut off with an ellipsis"
+                .into(),
+            Some("table"),
+            |_, _| {},
+        ))
+        .submenu_with_icon(
+            Some(menu::slot(Some("folder"))),
+            "Move to Space",
+            window,
+            cx,
+            |s, _, _| s.item(menu::item("Work".into(), None, |_, _| {})),
+        )
+        .separator()
+        .item(menu::head("Section".into()))
+        .item(menu::danger("Delete".into(), Some("trash"), |_, _| {}))
+    }
+
+    /// The shared menu row: 32 px rows, a 224 px minimum width, labels on one x and centred,
+    /// long labels cut off inside the menu.
+    #[gpui_kit::test]
+    fn menu_rows_are_32_px_and_menus_224_px_wide(cx: &mut TestAppContext) {
+        let h = menu_host(cx, (40., 40.), Box::new(sample));
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "menu");
+            assert_menu_geometry(w, "menu");
+        });
+    }
+
+    /// A menu opened at the bottom-right corner stays inside the window.
+    #[gpui_kit::test]
+    fn menu_at_the_window_corner_is_clamped_inside(cx: &mut TestAppContext) {
+        let h = menu_host(cx, (790., 590.), Box::new(sample));
+        in_window(cx, h, |w, _| {
+            let panel = bounds(w, "popup-menu");
+            let win = Bounds::new(Default::default(), w.viewport_size());
+            assert_inset(win, panel, 4.0 - 0.01, "menu in the window");
+            assert_menu_geometry(w, "corner menu");
+        });
+    }
+
+    /// The real tab right-click menu (the same builder every tab surface uses) has the same
+    /// geometry: short labels, so the menu is exactly the minimum width.
+    #[gpui_kit::test]
+    fn tab_menu_rows_are_32_px(cx: &mut TestAppContext) {
+        let (_, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        let build = cx.update(|cx| {
+            let l = view.read(cx);
+            l.tab_context_menu(&l.space().focused_tab_id(), view.downgrade(), cx)
+        });
+        let h = menu_host(cx, (40., 40.), Box::new(build));
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "tab-menu");
+            assert_menu_geometry(w, "tab menu");
+            let width = f32::from(bounds(w, "popup-menu").size.width);
+            assert!(
+                (width - menu::MIN_W).abs() <= 0.5,
+                "tab menu width {width} px, want {}",
+                menu::MIN_W
+            );
+        });
+    }
+
     /// The search field and the Connections section header start at one left edge.
     #[gpui_kit::test]
     fn sidebar_search_and_section_header_share_a_left_edge(cx: &mut TestAppContext) {

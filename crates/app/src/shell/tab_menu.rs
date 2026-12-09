@@ -253,7 +253,8 @@ impl Locus {
         id: &str,
         me: WeakEntity<Locus>,
         cx: &App,
-    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static + use<>
+    {
         let entries = spec(&self.tab_facts(id, cx));
         let id = id.to_string();
         move |menu: PopupMenu, window, cx| {

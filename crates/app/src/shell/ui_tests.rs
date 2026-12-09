@@ -661,15 +661,20 @@ fn sidebar_plus_right_click_offers_saved_connections(cx: &mut TestAppContext) {
     frame(cx, h);
     let item = in_window(cx, h, |w, _| {
         use gpui_kit::test::TestQueryExt as _;
-        let new = w.find_by_label(&t!("sidebar.add_new"));
-        assert_eq!(new.role(), Some(Role::MenuItem), "menu: new connection");
-        let other = w.find_by_label("other-db");
-        assert_eq!(
-            other.role(),
-            Some(Role::MenuItem),
-            "menu: the saved connection"
-        );
-        other.bounds().center()
+        // A menu row's name sits on its label, inside the kit's menu item.
+        let in_menu_item = |label: &str| {
+            let named = w.find_by_label(label);
+            let path = named.path().to_vec();
+            assert!(
+                w.find_all_by_role(Role::MenuItem)
+                    .iter()
+                    .any(|m| path.starts_with(m.path())),
+                "{label:?} is not inside a menu item"
+            );
+            named
+        };
+        in_menu_item(&t!("sidebar.add_new"));
+        in_menu_item("other-db").bounds().center()
     });
     assert!(
         cx.update(|cx| l.read(cx).form.is_none()),
