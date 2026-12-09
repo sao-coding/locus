@@ -23,7 +23,7 @@ pub fn grid_menu(
         &mut Context<TableState<ResultGrid>>,
     )| {
         let me = me.clone();
-        crate::shell::menu::row(label, None, kbd, false, move |window, cx| {
+        crate::ui::menu::row(label, None, kbd, false, move |window, cx| {
             let _ = me.update(cx, |t, cx| f(t.delegate_mut(), r, col, window, cx));
         })
     };
@@ -96,7 +96,7 @@ pub fn grid_menu(
         for n in nav {
             let me = me.clone();
             let sql = n.sql;
-            menu = menu.item(crate::shell::menu::new(n.label).on_click(move |_, _, cx| {
+            menu = menu.item(crate::ui::menu::new(n.label).on_click(move |_, _, cx| {
                 let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::Open(sql.clone()), cx));
             }));
         }
@@ -134,7 +134,7 @@ pub fn grid_menu(
                 } else {
                     t!("grid.delete_row").into_owned()
                 };
-                crate::shell::menu::row(label, None, Some("Del"), true, move |_, cx| {
+                crate::ui::menu::row(label, None, Some("Del"), true, move |_, cx| {
                     let _ = me.update(cx, |t, cx| {
                         let g = t.delegate_mut();
                         if picked > 1 {

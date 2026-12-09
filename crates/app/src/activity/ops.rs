@@ -304,7 +304,7 @@ impl Locus {
         cid: &str,
         me: &WeakEntity<Locus>,
     ) -> PopupMenu {
-        use crate::shell::menu::item;
+        use crate::ui::menu::item;
         let (me, cid) = (me.clone(), cid.to_string());
         menu.item(item(
             t!("act.menu").into_owned(),

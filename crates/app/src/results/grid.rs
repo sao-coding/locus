@@ -3,7 +3,7 @@
 //! a row-of-strings copy. Staged edits (feature 7) sit beside the result set
 //! and are drawn over it; the result set itself is never changed.
 
-use crate::menu::PopupMenu;
+use crate::ui::menu::PopupMenu;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};

@@ -449,8 +449,8 @@ mod tests {
 
     // ---- menus -------------------------------------------------------------------
 
-    use crate::menu::{self as m, PopupMenu};
-    use crate::shell::menu;
+    use crate::ui::menu;
+    use crate::ui::menu::{self as m, PopupMenu};
     use gpui_kit::{
         AppContext as _, Context, DismissEvent, ElementId, Entity, Focusable as _, IntoElement,
         ParentElement as _, Point, Render, Role, Styled as _, div,
@@ -668,7 +668,7 @@ mod tests {
         (h, menu)
     }
 
-    /// Every kind of row `shell::menu` makes, a submenu and a label too long for the menu.
+    /// Every kind of row `ui::menu` makes, a submenu and a label too long for the menu.
     fn sample(m: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
         m.item(menu::row(
             "Copy".into(),

@@ -2,7 +2,7 @@
 //! picker, database, tab), connection state, Run split button, Save and the
 //! right-panel toggle.
 use super::*;
-use crate::shell::menu::Tick;
+use crate::ui::menu::Tick;
 use gpui_kit::component::Disableable as _;
 
 /// Below this header width the database picker and Explain show their icon
@@ -180,7 +180,7 @@ impl Locus {
             .tooltip(t!("toolbar.pick_connection_hint").to_string())
             .dropdown_menu(move |mut menu, _, _| {
                 if items.is_empty() {
-                    menu = menu.item(crate::shell::menu::head(
+                    menu = menu.item(crate::ui::menu::head(
                         t!("toolbar.no_space_connections").to_string(),
                     ));
                 }
@@ -188,7 +188,7 @@ impl Locus {
                     let me = me.clone();
                     let tab = tab2.clone();
                     let checked = current.as_deref() == Some(id.as_str());
-                    menu = menu.item(crate::shell::menu::new(name).tick(checked).on_click(
+                    menu = menu.item(crate::ui::menu::new(name).tick(checked).on_click(
                         move |_, _, cx| {
                             let _ = me.update(cx, |this, cx| {
                                 this.set_tab_connection(tab.clone(), Some(id.clone()), cx)
@@ -231,11 +231,11 @@ impl Locus {
             .dropdown_menu(move |menu, _, _| {
                 let me = me_db.clone();
                 let c = conn_db.clone();
-                menu.item(crate::shell::menu::head(
+                menu.item(crate::ui::menu::head(
                     t!("toolbar.db_from_conn").to_string(),
                 ))
                 .item(
-                    crate::shell::menu::new(t!("sidebar.edit").to_string()).on_click(
+                    crate::ui::menu::new(t!("sidebar.edit").to_string()).on_click(
                         move |_, window, cx| {
                             let c = c.clone();
                             let _ = me.update(cx, |this, cx| this.open_form(c, window, cx));
@@ -373,7 +373,7 @@ impl Locus {
             .dropdown_menu(move |menu, _, _| {
                 let (m1, m2, t1, t2) = (me.clone(), me.clone(), tab_m.clone(), tab_m.clone());
                 let (m3, m4) = (me.clone(), me.clone());
-                menu.item(crate::shell::menu::row(
+                menu.item(crate::ui::menu::row(
                     t!("shell.run_current").to_string(),
                     Some("play"),
                     Some("Ctrl+Enter"),
@@ -384,7 +384,7 @@ impl Locus {
                         });
                     },
                 ))
-                .item(crate::shell::menu::row(
+                .item(crate::ui::menu::row(
                     t!("shell.run_all").to_string(),
                     Some("script"),
                     Some("Ctrl+Shift+Enter"),
@@ -397,7 +397,7 @@ impl Locus {
                 ))
                 .when(can_explain, |m| {
                     m.separator()
-                        .item(crate::shell::menu::row(
+                        .item(crate::ui::menu::row(
                             t!("explain.menu").to_string(),
                             Some("explain"),
                             Some("Ctrl+E"),
@@ -406,7 +406,7 @@ impl Locus {
                                 let _ = m3.update(cx, |this, cx| this.explain(false, window, cx));
                             },
                         ))
-                        .item(crate::shell::menu::item(
+                        .item(crate::ui::menu::item(
                             t!("explain.menu_analyze").to_string(),
                             Some("explain"),
                             move |window, cx| {

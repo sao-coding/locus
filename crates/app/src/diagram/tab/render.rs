@@ -19,7 +19,7 @@ impl QueryTab {
                     self.dgm
                         .menu
                         .as_ref()
-                        .map(|(m, pos, _)| crate::shell::menu::popup_at(m, *pos)),
+                        .map(|(m, pos, _)| crate::ui::menu::popup_at(m, *pos)),
                 )
                 .into_any_element();
         }
@@ -46,7 +46,7 @@ impl QueryTab {
         let item =
             |label: String, key: String, f: fn(&mut QueryTab, &str, &mut Context<QueryTab>)| {
                 let weak = weak.clone();
-                crate::shell::menu::new(label).on_click(move |_, _, cx| {
+                crate::ui::menu::new(label).on_click(move |_, _, cx| {
                     let _ = weak.update(cx, |t, cx| f(t, &key, cx));
                 })
             };

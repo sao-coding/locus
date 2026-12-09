@@ -2,8 +2,8 @@
 //! List / Tree view, type badge + TTL per key (one pipelined `TYPE`/`PTTL` per page), "Load more",
 //! `DBSIZE`, DB switch, multi-select bulk delete, "+ key", context menus.
 use super::*;
-use crate::shell::menu;
-use crate::shell::menu::Tick;
+use crate::ui::menu;
+use crate::ui::menu::Tick;
 use gpui_kit::component::Disableable as _;
 use locus_core::redis::redis::{self as core, KeyTree, TreeRow};
 use std::collections::{HashMap, HashSet};
@@ -621,7 +621,7 @@ impl Browser {
                     for i in 0..16u8 {
                         let m = me.clone();
                         menu = menu.item(
-                            crate::shell::menu::new(format!("DB {i}"))
+                            crate::ui::menu::new(format!("DB {i}"))
                                 .tick(i == db)
                                 .on_click(move |_, _, cx| {
                                     let _ = m.update(cx, |this, cx| this.set_db(i, cx));
@@ -640,7 +640,7 @@ impl Browser {
                     for ty in &TYPES[1..] {
                         let (m, ty) = (me.clone(), *ty);
                         menu = menu.item(
-                            crate::shell::menu::new(if ty == "ReJSON-RL" {
+                            crate::ui::menu::new(if ty == "ReJSON-RL" {
                                 "json".to_string()
                             } else {
                                 ty.to_string()

@@ -7,7 +7,7 @@
 //! danger rows), Home / End, the scrollbar only when the menu overflows, and the parts Locus
 //! does not use (application menu bar, links, actions as items, custom element rows) removed.
 //!
-//! Rows are made with the helpers in `crate::shell::menu`; this module is the frame:
+//! Rows are made with the helpers in `rows`; the other files are the frame:
 //! [`PopupMenu`] (items, keyboard, submenus, dismiss and focus), [`ContextMenuExt`] (open on
 //! right click / long press at the pointer) and [`DropdownMenu`] (open from a button).
 
@@ -15,12 +15,14 @@ mod context_menu;
 mod dropdown_menu;
 mod menu_item;
 mod popup_menu;
+mod rows;
 
 use gpui_kit::{App, KeyBinding};
 
 pub(crate) use context_menu::ContextMenuExt;
 pub(crate) use dropdown_menu::DropdownMenu;
 pub(crate) use popup_menu::{PopupMenu, PopupMenuItem};
+pub(crate) use rows::*;
 
 /// Key context of an open menu.
 pub(crate) const CONTEXT: &str = "PopupMenu";

@@ -5,8 +5,8 @@
 //! around it.
 
 use super::grid::{GridUp, ResultGrid};
-use crate::menu::{PopupMenu, PopupMenuItem};
 use crate::redis::{Field, prompt};
+use crate::ui::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::table::{TableSelection, TableState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -78,7 +78,7 @@ fn send(me: &WeakEntity<TableState<ResultGrid>>, a: ColAct, cx: &mut App) {
     let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::Col(a), cx));
 }
 
-use crate::shell::menu::{head, off, plain};
+use crate::ui::menu::{head, off, plain};
 
 /// `dim` = disabled look.
 fn row(icon: Option<&'static str>, text: String, dim: bool) -> PopupMenuItem {

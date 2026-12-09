@@ -1,5 +1,5 @@
 //! The menu rows. Every right-click / dropdown menu in the app builds its rows here, on the
-//! local menu component (`crate::menu`), which draws them in the shared geometry: 32 px rows,
+//! frame in this module (`crate::ui::menu`), which draws them in the shared geometry: 32 px rows,
 //! 13 px labels, a 16 px icon column (`tx3`) 8 px from the row edge and 8 px from the label in
 //! every row, the shortcut right-aligned in 12 px mono `tx4`, destructive rows in `red_text`
 //! with a red highlight, disabled rows in `tx5`, section titles in 12 px semibold `tx4` on the
@@ -8,14 +8,7 @@
 //! Rules: group rows with `PopupMenu::separator()` (safe actions first, destructive last), put
 //! long lists into `PopupMenu::submenu_with_icon` (with a [`slot`] icon), never style a row
 //! at the call site.
-use super::*;
-
-/// Row height of every menu row.
-#[allow(dead_code)]
-pub(crate) const ROW: f32 = crate::menu::ROW;
-/// The narrowest a menu gets.
-#[allow(dead_code)]
-pub(crate) const MIN_W: f32 = crate::menu::MIN_W;
+use crate::shell::*;
 
 /// The icon of a row: the named glyph, or none (the column stays, so labels keep one x).
 pub(crate) fn slot(name: Option<&str>) -> Icon {
@@ -157,7 +150,7 @@ pub(crate) fn popup_at(menu: &Entity<PopupMenu>, pos: Point<Pixels>) -> impl Int
     deferred(
         anchored()
             .position(pos)
-            .snap_to_window_with_margin(Edges::all(px(crate::menu::EDGE)))
+            .snap_to_window_with_margin(Edges::all(px(crate::ui::menu::EDGE)))
             .child(menu.clone()),
     )
     .with_priority(1)

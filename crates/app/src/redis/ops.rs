@@ -357,7 +357,7 @@ impl Locus {
         cid: &str,
         me: &WeakEntity<Locus>,
     ) -> PopupMenu {
-        use crate::shell::menu::item;
+        use crate::ui::menu::item;
         let mut menu = menu;
         for (label, icon, spec) in [
             (
