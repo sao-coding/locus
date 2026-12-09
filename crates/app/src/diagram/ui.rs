@@ -10,9 +10,9 @@
 //! nothing overlaps or clips when the window is narrow.
 //!
 //! Footer: connection state, version, counts and a hint.
-use crate::shell::menu::Tick;
 use crate::shell::scale::*;
 use crate::shell::*;
+use crate::ui::menu::Tick;
 use er_diagram::{Density, Depth, EdgeStyle};
 use gpui_kit::component::Disableable as _;
 
@@ -263,7 +263,7 @@ impl Locus {
         .dropdown_menu(move |menu, _, _| {
             let w1 = weak.clone();
             let mut menu = menu.item(
-                crate::shell::menu::new(t!("erv3.copy_mermaid").to_string()).on_click(
+                crate::ui::menu::new(t!("erv3.copy_mermaid").to_string()).on_click(
                     move |_, window, cx| {
                         let _ = w1.update(cx, |t, cx| t.copy_mermaid(window, cx));
                     },
@@ -272,7 +272,7 @@ impl Locus {
             if supports_ddl {
                 let w2 = weak.clone();
                 menu = menu.item(
-                    crate::shell::menu::new(t!("erv3.copy_ddl").to_string()).on_click(
+                    crate::ui::menu::new(t!("erv3.copy_ddl").to_string()).on_click(
                         move |_, window, cx| {
                             let _ = w2.update(cx, |t, cx| t.copy_ddl(window, cx));
                         },
@@ -282,14 +282,14 @@ impl Locus {
             let (w3, w4) = (weak.clone(), weak.clone());
             menu.separator()
                 .item(
-                    crate::shell::menu::new(t!("erv3.save_png").to_string()).on_click(
+                    crate::ui::menu::new(t!("erv3.save_png").to_string()).on_click(
                         move |_, window, cx| {
                             let _ = w3.update(cx, |t, cx| t.export_diagram_image(true, window, cx));
                         },
                     ),
                 )
                 .item(
-                    crate::shell::menu::new(t!("erv3.save_svg").to_string()).on_click(
+                    crate::ui::menu::new(t!("erv3.save_svg").to_string()).on_click(
                         move |_, window, cx| {
                             let _ =
                                 w4.update(cx, |t, cx| t.export_diagram_image(false, window, cx));
@@ -331,7 +331,7 @@ impl Locus {
                         for opt in [Depth::Hops(1), Depth::Hops(2), Depth::All] {
                             let weak = weak.clone();
                             menu = menu.item(
-                                crate::shell::menu::new(depth_label(opt))
+                                crate::ui::menu::new(depth_label(opt))
                                     .tick(d == opt)
                                     .on_click(move |_, _, cx| {
                                         let _ =
@@ -492,11 +492,11 @@ impl Locus {
                     cx,
                 )
                 .dropdown_menu(move |mut menu, _, _| {
-                    menu = menu.item(crate::shell::menu::head(t!("erv3.density").to_string()));
+                    menu = menu.item(crate::ui::menu::head(t!("erv3.density").to_string()));
                     for opt in [Density::Full, Density::Keys, Density::Header] {
                         let weak = weak.clone();
                         menu = menu.item(
-                            crate::shell::menu::new(density_label(opt))
+                            crate::ui::menu::new(density_label(opt))
                                 .tick(d == opt)
                                 .on_click(move |_, _, cx| {
                                     let _ = weak.update(cx, |t, cx| t.diagram_set_density(opt, cx));
@@ -505,11 +505,11 @@ impl Locus {
                     }
                     menu = menu
                         .separator()
-                        .item(crate::shell::menu::head(t!("erv3.edge_style").to_string()));
+                        .item(crate::ui::menu::head(t!("erv3.edge_style").to_string()));
                     for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
                         let weak = weak.clone();
                         menu = menu.item(
-                            crate::shell::menu::new(edge_label(opt))
+                            crate::ui::menu::new(edge_label(opt))
                                 .tick(style == opt)
                                 .on_click(move |_, _, cx| {
                                     let _ =
@@ -520,14 +520,14 @@ impl Locus {
                     let (w1, w2) = (weak.clone(), weak.clone());
                     menu.separator()
                         .item(
-                            crate::shell::menu::new(t!("erv3.show_inferred").to_string())
+                            crate::ui::menu::new(t!("erv3.show_inferred").to_string())
                                 .tick(inferred)
                                 .on_click(move |_, _, cx| {
                                     let _ = w1.update(cx, |t, cx| t.diagram_toggle_inferred(cx));
                                 }),
                         )
                         .item(
-                            crate::shell::menu::new(t!("erv3.color_groups").to_string())
+                            crate::ui::menu::new(t!("erv3.color_groups").to_string())
                                 .tick(groups)
                                 .on_click(move |_, _, cx| {
                                     let _ = w2.update(cx, |t, cx| t.diagram_toggle_groups(cx));

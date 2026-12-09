@@ -112,20 +112,20 @@ impl Locus {
         .context_menu(move |mut menu: PopupMenu, _, _| {
             let me1 = me.clone();
             menu = menu.item(
-                crate::shell::menu::new(t!("sidebar.add_new").to_string()).on_click(
+                crate::ui::menu::new(t!("sidebar.add_new").to_string()).on_click(
                     move |_, window, cx| {
                         let _ = me1.update(cx, |this, cx| this.open_form(None, window, cx));
                     },
                 ),
             );
             if !others.is_empty() {
-                menu = menu.separator().item(crate::shell::menu::head(
+                menu = menu.separator().item(crate::ui::menu::head(
                     t!("sidebar.add_existing").to_string(),
                 ));
             }
             for (id, name) in others.clone() {
                 let me = me.clone();
-                menu = menu.item(crate::shell::menu::new(name).on_click(move |_, _, cx| {
+                menu = menu.item(crate::ui::menu::new(name).on_click(move |_, _, cx| {
                     let _ = me.update(cx, |this, cx| this.add_conn_to_space(&id, cx));
                 }));
             }

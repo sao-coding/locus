@@ -537,7 +537,6 @@ pub fn apply(font_size: Option<f32>, cx: &mut App) {
             .filter(|f| (10.0..=24.0).contains(f))
             .unwrap_or(UI_FONT_SIZE);
         th.font_size = px(size);
-        crate::shell::menu::set_rem(size);
         th.mono_font_size = px(size);
     });
 }

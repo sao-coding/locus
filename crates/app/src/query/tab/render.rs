@@ -331,7 +331,7 @@ impl QueryTab {
             .children(
                 self.grid_menu
                     .as_ref()
-                    .map(|(m, pos, _)| crate::shell::menu::popup_at(m, *pos)),
+                    .map(|(m, pos, _)| crate::ui::menu::popup_at(m, *pos)),
             )
             .children(self.render_find(cx))
             .child(

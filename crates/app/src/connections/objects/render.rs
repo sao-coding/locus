@@ -246,7 +246,7 @@ impl ObjectTree {
                     let (me2, c2, s2) = (me.clone(), c.clone(), s.clone());
                     let base_set = base_set.clone();
                     let mut menu = menu
-                        .item(crate::shell::menu::item(
+                        .item(crate::ui::menu::item(
                             t!("imp.menu_new").to_string(),
                             Some("table"),
                             move |_, cx| {
@@ -260,7 +260,7 @@ impl ObjectTree {
                             },
                         ))
                         .separator()
-                        .item(crate::shell::menu::item(
+                        .item(crate::ui::menu::item(
                             t!("schema_compare.menu_base").to_string(),
                             Some("layers"),
                             move |_, cx| {
@@ -273,7 +273,7 @@ impl ObjectTree {
                         ));
                     if let Some((a, label)) = base.clone() {
                         let (me3, b) = (me.clone(), (c.clone(), s.clone()));
-                        menu = menu.item(crate::shell::menu::item(
+                        menu = menu.item(crate::ui::menu::item(
                             label,
                             Some("table-properties"),
                             move |_, cx| {
@@ -487,7 +487,7 @@ impl ObjectTree {
             let (c1, s1, o1) = (c.clone(), s.clone(), o.clone());
             let (c2, s2, o2) = (c.clone(), s.clone(), o.clone());
             let (c3, s3, o3) = (c.clone(), s.clone(), o.clone());
-            menu.item(crate::shell::menu::item(
+            menu.item(crate::ui::menu::item(
                 t!("structure.open").to_string(),
                 Some("table"),
                 move |_, cx| {
@@ -500,7 +500,7 @@ impl ObjectTree {
                     });
                 },
             ))
-            .item(crate::shell::menu::item(
+            .item(crate::ui::menu::item(
                 t!("diagram.relations").to_string(),
                 Some("schema"),
                 move |_, cx| {
@@ -513,7 +513,7 @@ impl ObjectTree {
                     });
                 },
             ))
-            .item(crate::shell::menu::item(
+            .item(crate::ui::menu::item(
                 t!("objects.view_ddl").to_string(),
                 Some("script"),
                 move |_, cx| {
@@ -527,7 +527,7 @@ impl ObjectTree {
                     });
                 },
             ))
-            .item(crate::shell::menu::item(
+            .item(crate::ui::menu::item(
                 t!("imp.menu_into").to_string(),
                 Some("table"),
                 move |_, cx| {
@@ -540,7 +540,7 @@ impl ObjectTree {
                     });
                 },
             ))
-            .item(crate::shell::menu::item(
+            .item(crate::ui::menu::item(
                 t!("exp2.export_table").to_string(),
                 Some("download"),
                 move |_, cx| {
@@ -554,7 +554,7 @@ impl ObjectTree {
                 },
             ))
             .when(can_rename, |menu| {
-                menu.separator().item(crate::shell::menu::row(
+                menu.separator().item(crate::ui::menu::row(
                     t!("rename.menu").to_string(),
                     Some("pencil"),
                     Some("F2"),
