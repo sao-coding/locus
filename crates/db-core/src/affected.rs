@@ -6,7 +6,7 @@
 //! `DELETE .. USING`, CTEs, `ORDER BY` / `LIMIT` / `TOP`, `WHERE CURRENT OF`
 //! and bind parameters give `None`: no count is better than a wrong one.
 
-use crate::classify::{T, lex, w};
+use crate::classify::{T, lex, side_effect_call, w};
 
 /// Words that end the table part of `DELETE FROM t ..`.
 const DELETE_TABLE_END: &[&str] = &["WHERE", "USING", "RETURNING", "ORDER", "LIMIT", "OUTPUT"];
@@ -74,6 +74,24 @@ fn has_parameters(t: &[T]) -> bool {
     })
 }
 
+/// Every `)` closes an open `(` and none is left open.
+fn balanced(t: &[T]) -> bool {
+    let mut depth = 0i32;
+    for x in t {
+        match x {
+            T::Punct(b'(') => depth += 1,
+            T::Punct(b')') => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    depth == 0
+}
+
 /// Index of the first top-level token at or after `from` that `stop` accepts.
 fn find_top(t: &[T], from: usize, stop: impl Fn(&T) -> bool) -> Option<usize> {
     let mut depth = 0i32;
@@ -118,7 +136,9 @@ fn where_text(sql: &str, t: &[T], starts: &[usize], k: usize) -> Option<String> 
 
 fn count_sql(table: &str, cond: Option<String>) -> String {
     match cond {
-        Some(c) => format!("SELECT COUNT(*) FROM {table} WHERE {c}"),
+        // A new line, not a space: a `--` or `#` comment at the end of `table` would
+        // otherwise swallow the condition and count the whole table.
+        Some(c) => format!("SELECT COUNT(*) FROM {table}\nWHERE {c}"),
         None => format!("SELECT COUNT(*) FROM {table}"),
     }
 }
@@ -127,7 +147,13 @@ fn count_sql(table: &str, cond: Option<String>) -> String {
 /// matches, or `None` when the statement is not one this can rewrite safely.
 pub fn count_query(statement: &str) -> Option<String> {
     let lx = lex(statement);
-    if lx.unsure || has_parameters(&lx.toks) {
+    // A state-changing call (`nextval`, `get_lock`, ..) would already run when the
+    // dialog opens; unbalanced parentheses hide the real `WHERE` from `find_top`.
+    if lx.unsure
+        || has_parameters(&lx.toks)
+        || side_effect_call(&lx.toks).is_some()
+        || !balanced(&lx.toks)
+    {
         return None;
     }
     let (t, s) = (&lx.toks[..], &lx.starts[..]);
@@ -223,11 +249,11 @@ mod tests {
     fn update_with_where() {
         assert_eq!(
             c("UPDATE users SET name = 'a' WHERE id > 5").as_deref(),
-            Some("SELECT COUNT(*) FROM users WHERE id > 5")
+            Some("SELECT COUNT(*) FROM users\nWHERE id > 5")
         );
         assert_eq!(
             c("update app.users as u set u.flag = 1 where u.id in (1, 2);").as_deref(),
-            Some("SELECT COUNT(*) FROM app.users as u WHERE u.id in (1, 2)")
+            Some("SELECT COUNT(*) FROM app.users as u\nWHERE u.id in (1, 2)")
         );
     }
 
@@ -235,12 +261,12 @@ mod tests {
     fn delete_with_where() {
         assert_eq!(
             c("DELETE FROM `orders` WHERE created_at < '2024-01-01'").as_deref(),
-            Some("SELECT COUNT(*) FROM `orders` WHERE created_at < '2024-01-01'")
+            Some("SELECT COUNT(*) FROM `orders`\nWHERE created_at < '2024-01-01'")
         );
         // Oracle / SQL Server: FROM is optional.
         assert_eq!(
             c("DELETE orders WHERE status = 'x'").as_deref(),
-            Some("SELECT COUNT(*) FROM orders WHERE status = 'x'")
+            Some("SELECT COUNT(*) FROM orders\nWHERE status = 'x'")
         );
     }
 
@@ -260,19 +286,19 @@ mod tests {
     fn mysql_modifiers_and_postgres_only_and_returning() {
         assert_eq!(
             c("UPDATE LOW_PRIORITY IGNORE t SET a = 1 WHERE b = 2").as_deref(),
-            Some("SELECT COUNT(*) FROM t WHERE b = 2")
+            Some("SELECT COUNT(*) FROM t\nWHERE b = 2")
         );
         assert_eq!(
             c("DELETE QUICK FROM t WHERE b = 2").as_deref(),
-            Some("SELECT COUNT(*) FROM t WHERE b = 2")
+            Some("SELECT COUNT(*) FROM t\nWHERE b = 2")
         );
         assert_eq!(
             c("UPDATE ONLY t SET a = 1 WHERE b = 2 RETURNING *").as_deref(),
-            Some("SELECT COUNT(*) FROM ONLY t WHERE b = 2")
+            Some("SELECT COUNT(*) FROM ONLY t\nWHERE b = 2")
         );
         assert_eq!(
             c("DELETE FROM t WHERE b = 2 RETURNING id").as_deref(),
-            Some("SELECT COUNT(*) FROM t WHERE b = 2")
+            Some("SELECT COUNT(*) FROM t\nWHERE b = 2")
         );
     }
 
@@ -282,13 +308,13 @@ mod tests {
             c("DELETE FROM t WHERE id IN (SELECT id FROM u WHERE x = 1) AND d::date = now()::date")
                 .as_deref(),
             Some(
-                "SELECT COUNT(*) FROM t WHERE id IN (SELECT id FROM u WHERE x = 1) AND d::date = now()::date"
+                "SELECT COUNT(*) FROM t\nWHERE id IN (SELECT id FROM u WHERE x = 1) AND d::date = now()::date"
             )
         );
         // A `SET` value with a subquery and `FROM` inside parentheses is fine.
         assert_eq!(
             c("UPDATE t SET a = (SELECT max(b) FROM u) WHERE id = 1").as_deref(),
-            Some("SELECT COUNT(*) FROM t WHERE id = 1")
+            Some("SELECT COUNT(*) FROM t\nWHERE id = 1")
         );
     }
 
@@ -343,11 +369,39 @@ mod tests {
     fn comments_and_quoted_names() {
         assert_eq!(
             c("-- clean up\nDELETE FROM \"Order Lines\" /* old */ WHERE qty = 0").as_deref(),
-            Some("SELECT COUNT(*) FROM \"Order Lines\" /* old */ WHERE qty = 0")
+            Some("SELECT COUNT(*) FROM \"Order Lines\" /* old */\nWHERE qty = 0")
         );
         assert_eq!(
             c("UPDATE [dbo].[t] SET a = 1 WHERE b = N'x'").as_deref(),
-            Some("SELECT COUNT(*) FROM [dbo].[t] WHERE b = N'x'")
+            Some("SELECT COUNT(*) FROM [dbo].[t]\nWHERE b = N'x'")
         );
+    }
+
+    #[test]
+    fn a_line_comment_after_the_table_keeps_the_where() {
+        assert_eq!(
+            c("DELETE FROM t -- old rows\nWHERE id > 5").as_deref(),
+            Some("SELECT COUNT(*) FROM t -- old rows\nWHERE id > 5")
+        );
+        assert_eq!(
+            c("UPDATE t -- note\nSET a = 1 WHERE id > 5").as_deref(),
+            Some("SELECT COUNT(*) FROM t -- note\nWHERE id > 5")
+        );
+        assert_eq!(
+            c("DELETE FROM t # mysql\nWHERE id > 5").as_deref(),
+            Some("SELECT COUNT(*) FROM t # mysql\nWHERE id > 5")
+        );
+    }
+
+    #[test]
+    fn state_changing_calls_and_unbalanced_parentheses_are_not_rewritten() {
+        for sql in [
+            "DELETE FROM t WHERE id = nextval('s')",
+            "UPDATE t SET a = 1 WHERE GET_LOCK('x', 1) = 1",
+            "UPDATE t SET a = 1) WHERE id = 1",
+            "DELETE FROM t WHERE (id = 1",
+        ] {
+            assert_eq!(c(sql), None, "{sql}");
+        }
     }
 }

@@ -152,7 +152,7 @@ impl Locus {
             }
             if let Some(line) = estimate
                 .as_ref()
-                .and_then(|e| super::estimate::estimate_line(*e.borrow(), t))
+                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), t))
             {
                 body = body.child(line);
             }

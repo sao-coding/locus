@@ -502,6 +502,7 @@ prod:
   confirm_no_where: "没有 WHERE 条件 — 会影响整张表。"
   estimate_counting: "正在计算符合的数据…"
   estimate_rows: "符合的数据：%{n} 行"
+  estimate_one: "符合的数据：1 行"
   estimate_none: "没有符合的数据，执行后不会改到任何一行。"
   estimate_slow: "超过 %{s} 秒还没算完，已停止计算。"
   confirm_multi: "%{n} 条写入语句：%{kws}"

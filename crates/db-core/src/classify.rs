@@ -367,7 +367,7 @@ const STATE_FUNCTIONS: &[&str] = &[
 
 /// The first state-changing function call: a listed built-in followed by `(`,
 /// or an Oracle `DBMS_*.` / `UTL_*.` package call (`DBMS_LOCK.SLEEP` aside).
-fn side_effect_call(t: &[T]) -> Option<String> {
+pub(crate) fn side_effect_call(t: &[T]) -> Option<String> {
     for i in 0..t.len() {
         let Some(x) = w(t, i) else { continue };
         if is_p(t, i + 1, b'(') && STATE_FUNCTIONS.contains(&x.to_ascii_lowercase().as_str()) {

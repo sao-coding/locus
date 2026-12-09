@@ -30,6 +30,20 @@ pub(super) enum Estimate {
 /// Shared between the count task and the dialog, which reads it on every frame.
 pub(super) type EstimateCell = Rc<RefCell<Estimate>>;
 
+/// The count of one open dialog. Dropping it (the dialog closed: Cancel, Esc or
+/// Run) stops the count, which drops its query handle and so cancels it on the
+/// server: it must not keep running next to the confirmed write.
+pub(super) struct Estimating {
+    pub(super) cell: EstimateCell,
+    abort: tokio::task::AbortHandle,
+}
+
+impl Drop for Estimating {
+    fn drop(&mut self) {
+        self.abort.abort();
+    }
+}
+
 async fn count(d: Arc<DriverHandle>, sql: String) -> Estimate {
     let opts = QueryOptions {
         timeout: Some(LIMIT),
@@ -73,11 +87,16 @@ impl Locus {
         g: &Gated,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<EstimateCell> {
+    ) -> Option<Estimating> {
         let [one] = g.classified.as_slice() else {
             return None;
         };
         if !matches!(one.kind, StatementKind::Update | StatementKind::Delete) {
+            return None;
+        }
+        // A manual transaction runs on the tab's own session: another connection sees
+        // neither its uncommitted rows nor its `USE` / `search_path`, and may wait on its locks.
+        if g.tab.as_ref().is_some_and(|t| t.read(cx).tx.manual()) {
             return None;
         }
         let sql = count_query(&g.preview)?;
@@ -109,6 +128,7 @@ impl Locus {
             };
             count(d, sql).await
         });
+        let abort = task.abort_handle();
         let cell: EstimateCell = Rc::new(RefCell::new(Estimate::Counting));
         let out = cell.clone();
         cx.spawn_in(window, async move |_, cx| {
@@ -117,7 +137,7 @@ impl Locus {
             let _ = cx.update(|window, _| window.refresh());
         })
         .detach();
-        Some(cell)
+        Some(Estimating { cell, abort })
     }
 }
 
@@ -128,6 +148,9 @@ pub(super) fn estimate_line(e: Estimate, t: &crate::shell::theme::Tokens) -> Opt
         Estimate::Counting => line
             .text_color(t.tx3)
             .child(t!("prod.estimate_counting").into_owned()),
+        Estimate::Rows(1) => line
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(t!("prod.estimate_one").into_owned()),
         Estimate::Rows(0) => line
             .text_color(t.tx3)
             .child(t!("prod.estimate_none").into_owned()),
