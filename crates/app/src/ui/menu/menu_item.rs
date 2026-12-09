@@ -11,8 +11,8 @@ use gpui_kit::{
     accesskit::Toggled, div, px,
 };
 
-/// Row height of every menu row.
-pub(crate) const ROW: f32 = H_ROW;
+/// Row height of every menu row (more compact than the 32 px `H_ROW` of lists and bars).
+pub(crate) const ROW: f32 = 28.;
 /// Left and right inner space of a row.
 pub(crate) const PAD_L: f32 = S4;
 pub(crate) const PAD_R: f32 = 10.;

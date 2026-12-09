@@ -4,7 +4,7 @@
 // the scrollbar only when the items overflow; application-menu, link, action and custom-element
 // items removed.
 
-use super::menu_item::{MenuItemElement, PAD_L, row_colors};
+use super::menu_item::{MenuItemElement, PAD_L, ROW, row_colors};
 use crate::shell::scale::*;
 use crate::shell::theme;
 use gpui_kit::base::actions::{
@@ -34,8 +34,8 @@ pub(crate) const MIN_W: f32 = 224.;
 pub(crate) const MAX_W: f32 = 420.;
 /// Icon column: glyph box and the space between it and the label.
 pub(crate) const ICON: f32 = 16.;
-/// Section title row height, and where every label starts inside its row.
-pub(crate) const HEAD: f32 = 28.;
+/// Section title row height (4 px under a row), and where every label starts inside its row.
+pub(crate) const HEAD: f32 = ROW - S2;
 pub(crate) const LABEL_X: f32 = PAD_L + ICON + S4;
 /// Separator: 1 px line, 4 px above and below, inset 4 px from the rows' edges.
 pub(crate) const SEP_GAP: f32 = S2;

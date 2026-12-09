@@ -1,5 +1,5 @@
 //! The menu rows. Every right-click / dropdown menu in the app builds its rows here, on the
-//! frame in this module (`crate::ui::menu`), which draws them in the shared geometry: 32 px rows,
+//! frame in this module (`crate::ui::menu`), which draws them in the shared geometry: 28 px rows,
 //! 13 px labels, a 16 px icon column (`tx3`) 8 px from the row edge and 8 px from the label in
 //! every row, the shortcut right-aligned in 12 px mono `tx4`, destructive rows in `red_text`
 //! with a red highlight, disabled rows in `tx5`, section titles in 12 px semibold `tx4` on the

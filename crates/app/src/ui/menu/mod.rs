@@ -3,7 +3,7 @@
 //! Adapted from the `menu` module of gpui-component 0.9.1
 //! (<https://github.com/longbridge/gpui-kit>), Copyright 2024 - 2026 Longbridge, licensed under
 //! the Apache License, Version 2.0 (see `THIRD_PARTY_LICENSES.md`). Changed for Locus: the
-//! geometry and colours of the design tokens (32 px rows, 12 px panel radius, 1 px separators,
+//! geometry and colours of the design tokens (28 px rows, 12 px panel radius, 1 px separators,
 //! danger rows), Home / End, the scrollbar only when the menu overflows, and the parts Locus
 //! does not use (application menu bar, links, actions as items, custom element rows) removed.
 //!

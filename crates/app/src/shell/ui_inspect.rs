@@ -484,8 +484,8 @@ mod tests {
         all(w, "popup-menu")[0]
     }
 
-    /// The design geometry of every menu panel in the window: 4 px panel padding, 32 px rows
-    /// edge to edge (no gap), 28 px section titles, 1 px separators inset 8 px from the panel
+    /// The design geometry of every menu panel in the window: 4 px panel padding, 28 px rows
+    /// edge to edge (no gap), 24 px section titles, 1 px separators inset 8 px from the panel
     /// with 4 px above and below, every label 32 px into its row (on the section titles' x),
     /// icons 16 px, 8 px into the row and centred on it, label text centred, at least 224 px
     /// wide, and nothing outside the panel.
@@ -545,8 +545,8 @@ mod tests {
             for (i, (kind, b)) in boxes.iter().enumerate() {
                 let h = f32::from(b.size.height);
                 let (want_h, inset) = match *kind {
-                    "row" => (m::ROW, m::PANEL_PAD),
-                    "head" => (m::HEAD, m::PANEL_PAD),
+                    "row" => (28., m::PANEL_PAD),
+                    "head" => (24., m::PANEL_PAD),
                     _ => (1., m::PANEL_PAD + m::SEP_GAP),
                 };
                 assert!(
@@ -951,7 +951,7 @@ mod tests {
     /// The real tab right-click menu (the same builder every tab surface uses) has the same
     /// geometry: short labels, so the menu is exactly the minimum width.
     #[gpui_kit::test]
-    fn tab_menu_rows_are_32_px(cx: &mut TestAppContext) {
+    fn tab_menu_rows_are_28_px(cx: &mut TestAppContext) {
         let (_, view) = locus(
             cx,
             1300.,
