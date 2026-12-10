@@ -1,10 +1,10 @@
 //! The "SSH" page of the connection form: use a jump host for this connection.
 //! State and rendering live here so `form.rs` only holds one field and a tab.
 
-use super::form::{ConnForm, field};
+use super::form::{ConnForm, conn_input, field};
 use crate::shell::scale::*;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -127,18 +127,18 @@ impl SshForm {
                         .child(div().flex_1().child(field(
                             cx,
                             t!("ssh.host").into_owned(),
-                            Input::new(&self.host),
+                            conn_input(&self.host, "ssh-host", cx),
                         )))
                         .child(div().w(px(90.)).child(field(
                             cx,
                             t!("conn.port").into_owned(),
-                            Input::new(&self.port),
+                            conn_input(&self.port, "ssh-port", cx),
                         ))),
                 )
                 .child(field(
                     cx,
                     t!("ssh.user").into_owned(),
-                    Input::new(&self.user),
+                    conn_input(&self.user, "ssh-user", cx),
                 ))
                 .child(field(
                     cx,
@@ -161,14 +161,14 @@ impl SshForm {
                     v.child(field(
                         cx,
                         t!("ssh.key_file").into_owned(),
-                        Input::new(&self.key),
+                        conn_input(&self.key, "ssh-key-file", cx),
                     ))
                 })
                 .when(self.auth != SshAuth::Agent, |v| {
                     v.child(field(
                         cx,
                         secret_label.into_owned(),
-                        Input::new(&self.secret),
+                        conn_input(&self.secret, "ssh-secret", cx),
                     ))
                     .child(
                         div().text_size(px(TX_SM)).text_color(t.tx3).child(

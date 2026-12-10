@@ -8,15 +8,14 @@ mod render;
 mod views;
 
 use crate::shell::scale::*;
-use crate::shell::seg::{SegItem, seg_fill};
+use crate::shell::seg::{SegItem, seg_fill_panel};
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, h_flex,
-    v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -250,11 +249,7 @@ impl ConnForm {
     }
 
     pub fn first_focus(&self, cx: &App) -> FocusHandle {
-        if self.is_edit() {
-            self.name.read(cx).focus_handle(cx)
-        } else {
-            self.url.read(cx).focus_handle(cx)
-        }
+        self.name.read(cx).focus_handle(cx)
     }
 
     /// A pasted URL fills engine, host, port, user, password and database.
@@ -619,9 +614,21 @@ impl ConnForm {
     }
 }
 
+pub(super) fn conn_input(state: &Entity<InputState>, id: &'static str, cx: &App) -> Input {
+    let t = crate::shell::theme::tokens(cx);
+    Input::new(state)
+        .id(id)
+        .h(px(30.))
+        .px(px(S4))
+        .bg(t.hv)
+        .border_1()
+        .border_color(t.ln2)
+        .rounded(px(R_MD))
+}
+
 pub(super) fn field(cx: &App, label: String, input: impl IntoElement) -> Div {
     v_flex()
-        .gap(px(S3))
+        .gap(px(5.))
         .min_w_0()
         .child(
             div()
@@ -642,7 +649,7 @@ pub fn badge(name: &str, color: Hsla, icon: Option<IconName>, size: f32) -> Div 
     div()
         .flex_none()
         .size(px(size))
-        .rounded_md()
+        .rounded(px(R_SM))
         .flex()
         .items_center()
         .justify_center()

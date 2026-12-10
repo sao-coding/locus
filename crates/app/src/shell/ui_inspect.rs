@@ -657,6 +657,160 @@ mod tests {
         });
     }
 
+    /// Empty state: welcome card with "新增連線" button, paste-URL input, and 3 shortcut rows.
+    #[gpui_kit::test]
+    fn welcome_card_layout_and_primary_action(cx: &mut TestAppContext) {
+        let (h, view) = locus(cx, 1300., vec![], &[], None);
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, cx| {
+            dump_to_file(w, "welcome");
+            assert_clean(w, "welcome");
+            let card = bounds(w, "welcome-card");
+            let add = bounds(w, "welcome-add");
+            let url = bounds(w, "welcome-url");
+            let open = bounds(w, "welcome-open");
+            let pal = bounds(w, "welcome-palette");
+            let cfg = bounds(w, "welcome-settings");
+            // Primary button centered horizontally in the card.
+            assert!(
+                (f32::from(add.center().x) - f32::from(card.center().x)).abs() <= 1.0,
+                "add button centered in card: add={add:?} card={card:?}"
+            );
+            assert!(add.bottom() < url.top(), "button above URL input");
+            assert!(url.bottom() < open.top(), "URL input above shortcuts");
+            assert_left_aligned(
+                &[("url", url), ("open", open), ("pal", pal), ("cfg", cfg)],
+                0.5,
+            );
+            assert_right_aligned(
+                &[("url", url), ("open", open), ("pal", pal), ("cfg", cfg)],
+                0.5,
+            );
+            w.click("welcome-add", cx);
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        let opened = cx.update(|cx| view.read(cx).form.is_some());
+        assert!(opened, "clicking 新增連線 opens the connection form");
+    }
+
+    /// New connection dialog: sweep + 4-column grid, host/port, user/password, footer alignments.
+    #[gpui_kit::test]
+    fn new_connection_dialog_grid_and_footer_alignments(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("other", "192.168.0.11", Env::Dev)],
+            &[],
+            None,
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| l.open_form(None, window, cx));
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, cx| {
+            dump_to_file(w, "new-conn");
+            assert_clean(w, "new-conn");
+
+            let form = bounds(w, "conn-form");
+            let header = bounds(w, "conn-header");
+            let rail = bounds(w, "conn-rail");
+            let footer = bounds(w, "conn-footer");
+            let url = bounds(w, "conn-url");
+            let name = bounds(w, "conn-name");
+            let env = bounds(w, "conn-env");
+            let host = bounds(w, "conn-host");
+            let port = bounds(w, "conn-port");
+            let user = bounds(w, "conn-user");
+            let pw = bounds(w, "conn-password");
+            let db = bounds(w, "conn-database");
+            let test_btn = bounds(w, "test");
+            let cancel_btn = bounds(w, "cancel");
+            let save_btn = bounds(w, "save");
+
+            // Left edges of full/first-col fields match.
+            assert_left_aligned(
+                &[
+                    ("url", url),
+                    ("name", name),
+                    ("env", env),
+                    ("host", host),
+                    ("user", user),
+                    ("db", db),
+                ],
+                0.5,
+            );
+            // Right edges of full/last-col fields match.
+            assert_right_aligned(
+                &[
+                    ("url", url),
+                    ("name", name),
+                    ("env", env),
+                    ("port", port),
+                    ("pw", pw),
+                    ("db", db),
+                ],
+                0.5,
+            );
+            // Host (3 cols) + Port (1 col).
+            assert_v_centers_aligned(&[("host", host), ("port", port)], 0.5);
+            assert!(host.right() < port.left(), "host left of port");
+            assert!(
+                f32::from(host.size.width) > f32::from(port.size.width) * 2.5,
+                "host 3 cols vs port 1 col: host={host:?} port={port:?}"
+            );
+            // User (2 cols) + Password (2 cols).
+            assert_v_centers_aligned(&[("user", user), ("pw", pw)], 0.5);
+            assert!(user.right() < pw.left(), "user left of password");
+            assert!(
+                (f32::from(user.size.width) - f32::from(pw.size.width)).abs() <= 1.0,
+                "user/pw equal width: user={user:?} pw={pw:?}"
+            );
+            // Full-bleed header, rail, and footer.
+            assert_left_aligned(
+                &[
+                    ("form", form),
+                    ("header", header),
+                    ("rail", rail),
+                    ("footer", footer),
+                ],
+                0.5,
+            );
+            assert_right_aligned(
+                &[("form", form), ("header", header), ("footer", footer)],
+                0.5,
+            );
+            assert_v_centers_aligned(
+                &[
+                    ("test", test_btn),
+                    ("cancel", cancel_btn),
+                    ("save", save_btn),
+                ],
+                0.5,
+            );
+            assert!(test_btn.right() < cancel_btn.left(), "test on left");
+            assert!(cancel_btn.right() < save_btn.left(), "cancel before save");
+
+            // Switch to 正式 (Prod) and verify clean single-line hint.
+            w.click("conn-env-4", cx);
+        });
+        for _ in 0..2 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "new-conn-prod");
+            assert_clean(w, "new-conn-prod");
+            let hint = bounds(w, "env-hint");
+            assert!(
+                hint.size.height <= px(24.),
+                "prod env hint stays single-line: {hint:?}"
+            );
+        });
+    }
+
     /// A deliberately broken row: the sweep must report it.
     struct Broken;
     impl gpui_kit::Render for Broken {

@@ -9,7 +9,6 @@ impl ConnForm {
     }
 
     pub(super) fn render_general(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
         let spec = engine::spec(self.kind);
         let db_label = match spec.database_field {
             DatabaseField::Service => t!("conn.service"),
@@ -18,13 +17,14 @@ impl ConnForm {
             DatabaseField::FilePath => t!("sqlite.file"),
             DatabaseField::RedisIndex => t!("redis.db_index"),
         };
+        let t = crate::shell::theme::tokens(cx);
         if spec.uses_file_path {
             return v_flex()
-                .gap(px(S6))
+                .gap(px(14.))
                 .child(field(
                     cx,
                     t!("conn.name").into_owned(),
-                    Input::new(&self.name).px(px(crate::shell::scale::S5)),
+                    conn_input(&self.name, "conn-name", cx),
                 ))
                 .child(self.render_env(cx))
                 .child(field(
@@ -32,15 +32,16 @@ impl ConnForm {
                     t!("sqlite.file").into_owned(),
                     h_flex()
                         .gap(px(S3))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(Input::new(&self.database).px(px(crate::shell::scale::S5))),
-                        )
+                        .child(div().flex_1().min_w_0().child(conn_input(
+                            &self.database,
+                            "conn-database",
+                            cx,
+                        )))
                         .child(
                             Button::new("sqlite-browse")
                                 .outline()
+                                .h(px(H_CONTROL))
+                                .rounded(px(R_MD))
                                 .icon(IconName::FolderOpen)
                                 .label(t!("sqlite.browse").to_string())
                                 .on_click(
@@ -50,6 +51,8 @@ impl ConnForm {
                         .child(
                             Button::new("sqlite-new")
                                 .outline()
+                                .h(px(H_CONTROL))
+                                .rounded(px(R_MD))
                                 .icon(IconName::Plus)
                                 .label(t!("sqlite.new_file").to_string())
                                 .on_click(
@@ -72,82 +75,78 @@ impl ConnForm {
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(theme.muted_foreground)
+                                .text_color(t.tx4)
                                 .child(t!("sqlite.read_only_note").to_string()),
                         ),
                 )
                 .child(
                     div()
                         .text_xs()
-                        .text_color(theme.muted_foreground)
+                        .text_color(t.tx4)
                         .child(t!("sqlite.note").to_string()),
                 )
                 .into_any_element();
         }
-        let mut form = v_flex()
-            .gap(px(S6))
-            .child(field(
-                cx,
-                t!("conn.name").into_owned(),
-                Input::new(&self.name).px(px(crate::shell::scale::S5)),
-            ))
-            .child(self.render_env(cx));
+        let mut form = div()
+            .id("conn-general-grid")
+            .grid()
+            .grid_cols(4)
+            .gap_x(px(S5))
+            .gap_y(px(14.))
+            .w_full()
+            .child(
+                field(
+                    cx,
+                    t!("conn.name").into_owned(),
+                    conn_input(&self.name, "conn-name", cx),
+                )
+                .col_span(4),
+            )
+            .child(div().col_span(4).child(self.render_env(cx)));
         if spec.uses_host_port {
-            form = form.child(
-                h_flex()
-                    .gap(px(S6))
-                    .items_start()
-                    .child(
-                        field(
-                            cx,
-                            t!("conn.host").into_owned(),
-                            Input::new(&self.host).px(px(crate::shell::scale::S5)),
-                        )
-                        .flex_1(),
+            form = form
+                .child(
+                    field(
+                        cx,
+                        t!("conn.host").into_owned(),
+                        conn_input(&self.host, "conn-host", cx),
                     )
-                    .child(
-                        field(
-                            cx,
-                            t!("conn.port").into_owned(),
-                            Input::new(&self.port).px(px(crate::shell::scale::S5)),
-                        )
-                        .w(px(110.))
-                        .flex_none(),
-                    ),
-            );
+                    .col_span(3),
+                )
+                .child(
+                    field(
+                        cx,
+                        t!("conn.port").into_owned(),
+                        conn_input(&self.port, "conn-port", cx),
+                    )
+                    .col_span(1),
+                );
         }
-        if spec.has_user || spec.has_password {
-            let mut credentials = h_flex().gap(px(S6)).items_start();
-            if spec.has_user {
-                credentials = credentials.child(
-                    field(
-                        cx,
-                        t!("conn.user").into_owned(),
-                        Input::new(&self.user).px(px(crate::shell::scale::S5)),
-                    )
-                    .flex_1(),
-                );
-            }
-            if spec.has_password {
-                credentials = credentials.child(
-                    field(
-                        cx,
-                        t!("conn.password").into_owned(),
-                        Input::new(&self.password)
-                            .px(px(crate::shell::scale::S5))
-                            .mask_toggle(),
-                    )
-                    .flex_1(),
-                );
-            }
-            form = form.child(credentials);
+        if spec.has_user {
+            form = form.child(
+                field(
+                    cx,
+                    t!("conn.user").into_owned(),
+                    conn_input(&self.user, "conn-user", cx),
+                )
+                .col_span(if spec.has_password { 2 } else { 4 }),
+            );
         }
         if spec.has_password {
             form = form.child(
+                field(
+                    cx,
+                    t!("conn.password").into_owned(),
+                    conn_input(&self.password, "conn-password", cx).mask_toggle(),
+                )
+                .col_span(if spec.has_user { 2 } else { 4 }),
+            );
+            form = form.child(
                 div()
-                    .mt_neg_1()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
+                    .col_span(4)
+                    .mt(px(-6.))
+                    .text_size(px(11.5))
+                    .text_color(t.tx4)
                     .child(
                         if self.has_password {
                             t!("conn.password_note_keep")
@@ -158,11 +157,15 @@ impl ConnForm {
                     ),
             );
         }
-        form.child(field(
-            cx,
-            db_label.into_owned(),
-            Input::new(&self.database).px(px(crate::shell::scale::S5)),
-        ))
+        form.child(
+            field(
+                cx,
+                db_label.into_owned(),
+                conn_input(&self.database, "conn-database", cx),
+            )
+            .col_span(4),
+        )
+        .test_support()
         .into_any_element()
     }
 
@@ -184,7 +187,7 @@ impl ConnForm {
                 .gap_2()
                 .items_start()
                 .p_2()
-                .rounded_md()
+                .rounded(px(R_MD))
                 .border_1()
                 .border_color(theme.warning)
                 .bg(theme.warning.opacity(0.12))
@@ -263,7 +266,7 @@ impl ConnForm {
         let mut none = div()
             .id("conn-icon-none")
             .size(px(30.))
-            .rounded_md()
+            .rounded(px(R_SM))
             .flex()
             .items_center()
             .justify_center()
@@ -293,7 +296,7 @@ impl ConnForm {
                 div()
                     .id(("conn-icon", i))
                     .size(px(30.))
-                    .rounded_md()
+                    .rounded(px(R_SM))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -329,7 +332,7 @@ impl ConnForm {
         let preview = h_flex()
             .gap_2()
             .p_2()
-            .rounded_lg()
+            .rounded(px(R_MD))
             .bg(crate::shell::theme::tokens(cx).hv)
             .border_1()
             .border_color(theme.border)
@@ -355,11 +358,7 @@ impl ConnForm {
                 t!("conn.icon").into_owned(),
                 v_flex()
                     .gap_2()
-                    .child(
-                        Input::new(&self.icon_search)
-                            .px(px(crate::shell::scale::S5))
-                            .cleanable(true),
-                    )
+                    .child(conn_input(&self.icon_search, "conn-icon-search", cx).cleanable(true))
                     .child(icons),
             ))
             .child(field(cx, t!("conn.preview").into_owned(), preview))
@@ -368,7 +367,7 @@ impl ConnForm {
 
     /// Colour swatches of the Appearance page and the custom colour picker.
     fn color_swatches(&self, cx: &mut Context<Self>) -> Div {
-        let mut swatches = h_flex().gap(px(S3)).flex_wrap().items_center();
+        let mut swatches = h_flex().gap(px(S2)).ml(px(-3.)).flex_wrap().items_center();
         for (i, hex) in CONN_COLORS.iter().enumerate() {
             let c = parse_hex(hex).unwrap();
             let selected = self.color.as_deref() == Some(*hex);
@@ -376,7 +375,7 @@ impl ConnForm {
             swatches = swatches.child(
                 div()
                     .id(("conn-color", i))
-                    .size(px(H_ROW))
+                    .size(px(28.))
                     .rounded_full()
                     .flex()
                     .items_center()
@@ -478,7 +477,7 @@ impl ConnForm {
                     .whitespace_normal()
                     .child(t!("mcp.form_help").into_owned()),
             )
-            .child(seg_fill(items, cx))
+            .child(seg_fill_panel(items, cx))
             .child(
                 div()
                     .p(px(S4))
@@ -492,7 +491,7 @@ impl ConnForm {
             .into_any_element()
     }
 
-    /// Environment: five-way segmented control, with a note for Production.
+    /// Environment: five-way segmented control, with a single-line note below.
     fn render_env(&self, cx: &mut Context<Self>) -> AnyElement {
         use locus_core::connection::store::Env;
         let t = crate::shell::theme::tokens(cx);
@@ -518,7 +517,9 @@ impl ConnForm {
                 Rc::new(move |e, w, cx| l(e, w, cx)),
             );
             if env == Env::Prod {
-                it = it.tone(t.red_text);
+                it = it
+                    .tone(t.red_text)
+                    .tone_fill(t.red.opacity(0.22), t.red.opacity(0.45));
             }
             items.push(it);
         }
@@ -527,35 +528,50 @@ impl ConnForm {
             Env::Dev => "t4.env_desc_dev",
             Env::Staging => "t4.env_desc_staging",
             Env::Team => "t4.env_desc_team",
-            Env::Prod => "t4.env_desc_prod",
+            Env::Prod => "prod.env_note",
         };
         let prod = self.env == Env::Prod;
+        let hint = if prod {
+            h_flex()
+                .id("env-hint")
+                .mt(px(S2))
+                .gap(px(S3))
+                .items_center()
+                .child(div().size(px(6.)).rounded_full().bg(t.red).flex_none())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(TX_SM))
+                        .text_color(t.red_text)
+                        .truncate()
+                        .child(t!(desc).to_string()),
+                )
+                .test_support()
+                .into_any_element()
+        } else {
+            div()
+                .id("env-hint")
+                .mt(px(S2))
+                .text_size(px(TX_SM))
+                .text_color(t.tx4)
+                .truncate()
+                .child(t!(desc).to_string())
+                .test_support()
+                .into_any_element()
+        };
         v_flex()
-            .gap(px(S3))
+            .id("conn-env")
+            .gap(px(5.))
             .child(
                 div()
                     .text_size(px(TX_SM))
                     .text_color(t.tx2)
                     .child(t!("prod.env").into_owned()),
             )
-            .child(
-                div()
-                    .text_size(px(TX_SM))
-                    .text_color(t.tx3)
-                    .whitespace_normal()
-                    .child(t!("t4.env_help").to_string()),
-            )
-            .child(seg_fill(items, cx))
-            .child(
-                div()
-                    .p(px(S4))
-                    .rounded(px(R_MD))
-                    .bg(if prod { t.red.opacity(0.10) } else { t.hv })
-                    .text_size(px(TX_SM))
-                    .text_color(if prod { t.red_text } else { t.tx2 })
-                    .whitespace_normal()
-                    .child(t!(desc).to_string()),
-            )
+            .child(seg_fill_panel(items, cx))
+            .child(hint)
+            .test_support()
             .into_any_element()
     }
 }

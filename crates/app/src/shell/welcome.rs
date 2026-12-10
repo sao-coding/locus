@@ -26,8 +26,7 @@ impl Locus {
 
     /// Shown instead of the panes while the Space has no connection.
     pub(crate) fn render_welcome(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme().clone();
-        let hv = crate::shell::theme::tokens(cx).hv;
+        let t = crate::shell::theme::tokens(cx);
         let action = |id: &'static str,
                       icon: IconName,
                       label: String,
@@ -37,63 +36,81 @@ impl Locus {
             h_flex()
                 .id(id)
                 .gap(px(scale::S5))
-                .px(px(scale::S5))
+                .px(px(scale::S4))
                 .h(px(scale::H_ROW))
                 .items_center()
-                .rounded(px(scale::R_MD))
+                .rounded(px(scale::R_SM))
                 .cursor_pointer()
-                .hover(|st| st.bg(hv))
-                .child(Icon::new(icon).small().text_color(theme.muted_foreground))
+                .text_color(t.tx2)
+                .hover(|st| st.bg(t.hv).text_color(t.tx))
+                .child(Icon::new(icon).small().text_color(t.tx3))
                 .child(div().flex_1().text_sm().child(label))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(keys),
-                )
+                .child(div().text_xs().text_color(t.tx4).child(keys))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.perform(s, false, window, cx);
                 }))
+                .test_support()
         };
         let card = v_flex()
+            .id("welcome-card")
             .w(px(scale::W_DLG_M))
-            .gap(px(scale::S6))
+            .pt(px(28.))
             .px(px(scale::S7))
-            .py(px(scale::S6))
-            .rounded(px(scale::R_XL))
+            .pb(px(scale::S5))
+            .rounded(px(scale::R_LG))
             .bg(crate::shell::style::panel_bg(self.space().look(), cx))
             .border_1()
-            .border_color(theme.border)
+            .border_color(t.ln)
             .shadow_lg()
             .child(
                 v_flex()
                     .items_center()
-                    .gap_1()
                     .child(
                         div()
-                            .pb(px(scale::S4))
-                            .child(crate::shell::icons::mark(48.)),
+                            .pb(px(scale::S5))
+                            .child(crate::shell::icons::mark(44.)),
                     )
                     .child(
                         div()
+                            .mb(px(scale::S2))
                             .text_lg()
                             .font_semibold()
+                            .text_color(t.tx1)
                             .child(t!("welcome.title").to_string()),
                     )
-                    .child(div().text_sm().text_color(theme.muted_foreground).child(
+                    .child(div().mb(px(18.)).text_sm().text_color(t.tx3).child(
                         t!("welcome.subtitle", space = self.space().name.clone()).to_string(),
                     )),
             )
             .child(
+                h_flex().justify_center().mb(px(scale::S5)).child(
+                    Button::new("welcome-add")
+                        .primary()
+                        .h(px(scale::H_CONTROL))
+                        .rounded(px(scale::R_MD))
+                        .icon(IconName::Plus)
+                        .label(t!("conn.add_title").to_string())
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_form(None, window, cx);
+                        })),
+                ),
+            )
+            .child(
                 Input::new(&self.welcome_url)
-                    .px(px(crate::shell::scale::S5))
+                    .id("welcome-url")
+                    .h(px(30.))
+                    .px(px(scale::S4))
+                    .bg(t.side)
+                    .border_1()
+                    .border_color(t.ln2)
+                    .rounded(px(scale::R_MD))
                     .prefix(
-                        Icon::new(IconName::ExternalLink)
-                            .small()
-                            .text_color(theme.muted_foreground),
+                        crate::shell::icons::icon("link")
+                            .size(px(14.))
+                            .text_color(t.tx4),
                     ),
             )
-            .child(div().h(px(1.)).bg(theme.border))
+            .child(div().h(px(1.)).bg(t.ln).mt(px(scale::S6)).mb(px(scale::S3)))
             .child(
                 v_flex()
                     .gap(px(scale::S1))
@@ -121,7 +138,8 @@ impl Locus {
                         Shortcut::Settings,
                         cx,
                     )),
-            );
+            )
+            .test_support();
         div()
             .size_full()
             .flex()

@@ -425,7 +425,8 @@ pager:
   load_all_hint: "取回剩下的所有資料（最多保留 %{cap} 列）"
 welcome:
   title: 連線到資料庫
-  subtitle: "「%{space}」還沒有連線。貼上 URL 或選擇資料庫類型。"
+  subtitle: "「%{space}」還沒有連線。"
+  url_placeholder: "或貼上連線 URL，例如 postgresql://user@host/db"
 shell:
   search: 搜尋…
   search_tip: 搜尋與指令（Ctrl+K）

@@ -425,7 +425,8 @@ pager:
   load_all_hint: "取回剩下的所有数据（最多保留 %{cap} 行）"
 welcome:
   title: 连接到数据库
-  subtitle: "“%{space}”还没有连接。粘贴 URL 或选择数据库类型。"
+  subtitle: "“%{space}”还没有连接。"
+  url_placeholder: "或粘贴连接 URL，例如 postgresql://user@host/db"
 shell:
   search: 搜索…
   search_tip: 搜索与命令（Ctrl+K）
