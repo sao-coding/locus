@@ -280,6 +280,8 @@ More in [CONTRIBUTING.md](CONTRIBUTING.md); settings files and environment varia
 - [GPUI](https://www.gpui.rs/) and `gpui-kit` for the UI
 - [Arc](https://arc.net) for the idea behind Spaces and vertical tabs
 
+Thanks to the [LinuxDo](https://linux.do/) community for its support.
+
 The licenses of all bundled components are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## License
