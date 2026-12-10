@@ -7,7 +7,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 
 | Path | What it is |
 |---|---|
-| `crates/app` | The `locus` binary: GPUI views only, one module per feature (table below). `locales/` (every user-visible string), `assets/` (icon, resource file), `build.rs` |
+| `crates/app` | The `locus` binary: GPUI views only, one module per feature (table below). `locales/` (every user-visible string), `assets/` (icon, resource file, `lucide/` glyphs, `db/` database engine logos), `build.rs` |
 | `crates/locus-core` | Everything without GPUI: connection and workspace state, driver dispatch and pool, Production guard / audit, grid filter / copy / export, plan model, palette matching. `cargo test -p locus-core` runs without a window |
 | `crates/db-core` | Driver interface (query / stream / cancel / catalog), columnar results, SQL classifier and formatter |
 | `crates/db-mysql`, `crates/db-postgres`, `crates/db-sqlite`, `crates/db-sidecar-client` | Drivers: MySQL / MariaDB, PostgreSQL, SQLite (bundled, file path), the Go sidecar client |

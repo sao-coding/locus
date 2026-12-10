@@ -1166,6 +1166,145 @@ mod tests {
         });
     }
 
+    /// Engine chips keep their 20 x 18 box: SQLite shows its logo centred at two thirds
+    /// of the chip height; Oracle (no logo) keeps a chip of the same size for its label.
+    #[gpui_kit::test]
+    fn engine_chip_centres_its_logo_and_keeps_the_label_fallback(cx: &mut TestAppContext) {
+        let mut ora = sqlite("o1", "orders", Env::Dev);
+        ora.kind = locus_core::connection::store::DbKind::Oracle;
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev), ora],
+            &["d1", "o1"],
+            None,
+        );
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "engine-chip");
+            let chips: Vec<_> = w
+                .find_all("engine-chip")
+                .iter()
+                .map(|e| e.bounds())
+                .collect();
+            let logos: Vec<_> = w
+                .find_all("engine-logo")
+                .iter()
+                .map(|e| e.bounds())
+                .collect();
+            assert_eq!(chips.len(), 2, "one chip per sidebar row: {chips:?}");
+            assert_eq!(logos.len(), 1, "only SQLite has a logo: {logos:?}");
+            for c in &chips {
+                assert!(
+                    (f32::from(c.size.width) - 20.).abs() < 0.5
+                        && (f32::from(c.size.height) - 18.).abs() < 0.5,
+                    "chip size unchanged: {c:?}"
+                );
+            }
+            let logo = logos[0];
+            let chip = *chips
+                .iter()
+                .find(|c| c.contains(&logo.center()))
+                .expect("the logo sits in a chip");
+            let (cx_, cy_) = (logo.center(), chip.center());
+            assert!(
+                (f32::from(cx_.x - cy_.x)).abs() < 0.5 && (f32::from(cx_.y - cy_.y)).abs() < 0.5,
+                "logo centred: {logo:?} in {chip:?}"
+            );
+            let ratio = f32::from(logo.size.height) / f32::from(chip.size.height);
+            assert!(
+                (0.6..=0.7).contains(&ratio),
+                "logo {ratio:.2} of the chip height"
+            );
+            assert_inset(chip, logo, 2.0, "logo inside its chip");
+        });
+    }
+
+    /// Connection dialog, Appearance page: icon cells are 40 x 40 with a 6 px gap, wrap
+    /// into rows that share their left edge inside the picker, and the engine logos are
+    /// offered next to the component icons.
+    #[gpui_kit::test]
+    fn appearance_icon_picker_cells_are_40_px_in_aligned_rows(cx: &mut TestAppContext) {
+        use crate::connections::form::{CONN_DB_ICONS, CONN_ICONS};
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |w, cx| w.click("add-conn", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, cx| w.click("page-appearance", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        let cells = |w: &Window| {
+            let mut v: Vec<(String, Bounds<Pixels>)> = w
+                .elements()
+                .iter()
+                .filter_map(|e| {
+                    let last = e.path().last()?.to_string();
+                    let ok = last == "conn-icon-none"
+                        || last
+                            .strip_prefix("conn-icon-")
+                            .is_some_and(|n| n.parse::<usize>().is_ok());
+                    ok.then(|| (last, e.bounds()))
+                })
+                .collect();
+            v.sort_by(|a, b| {
+                (f32::from(a.1.top()), f32::from(a.1.left()))
+                    .partial_cmp(&(f32::from(b.1.top()), f32::from(b.1.left())))
+                    .unwrap()
+            });
+            v
+        };
+        let check = |w: &Window, what: &str| {
+            let grid = bounds(w, "conn-icons");
+            let cells = cells(w);
+            assert_eq!(
+                cells.len(),
+                1 + CONN_ICONS.len() + CONN_DB_ICONS.len(),
+                "{what}: Aa, the icons and the engine logos"
+            );
+            let mut rows: Vec<Vec<Bounds<Pixels>>> = Vec::new();
+            for (name, b) in &cells {
+                assert!(
+                    (f32::from(b.size.width) - 40.).abs() < 0.5
+                        && (f32::from(b.size.height) - 40.).abs() < 0.5,
+                    "{what}: {name} is 40 x 40: {b:?}"
+                );
+                assert_inset(grid, *b, 0.0, &format!("{what}: {name} inside the picker"));
+                match rows.last_mut() {
+                    Some(r) if (r[0].top() - b.top()).abs() < px(0.5) => r.push(*b),
+                    _ => rows.push(vec![*b]),
+                }
+            }
+            assert!(
+                rows.len() >= 2,
+                "{what}: the cells wrap: {} rows",
+                rows.len()
+            );
+            let firsts: Vec<(&str, Bounds<Pixels>)> = rows.iter().map(|r| ("row", r[0])).collect();
+            assert_left_aligned(&firsts, 0.5);
+            for r in &rows {
+                for p in r.windows(2) {
+                    let gap = f32::from(p[1].left() - p[0].right());
+                    assert!((gap - 6.).abs() < 0.5, "{what}: gap {gap} px in a row");
+                }
+            }
+            for p in rows.windows(2) {
+                let gap = f32::from(p[1][0].top() - p[0][0].bottom());
+                assert!((gap - 6.).abs() < 0.5, "{what}: gap {gap} px between rows");
+            }
+        };
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "appearance-icons");
+            check(w, "initials selected");
+        });
+        // Pick the first engine logo: the selected cell keeps its size and place.
+        in_window(cx, h, |w, cx| w.click(("conn-icon", CONN_ICONS.len()), cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| check(w, "logo selected"));
+    }
+
     /// The Connections header: label centered in its toggle with the side padding,
     /// and the `+` button on the same row center.
     #[gpui_kit::test]

@@ -1,5 +1,9 @@
 use super::*;
 
+/// Appearance page icon picker: cell box and the glyph inside it.
+pub(super) const ICON_CELL: f32 = 40.;
+const ICON_GLYPH: f32 = 20.;
+
 impl ConnForm {
     fn accent(&self) -> Hsla {
         self.color
@@ -259,16 +263,20 @@ impl ConnForm {
         let accent = self.accent();
         let swatches = self.color_swatches(cx);
         let q = self.icon_search.read(cx).value().to_lowercase();
-        let mut icons = h_flex().gap_1().flex_wrap();
+        let mut icons = h_flex()
+            .id("conn-icons")
+            .gap(px(S3))
+            .flex_wrap()
+            .test_support();
         let mut none = div()
             .id("conn-icon-none")
-            .size(px(30.))
+            .size(px(ICON_CELL))
             .rounded_md()
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .text_xs()
+            .text_sm()
             .hover(|s| s.bg(theme.muted))
             .tooltip(|w, cx| {
                 crate::shell::style::Tip::new(t!("conn.icon_initials").to_string()).build(w, cx)
@@ -277,22 +285,31 @@ impl ConnForm {
             .on_click(cx.listener(|this, _, _, cx| {
                 this.icon = None;
                 cx.notify();
-            }));
+            }))
+            .test_support();
         if self.icon.is_none() {
             none = none.bg(theme.muted).border_1().border_color(accent);
         }
         icons = icons.child(none);
-        for (i, (key, icon)) in CONN_ICONS
+        // The component icons, then the database engine logos; both keyed by name.
+        let choices = CONN_ICONS
             .iter()
+            .map(|(k, i)| (*k, Icon::new(i.clone())))
+            .chain(
+                CONN_DB_ICONS
+                    .iter()
+                    .map(|k| (*k, crate::shell::icons::db_logo_icon(k))),
+            );
+        for (i, (key, icon)) in choices
             .enumerate()
             .filter(|(_, (k, _))| q.is_empty() || k.contains(&q))
         {
-            let selected = self.icon.as_deref() == Some(*key);
+            let selected = self.icon.as_deref() == Some(key);
             let k = key.to_string();
             icons = icons.child(
                 div()
                     .id(("conn-icon", i))
-                    .size(px(30.))
+                    .size(px(ICON_CELL))
                     .rounded_md()
                     .flex()
                     .items_center()
@@ -306,11 +323,12 @@ impl ConnForm {
                         let k = k.clone();
                         move |w, cx| crate::shell::style::Tip::new(k.clone()).build(w, cx)
                     })
-                    .child(Icon::new(icon.clone()).small())
+                    .child(icon.size(px(ICON_GLYPH)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.icon = Some(k.clone());
                         cx.notify();
-                    })),
+                    }))
+                    .test_support(),
             );
         }
         // Live preview: how the connection will look in the sidebar.

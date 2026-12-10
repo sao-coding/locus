@@ -115,7 +115,7 @@ pub struct SavedConnection {
     /// Accent colour `#rrggbb` used for the badge, tab marker and picker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
-    /// Icon name (component icon set); `None` = initials.
+    /// Icon name (component icon set or a database engine logo); `None` = initials.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// Environment tag (badge). Missing in older files = Dev.

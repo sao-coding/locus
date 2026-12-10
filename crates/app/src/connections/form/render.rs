@@ -86,7 +86,12 @@ impl ConnForm {
                             .font_semibold()
                             .text_color(gpui_kit::white())
                             .bg(hsla(spec.badge_hue, 0.6, 0.45, 1.0))
-                            .child(spec.badge_letter),
+                            .child(crate::shell::icons::engine_mark(
+                                spec.kind,
+                                false,
+                                16.,
+                                spec.badge_letter,
+                            )),
                     )
                     .child(div().text_sm().truncate().child(spec.label))
                     .on_click(cx.listener(move |this, _, window, cx| this.set_kind(k, window, cx))),

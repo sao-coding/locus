@@ -635,23 +635,14 @@ fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> Stateful
 }
 
 /// Engine badge (same look as the connection list's).
-fn engine_badge(kind: DbKind, maria: bool, cx: &App) -> Div {
-    let (label, color) = crate::shell::theme::db_badge(kind, maria, cx);
-    let (bg, fg) = crate::shell::theme::badge_colors(color, cx);
-    div()
-        .flex_none()
-        .w(px(20.))
-        .h(px(18.))
-        .rounded(px(5.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(bg)
-        .text_color(fg)
-        .text_size(px(9.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .font_family(cx.theme().mono_font_family.clone())
-        .child(label)
+fn engine_badge(kind: DbKind, maria: bool, cx: &App) -> AnyElement {
+    let size = crate::shell::theme::ChipSize {
+        w: 20.,
+        h: 18.,
+        r: 5.,
+        text: 9.5,
+    };
+    crate::shell::theme::engine_chip(kind, maria, size, cx)
 }
 
 /// "Target: engine badge, connection name, environment, database" row of the confirm dialog.
