@@ -3,7 +3,7 @@
 //!
 //! Elements show up when they carry an id registered with `.test_support()` (or
 //! are Kit controls that register themselves); every painted text shows up with
-//! its `ElementId` path. See `.claude/skills/ui-inspect/SKILL.md`.
+//! its `ElementId` path. See `docs/ui-inspect.md`.
 #![allow(dead_code)] // a toolkit: not every helper is used by a test yet
 use gpui_kit::base::test_support::texts;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
@@ -131,6 +131,122 @@ pub(crate) fn assert_inset(outer: Bounds<Pixels>, inner: Bounds<Pixels>, min: f3
     }
 }
 
+/// One measured box of the frame: an observed element or a painted text.
+struct Node {
+    name: String,
+    path: Vec<String>,
+    b: Bounds<Pixels>,
+    text: bool,
+}
+
+fn nodes(window: &Window) -> Vec<Node> {
+    let ids = |p: &[ElementId]| p.iter().map(|i| i.to_string()).collect::<Vec<_>>();
+    let mut out: Vec<Node> = window
+        .elements()
+        .iter()
+        .filter(|e| e.visible())
+        .map(|e| Node {
+            name: path_str(e.path()),
+            path: ids(e.path()),
+            b: e.bounds(),
+            text: false,
+        })
+        .collect();
+    out.extend(texts(window).iter().filter(|t| t.visible()).map(|t| Node {
+        name: format!("{:?} @ {}", t.text(), path_str(t.path())),
+        path: ids(t.path()),
+        b: t.bounds(),
+        text: true,
+    }));
+    out
+}
+
+/// Index of the nearest observed element whose path is a prefix of `n`'s (a text
+/// carries the id path of the element it is painted in, so an equal path counts).
+fn parent_of(all: &[Node], n: &Node) -> Option<usize> {
+    all.iter()
+        .enumerate()
+        .filter(|(_, p)| {
+            !p.text
+                && (p.path.len() < n.path.len() || (n.text && p.path.len() == n.path.len()))
+                && n.path.starts_with(&p.path)
+        })
+        .max_by_key(|(_, p)| p.path.len())
+        .map(|(i, _)| i)
+}
+
+/// Automatic layout sweep over everything measurable in the last frame, no
+/// per-element assertions needed. Returns one line per problem:
+/// - a text in a row-sized box (`<= max_row_h` px tall) that is not vertically centred;
+/// - an element or text sticking out of its nearest observed parent;
+/// - two sibling elements (same parent) that overlap.
+///
+/// `tol` is in px; use 1.0 (text boxes snap to whole pixels).
+pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
+    let all = nodes(window);
+    let parents: Vec<Option<usize>> = all.iter().map(|n| parent_of(&all, n)).collect();
+    let f = |p: Pixels| f32::from(p);
+    let mut issues = Vec::new();
+    for (n, parent) in all.iter().zip(&parents) {
+        let Some(p) = parent.map(|i| &all[i]) else {
+            continue;
+        };
+        let (nb, pb) = (n.b, p.b);
+        if n.text && f(pb.size.height) <= max_row_h && nb.size.height < pb.size.height {
+            let off = f(nb.center().y) - f(pb.center().y);
+            if off.abs() > tol {
+                issues.push(format!(
+                    "off-centre by {off:+.1} px: {} in {} (h {})",
+                    n.name,
+                    p.name,
+                    f(pb.size.height)
+                ));
+            }
+        }
+        let out = [
+            ("left", f(pb.left() - nb.left())),
+            ("top", f(pb.top() - nb.top())),
+            ("right", f(nb.right() - pb.right())),
+            ("bottom", f(nb.bottom() - pb.bottom())),
+        ];
+        for (side, by) in out {
+            if by > tol {
+                issues.push(format!(
+                    "sticks out {side} by {by:.1} px: {} of {}",
+                    n.name, p.name
+                ));
+            }
+        }
+    }
+    for i in 0..all.len() {
+        for j in i + 1..all.len() {
+            let (a, b) = (&all[i], &all[j]);
+            if a.text || b.text || parents[i].is_none() || parents[i] != parents[j] {
+                continue;
+            }
+            let w = f(a.b.right().min(b.b.right()) - a.b.left().max(b.b.left()));
+            let h = f(a.b.bottom().min(b.b.bottom()) - a.b.top().max(b.b.top()));
+            if w > tol && h > tol {
+                issues.push(format!(
+                    "overlap {w:.1}x{h:.1} px: {} and {}",
+                    a.name, b.name
+                ));
+            }
+        }
+    }
+    issues
+}
+
+/// [`sweep`] with row height 40 and 1 px tolerance; panics listing every problem.
+pub(crate) fn assert_clean(window: &Window, what: &str) {
+    let issues = sweep(window, 40., 1.);
+    assert!(
+        issues.is_empty(),
+        "{what}: {} layout problem(s)\n  {}",
+        issues.len(),
+        issues.join("\n  ")
+    );
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1069,6 +1185,116 @@ mod tests {
             assert!(label.left() - toggle.left() >= px(crate::shell::scale::S3));
             let add = bounds(w, "add-conn");
             assert_v_centers_aligned(&[("connections toggle", toggle), ("+", add)], 0.5);
+        });
+    }
+
+    fn sweep_after(
+        cx: &mut TestAppContext,
+        name: &str,
+        act: impl FnOnce(
+            &mut crate::shell::Locus,
+            &mut Window,
+            &mut gpui_kit::Context<crate::shell::Locus>,
+        ),
+    ) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| act(l, window, cx))
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, name);
+            assert_clean(w, name);
+        });
+    }
+
+    /// Automatic sweep: the main window with a query tab.
+    #[gpui_kit::test]
+    fn sweep_main_window(cx: &mut TestAppContext) {
+        sweep_after(cx, "sweep-main", |_, _, _| {});
+    }
+
+    /// Automatic sweep: a table view (filter bar and grid).
+    #[gpui_kit::test]
+    fn sweep_table_view(cx: &mut TestAppContext) {
+        sweep_after(cx, "sweep-table-view", |l, window, cx| {
+            l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
+        });
+    }
+
+    /// Automatic sweep: the settings page.
+    #[gpui_kit::test]
+    fn sweep_settings(cx: &mut TestAppContext) {
+        sweep_after(cx, "sweep-settings", |l, window, cx| {
+            l.open_settings(window, cx)
+        });
+    }
+
+    /// A deliberately broken row: the sweep must report it.
+    struct Broken;
+    impl gpui_kit::Render for Broken {
+        fn render(
+            &mut self,
+            _: &mut Window,
+            _: &mut gpui_kit::Context<Self>,
+        ) -> impl gpui_kit::IntoElement {
+            use gpui_kit::base::TestTextExt as _;
+            use gpui_kit::{
+                InteractiveElement as _, ParentElement as _, Styled as _, TestSupportExt as _, div,
+            };
+            div().p(px(10.)).child(
+                div()
+                    .id("bad-row")
+                    .flex()
+                    .items_start() // text pinned to the top: off-centre
+                    .h(px(32.))
+                    .w(px(200.))
+                    .child(div().id("bad-a").w(px(60.)).h(px(20.)).test_support())
+                    // pulled left onto `bad-a`: overlap
+                    .child(
+                        div()
+                            .id("bad-b")
+                            .ml(px(-8.))
+                            .w(px(60.))
+                            .h(px(20.))
+                            .test_support(),
+                    )
+                    .child(div().text_size(px(12.)).child("Hi").test_text("Hi"))
+                    .test_support(),
+            )
+        }
+    }
+
+    #[test]
+    fn sweep_reports_overlap_and_off_centre_text() {
+        crate::shell::ui_tests::with_fallback_text(|cx| {
+            let (h, _) = crate::shell::ui_tests::open(cx, 400., 100., |_, cx| {
+                gpui_kit::AppContext::new(cx, |_| Broken)
+            });
+            in_window(cx, h, |w, _| {
+                let issues = sweep(w, 40., 1.);
+                println!("{issues:#?}");
+                assert!(
+                    issues.iter().any(|i| i.starts_with("overlap")
+                        && i.contains("bad-a")
+                        && i.contains("bad-b")),
+                    "{issues:#?}"
+                );
+                assert!(
+                    issues
+                        .iter()
+                        .any(|i| i.starts_with("off-centre") && i.contains("\"Hi\"")),
+                    "{issues:#?}"
+                );
+            });
         });
     }
 }

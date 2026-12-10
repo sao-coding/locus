@@ -17,7 +17,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | `crates/log` | Shared logging filters, sinks, scopes and timing helpers |
 | `crates/settings` | Settings model, product environment variables and data-file helpers |
 | `sidecar/` | Go sidecar (`PROTOCOL.md`) |
-| `docs/` | This file, `extensions.md` |
+| `docs/` | This file, `extensions.md`, `ui-inspect.md` (layout tests) |
 
 ## crates/app/src
 
