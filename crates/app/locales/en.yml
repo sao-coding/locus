@@ -425,7 +425,8 @@ pager:
   load_all_hint: "Fetch every remaining row (stops at %{cap} rows kept)"
 welcome:
   title: Connect a database
-  subtitle: "“%{space}” has no connections yet. Paste a URL or pick an engine."
+  subtitle: "“%{space}” has no connections yet."
+  url_placeholder: "Or paste a connection URL, e.g. postgresql://user@host/db"
 shell:
   search: Search…
   search_tip: Search and commands (Ctrl+K)

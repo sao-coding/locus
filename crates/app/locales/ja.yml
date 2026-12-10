@@ -425,7 +425,8 @@ pager:
   load_all_hint: "残りのすべての行を取得（保持 %{cap} 行で停止）"
 welcome:
   title: データベースに接続
-  subtitle: "「%{space}」にはまだ接続がありません。URL を貼り付けるか、エンジンを選んでください。"
+  subtitle: "「%{space}」にはまだ接続がありません。"
+  url_placeholder: "または接続 URL を貼り付け（例: postgresql://user@host/db）"
 shell:
   search: 検索…
   search_tip: 検索とコマンド (Ctrl+K)

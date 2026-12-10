@@ -14,6 +14,8 @@ pub(crate) struct SegItem {
     pub on: bool,
     /// Text colour of the selected item (e.g. red for Production); `None` = `tx`.
     pub tone: Option<Hsla>,
+    /// Optional `(bg, border)` fill when selected (e.g. red pill for Production).
+    pub tone_fill: Option<(Hsla, Hsla)>,
     pub click: SegClick,
 }
 
@@ -29,6 +31,7 @@ impl SegItem {
             label: label.into(),
             on,
             tone: None,
+            tone_fill: None,
             click,
         }
     }
@@ -36,36 +39,53 @@ impl SegItem {
         self.tone = Some(c);
         self
     }
+    pub fn tone_fill(mut self, bg: Hsla, border: Hsla) -> Self {
+        self.tone_fill = Some((bg, border));
+        self
+    }
 }
 
 /// Build the control for a toolbar or a form row: as wide as its items, each
 /// segment sized by its label. Items that do not fit the parent wrap into extra rows.
 pub(crate) fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
-    build(items, false, cx)
+    build(items, false, false, cx)
 }
 
 /// Build the control to fill its row (a dialog or form field, a panel switcher):
 /// the row splits into equal segments whatever their labels, and a label that does
 /// not fit its segment ends in "…".
 pub(crate) fn seg_fill(items: Vec<SegItem>, cx: &App) -> AnyElement {
-    build(items, true, cx)
+    build(items, true, false, cx)
 }
 
-fn build(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
+/// Bordered `hv`-track segmented control for forms (`bg(hv)`, `1 px ln` border, `pop` active pill).
+pub(crate) fn seg_fill_panel(items: Vec<SegItem>, cx: &App) -> AnyElement {
+    build(items, true, true, cx)
+}
+
+fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
     let t = super::theme::tokens(cx);
     let mut row = h_flex()
         .gap(px(S1))
         .p(px(S1))
-        .rounded(px(R_SM))
+        .rounded(px(R_MD))
         .bg(t.hv)
+        .when(panel, |r| r.border_1().border_color(t.ln))
         .when(fill, |r| r.w_full())
         .when(!fill, |r| r.flex_wrap());
     for it in items {
         let click = it.click.clone();
         let sel = it.on;
-        let col = if sel { it.tone.unwrap_or(t.tx) } else { t.tx2 };
+        let col = if sel {
+            it.tone.unwrap_or(if panel { t.tx1 } else { t.tx })
+        } else if panel {
+            t.tx3
+        } else {
+            t.tx2
+        };
         let name = SharedString::from(it.label.clone());
         let label = bar_text(it.label, TX_SM, cx);
+        let fill_style = it.tone_fill;
         row = row.child(
             h_flex()
                 .id(it.id)
@@ -75,11 +95,21 @@ fn build(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
                 .when(!fill, |d| d.flex_grow_1().px(px(S5)))
                 .items_center()
                 .justify_center()
-                .rounded(px(R_SM - S1))
+                .rounded(px(R_SM))
                 .cursor_pointer()
                 .text_color(col)
-                .when(sel, |d| d.bg(t.on).font_weight(FontWeight::MEDIUM))
-                .when(!sel, |d| d.hover(|h| h.bg(t.hv).text_color(t.tx)))
+                .when(sel, |d| {
+                    let d = d.font_weight(FontWeight::MEDIUM);
+                    if let Some((bg, border)) = fill_style {
+                        d.bg(bg).border_1().border_color(border)
+                    } else if panel {
+                        d.bg(t.pop).border_1().border_color(t.ln2)
+                    } else {
+                        d.bg(t.on)
+                    }
+                })
+                .when(!sel && !panel, |d| d.hover(|h| h.bg(t.hv).text_color(t.tx)))
+                .when(!sel && panel, |d| d.hover(|h| h.text_color(t.tx)))
                 .child(if fill {
                     label.min_w_0().truncate()
                 } else {

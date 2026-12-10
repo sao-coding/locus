@@ -183,14 +183,14 @@ impl Locus {
                 let h = form.read(cx).first_focus(cx);
                 h.focus(window, cx);
             }
-            let title = if form.read(cx).is_edit() {
-                t!("conn.edit_title")
-            } else {
-                t!("conn.add_title")
-            };
+            let t = crate::shell::theme::tokens(cx);
             dialog
-                .title(title.to_string())
-                .w(px(W_DLG_L))
+                .close_button(false)
+                .p_0()
+                .w(px(740.))
+                .rounded(px(R_LG))
+                .border_color(t.ln2)
+                .overflow_hidden()
                 .child(form.clone())
                 // Enter saves (the form decides whether it can); the dialog stays open either way.
                 .on_ok({

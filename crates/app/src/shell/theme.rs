@@ -564,8 +564,8 @@ pub fn apply(font_size: Option<f32>, cx: &mut App) {
         ht.style.editor_active_line_number = Some(t.tx2);
         ht.style.editor_foreground = Some(t.tx);
         th.highlight_theme = std::sync::Arc::new(ht);
-        th.radius = px(8.);
-        th.radius_lg = px(16.);
+        th.radius = px(crate::shell::scale::R_MD);
+        th.radius_lg = px(crate::shell::scale::R_LG);
         if let Some(f) = ui {
             th.font_family = f;
         }

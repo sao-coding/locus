@@ -304,7 +304,7 @@ impl Locus {
         ));
         let saved = cx.new(|_| crate::saved::SavedLib::new(store.persists()));
         let welcome_url = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t!("conn.url_placeholder").to_string())
+            InputState::new(window, cx).placeholder(t!("welcome.url_placeholder").to_string())
         });
         subs.push(cx.subscribe_in(
             &welcome_url,
