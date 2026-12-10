@@ -145,7 +145,7 @@ impl Locus {
             })
         });
         let s = self.space_mut();
-        s.tabs.push(tab.clone());
+        s.add_tab(tab.clone(), cx);
         s.show_alone(&data.id, cx);
         self.sync_space_conns(self.active_space, cx);
         self.schedule_save(cx);

@@ -68,6 +68,7 @@ are ignored, so older settings files remain usable. The `"log"` field uses the s
 | `max_rows` | integer | `1000000` | Maximum rows retained per query; `0` means unlimited. |
 | `page_idle_minutes` | integer | `10` | How long a paused, paged query keeps its server cursor. |
 | `reduce_motion` | boolean | `false` | Turns UI transitions off. |
+| `new_tab_position` | string | `bottom` | Where a newly opened tab goes in the tab list: `bottom` (after the others) or `top` (before them, below pinned tabs). |
 | `no_count` | boolean | `false` | Do not count rows of a paused query in the background. |
 | `no_auto_plan` | boolean | `false` | Do not produce a query plan automatically after a `SELECT`. |
 | `material` | string | `opaque` | Window material: `opaque`, `mica`, `blur`, or `mica_alt`. |

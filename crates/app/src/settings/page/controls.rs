@@ -103,6 +103,23 @@ impl SettingsPage {
                     ),
                 ]
             }
+            Ctl::NewTabPos => {
+                let top = s.new_tabs_on_top();
+                vec![
+                    c!(
+                        "newtab-bottom".into(),
+                        t!("sp.new_tab_bottom").into_owned(),
+                        !top,
+                        |s: &mut Settings| s.new_tab_position = None
+                    ),
+                    c!(
+                        "newtab-top".into(),
+                        t!("sp.new_tab_top").into_owned(),
+                        top,
+                        |s: &mut Settings| s.new_tab_position = Some("top".into())
+                    ),
+                ]
+            }
             Ctl::GridStripes => {
                 let on = s.grid_stripes();
                 vec![

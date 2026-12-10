@@ -61,6 +61,11 @@ pub struct Settings {
     /// Minutes an open Manual transaction may sit idle before a warning; 0 = never; missing = 10.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_idle_minutes: Option<u64>,
+    /// Where a newly opened tab goes in the tab list: "bottom" (default, after the
+    /// others) or "top" (before them, below the pinned tabs); read it with
+    /// `new_tabs_on_top()`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_tab_position: Option<String>,
     /// Alternate the tone of odd and even result rows (default on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid_stripes: Option<bool>,
@@ -338,6 +343,13 @@ impl Settings {
 }
 
 impl Settings {
+    /// New tabs open at the top of the tab list (missing or unknown = bottom).
+    pub fn new_tabs_on_top(&self) -> bool {
+        self.new_tab_position.as_deref() == Some("top")
+    }
+}
+
+impl Settings {
     /// Zebra striping of the result grid.
     pub fn grid_stripes(&self) -> bool {
         self.grid_stripes.unwrap_or(true)
@@ -390,6 +402,30 @@ mod tests {
         assert_eq!(normalize("JA"), "ja");
         assert_eq!(normalize("ZH-tw"), "zh-TW");
         assert_eq!(normalize("zh-cn"), "zh-CN");
+    }
+
+    #[test]
+    fn new_tab_position_round_trips_and_defaults_to_bottom() {
+        let s = Settings::default();
+        assert!(!s.new_tabs_on_top());
+        // The default writes nothing, so old files and new ones read the same.
+        assert!(
+            !serde_json::to_string(&s)
+                .unwrap()
+                .contains("new_tab_position")
+        );
+        let top: Settings = serde_json::from_str(r#"{"new_tab_position":"top"}"#).unwrap();
+        assert!(top.new_tabs_on_top());
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&top).unwrap()).unwrap();
+        assert!(back.new_tabs_on_top());
+        for other in [
+            r#"{"new_tab_position":"bottom"}"#,
+            r#"{"new_tab_position":"sideways"}"#,
+            "{}",
+        ] {
+            let s: Settings = serde_json::from_str(other).unwrap();
+            assert!(!s.new_tabs_on_top(), "{other}");
+        }
     }
 
     #[test]

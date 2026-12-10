@@ -74,7 +74,7 @@ impl Locus {
         data.path = Some(path);
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
-        s.tabs.push(tab);
+        s.add_tab(tab, cx);
         s.show_alone(&data.id, cx);
         self.sync_space_conns(self.active_space, cx);
         self.focus_editor(window, cx);

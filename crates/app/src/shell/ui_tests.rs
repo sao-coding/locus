@@ -975,3 +975,135 @@ fn a_table_opens_once_and_its_view_has_no_row_filter_or_run_button(cx: &mut Test
         assert!(d.contains("table-refresh"), "refresh shown");
     });
 }
+
+/// Tab ids of the active Space in list order.
+fn listed(l: &Entity<Locus>, cx: &mut TestAppContext) -> Vec<String> {
+    cx.update(|cx| {
+        l.read(cx)
+            .space()
+            .ordered(cx)
+            .iter()
+            .map(|t| t.read(cx).id.clone())
+            .collect()
+    })
+}
+
+/// Opens two new tabs with Settings › New tab position at `pos`; returns the list
+/// before, the two new ids and the list after.
+fn open_two(
+    cx: &mut TestAppContext,
+    pos: Option<&str>,
+) -> (
+    AnyWindowHandle,
+    Entity<Locus>,
+    Vec<String>,
+    [String; 2],
+    Vec<String>,
+) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![sqlite("d1", "demo", Env::Dev)],
+        &["d1"],
+        Some("d1"),
+    );
+    let pos = pos.map(str::to_string);
+    cx.update(|cx| {
+        let mut s = crate::settings::get(cx).clone();
+        s.new_tab_position = pos;
+        // Not `settings::update`: that would write settings.json.
+        cx.set_global(crate::settings::AppSettings(s));
+    });
+    let before = listed(&l, cx);
+    let mut new = Vec::new();
+    for _ in 0..2 {
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |this, cx| this.new_tab(window, cx))
+        });
+        frame(cx, h);
+        let id = cx.update(|cx| l.read(cx).space().focused_tab_id());
+        assert!(
+            !before.contains(&id) && !new.contains(&id),
+            "a new tab is active"
+        );
+        new.push(id);
+    }
+    let after = listed(&l, cx);
+    (h, l, before, [new[0].clone(), new[1].clone()], after)
+}
+
+#[gpui_kit::test]
+fn new_tabs_go_to_the_bottom_by_default(cx: &mut TestAppContext) {
+    let (_, _, before, [a, b], after) = open_two(cx, None);
+    let mut want = before;
+    want.extend([a, b]);
+    assert_eq!(after, want);
+}
+
+#[gpui_kit::test]
+fn new_tabs_go_to_the_top_when_set(cx: &mut TestAppContext) {
+    let (_, _, before, [a, b], after) = open_two(cx, Some("top"));
+    // Newest first, the existing tabs keep their order below.
+    let mut want = vec![b, a];
+    want.extend(before);
+    assert_eq!(after, want);
+}
+
+#[gpui_kit::test]
+fn new_tabs_on_top_stay_below_pinned_tabs(cx: &mut TestAppContext) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![sqlite("d1", "demo", Env::Dev)],
+        &["d1"],
+        Some("d1"),
+    );
+    let pinned = cx.update(|cx| {
+        let t = l.read(cx).active_tab(cx);
+        t.update(cx, |t, _| t.pinned = true);
+        t.read(cx).id.clone()
+    });
+    cx.update(|cx| {
+        let mut s = crate::settings::get(cx).clone();
+        s.new_tab_position = Some("top".into());
+        cx.set_global(crate::settings::AppSettings(s));
+    });
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |this, cx| this.new_tab(window, cx))
+    });
+    frame(cx, h);
+    let new = cx.update(|cx| l.read(cx).space().focused_tab_id());
+    assert_eq!(listed(&l, cx), vec![pinned, new]);
+}
+
+#[gpui_kit::test]
+fn restore_keeps_the_saved_order_with_new_tabs_on_top(cx: &mut TestAppContext) {
+    let (h, l, _, _, after) = open_two(cx, Some("top"));
+    // Save and rebuild the Space the way start-up does, still in Top mode.
+    let restored = in_window(cx, h, |window, cx| {
+        l.update(cx, |this, cx| {
+            let sd = this.snapshot(cx).spaces.remove(0);
+            let space = this.build_space(&sd, window, cx);
+            space
+                .ordered(cx)
+                .iter()
+                .map(|t| t.read(cx).id.clone())
+                .collect::<Vec<_>>()
+        })
+    });
+    assert_eq!(restored, after);
+}
+
+#[gpui_kit::test]
+fn closing_a_top_tab_selects_its_neighbour(cx: &mut TestAppContext) {
+    let (h, l, before, [a, b], _) = open_two(cx, Some("top"));
+    // List: b, a, ...before. Closing b (active, first) shows a.
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |this, cx| this.close_tab_now(&b, window, cx))
+    });
+    frame(cx, h);
+    assert_eq!(cx.update(|cx| l.read(cx).space().focused_tab_id()), a);
+    let mut want = vec![a];
+    want.extend(before);
+    assert_eq!(listed(&l, cx), want);
+}

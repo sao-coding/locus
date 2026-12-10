@@ -736,6 +736,10 @@ sp:
   d_theme: 淺色、深色，或跟隨 Windows。
   d_font: 介面與編輯器文字的大小。
   d_motion: 動畫讓你分心時可以關閉。
+  new_tab_pos: 新分頁位置
+  d_new_tab_pos: 新開啟的分頁要放在分頁清單的哪裡。釘選的分頁一律在最上方。
+  new_tab_bottom: 底部
+  new_tab_top: 頂部
   d_stripes: 結果表格的奇偶列用兩種相近的底色，更容易分辨每一列。
   d_material: 視窗背景透出的材質。
   d_translucency: 選了材質時，視窗底色的透明程度。

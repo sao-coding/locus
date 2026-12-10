@@ -736,6 +736,10 @@ sp:
   d_theme: Light, dark, or follow Windows.
   d_font: Size of the interface and editor text.
   d_motion: Turn animations off if they distract you.
+  new_tab_pos: "New tab position"
+  d_new_tab_pos: Where a newly opened tab goes in the tab list. Pinned tabs stay above either way.
+  new_tab_bottom: Bottom
+  new_tab_top: Top
   d_stripes: Shades odd and even rows of a result grid in two close tones so rows are easier to tell apart.
   d_material: What shows through the window background.
   d_translucency: How see-through the window tint is when a material is chosen.
