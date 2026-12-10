@@ -285,23 +285,13 @@ impl HistoryPage {
     }
 
     fn conn_badge(c: &ConnInfo, cx: &App) -> AnyElement {
-        let (label, color) = crate::shell::theme::db_badge(c.kind, c.maria, cx);
-        let (bg, fg) = crate::shell::theme::badge_colors(color, cx);
-        div()
-            .flex_none()
-            .w(px(20.))
-            .h(px(16.))
-            .rounded(px(4.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(bg)
-            .text_color(fg)
-            .text_size(px(9.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .font_family(cx.theme().mono_font_family.clone())
-            .child(label)
-            .into_any_element()
+        let size = crate::shell::theme::ChipSize {
+            w: 20.,
+            h: 16.,
+            r: 4.,
+            text: 9.,
+        };
+        crate::shell::theme::engine_chip(c.kind, c.maria, size, cx)
     }
 
     fn env_pill(env: Env, cx: &App) -> AnyElement {
