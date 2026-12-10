@@ -165,7 +165,7 @@ pub fn header_entries(names: &[String], col: usize) -> Vec<(String, String)> {
 /// The right-click menu of a column header, built from [`header_entries`].
 pub fn header_menu(names: &[String], col: usize, mut menu: PopupMenu) -> PopupMenu {
     for (label, text) in header_entries(names, col) {
-        menu = menu.item(crate::shell::menu::item(label, None, move |_, cx| {
+        menu = menu.item(crate::ui::menu::item(label, None, move |_, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
         }));
     }
