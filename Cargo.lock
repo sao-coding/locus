@@ -4811,7 +4811,7 @@ name = "locus-core"
 version = "0.7.0-rc.3"
 dependencies = [
  "aes 0.9.4",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bigdecimal",
  "blake2",
  "calamine",
@@ -4871,7 +4871,7 @@ dependencies = [
 name = "locus-mcp"
 version = "0.7.0-rc.3"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "db-core",
  "getrandom 0.3.4",
