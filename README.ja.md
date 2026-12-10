@@ -235,6 +235,8 @@ cargo test --workspace --lib --bins
 - [GPUI](https://www.gpui.rs/) と `gpui-kit`：UI
 - [Arc](https://arc.net)：スペースと縦型タブの着想
 
+[LinuxDo](https://linux.do/) コミュニティのご支援に感謝いたします。
+
 同梱しているすべてのコンポーネントのライセンスは [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。
 
 ## ライセンス
