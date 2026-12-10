@@ -37,7 +37,7 @@ impl Locus {
         let data = self.blank_tab(conn, cx);
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
-        s.tabs.push(tab);
+        s.add_tab(tab, cx);
         s.show_alone(&data.id, cx);
         self.sync_space_conns(self.active_space, cx);
         self.focus_editor(window, cx);
@@ -111,7 +111,7 @@ impl Locus {
         let view = locus_core::query::table_view::TableView::new(schema, table);
         tab.update(cx, |t, cx| t.enter_table_mode(view, kind, window, cx));
         let s = self.space_mut();
-        s.tabs.push(tab.clone());
+        s.add_tab(tab.clone(), cx);
         s.show_alone(&data.id, cx);
         self.sync_space_conns(self.active_space, cx);
         Some(tab)
@@ -131,7 +131,7 @@ impl Locus {
         let tab = self.make_tab(&data, window, cx);
         tab.update(cx, |t, _| t.bind.values = values);
         let s = self.space_mut();
-        s.tabs.push(tab.clone());
+        s.add_tab(tab.clone(), cx);
         s.show_alone(&data.id, cx);
         self.sync_space_conns(self.active_space, cx);
         self.run_tab(tab, RunMode::Script, Some(sql), window, cx);
@@ -280,7 +280,7 @@ impl Locus {
         {
             self.spaces[to].connections.push(c);
         }
-        self.spaces[to].tabs.push(tab.clone());
+        self.spaces[to].add_tab(tab.clone(), cx);
         self.spaces[to].show_alone(id, cx);
         // Fix the panes of the old Space.
         self.spaces[from].remove_from_group(id);

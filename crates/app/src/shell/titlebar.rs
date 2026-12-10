@@ -63,7 +63,7 @@ impl Locus {
             .label(self.space().name.clone())
             .tooltip(t!("space.menu").to_string())
             .dropdown_menu(move |mut menu, _, cx| {
-                use crate::shell::menu::Lead;
+                use crate::ui::menu::Lead;
                 let t = crate::shell::theme::tokens(cx);
                 for (i, name, key, c) in spaces.iter().cloned() {
                     let me = me.clone();
@@ -71,7 +71,7 @@ impl Locus {
                         Some(n) => Lead::Icon(Icon::new(n), c),
                         None => Lead::Dot(c),
                     };
-                    menu = menu.item(crate::shell::menu::choice(
+                    menu = menu.item(crate::ui::menu::choice(
                         name,
                         lead,
                         i == active,
@@ -82,14 +82,14 @@ impl Locus {
                 }
                 let (m1, m2) = (me.clone(), me.clone());
                 menu.separator()
-                    .item(crate::shell::menu::lead_item(
+                    .item(crate::ui::menu::lead_item(
                         t!("space.new").into_owned(),
                         Lead::Icon(crate::shell::icons::icon("plus"), t.tx2),
                         move |window, cx| {
                             let _ = m1.update(cx, |this, cx| this.new_space(window, cx));
                         },
                     ))
-                    .item(crate::shell::menu::lead_item(
+                    .item(crate::ui::menu::lead_item(
                         t!("space.menu").into_owned(),
                         Lead::Icon(crate::shell::icons::icon("gear"), t.tx2),
                         move |window, cx| {

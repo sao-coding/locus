@@ -6,9 +6,9 @@ use crate::query::editor::SqlEditor;
 use crate::query::export::ExportJob;
 use crate::query::status::RunStatus;
 use crate::results::grid::{EditTarget, ResultGrid, open_viewer, param_text, truncate_batch};
+use crate::ui::menu::PopupMenu;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Editor;
-use gpui_kit::component::menu::PopupMenu;
 use locus_core::connection::db::{
     Canceller, DbError, Driver, ErrorKind, Outcome, QueryEvent, QueryOptions,
 };

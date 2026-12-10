@@ -23,7 +23,7 @@ pub fn grid_menu(
         &mut Context<TableState<ResultGrid>>,
     )| {
         let me = me.clone();
-        crate::shell::menu::row(label, None, kbd, false, move |window, cx| {
+        crate::ui::menu::row(label, None, kbd, false, move |window, cx| {
             let _ = me.update(cx, |t, cx| f(t.delegate_mut(), r, col, window, cx));
         })
     };
@@ -96,7 +96,7 @@ pub fn grid_menu(
         for n in nav {
             let me = me.clone();
             let sql = n.sql;
-            menu = menu.item(crate::shell::menu::new(n.label).on_click(move |_, _, cx| {
+            menu = menu.item(crate::ui::menu::new(n.label).on_click(move |_, _, cx| {
                 let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::Open(sql.clone()), cx));
             }));
         }
@@ -134,7 +134,7 @@ pub fn grid_menu(
                 } else {
                     t!("grid.delete_row").into_owned()
                 };
-                crate::shell::menu::row(label, None, Some("Del"), true, move |_, cx| {
+                crate::ui::menu::row(label, None, Some("Del"), true, move |_, cx| {
                     let _ = me.update(cx, |t, cx| {
                         let g = t.delegate_mut();
                         if picked > 1 {
@@ -148,4 +148,41 @@ pub fn grid_menu(
             });
     }
     menu
+}
+
+/// Entries of the right-click menu on the header of column `col`: the label and
+/// the text that row puts on the clipboard. Empty for a column that is not there.
+pub fn header_entries(names: &[String], col: usize) -> Vec<(String, String)> {
+    let Some(name) = names.get(col) else {
+        return Vec::new();
+    };
+    vec![
+        (t!("grid.copy_column_name").into_owned(), name.clone()),
+        (t!("grid.copy_column_names").into_owned(), names.join(", ")),
+    ]
+}
+
+/// The right-click menu of a column header, built from [`header_entries`].
+pub fn header_menu(names: &[String], col: usize, mut menu: PopupMenu) -> PopupMenu {
+    for (label, text) in header_entries(names, col) {
+        menu = menu.item(crate::ui::menu::item(label, None, move |_, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
+        }));
+    }
+    menu
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::header_entries;
+
+    #[test]
+    fn header_menu_copies_the_column_name() {
+        let names = vec!["id".to_string(), "user name".to_string()];
+        let e = header_entries(&names, 1);
+        assert_eq!(e[0].0, rust_i18n::t!("grid.copy_column_name"));
+        assert_eq!(e[0].1, "user name");
+        assert_eq!(e[1].1, "id, user name");
+        assert!(header_entries(&names, 2).is_empty());
+    }
 }

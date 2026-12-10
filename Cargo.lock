@@ -2196,7 +2196,7 @@ dependencies = [
  "db-core",
  "db-mysql",
  "gpui-kit",
- "resvg 0.45.1",
+ "resvg 0.46.0",
  "serde",
  "serde_json",
  "tokio",
@@ -4334,6 +4334,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09e54e57b4c48b40f7aec75635392b12b3421fa26fe8b4332e63138ed278459c"
 
 [[package]]
+name = "imagesize"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a"
+
+[[package]]
 name = "imgref"
 version = "1.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4805,7 +4811,7 @@ name = "locus-core"
 version = "0.7.0-rc.3"
 dependencies = [
  "aes 0.9.4",
- "base64 0.22.1",
+ "base64 0.23.1",
  "bigdecimal",
  "blake2",
  "calamine",
@@ -4822,7 +4828,7 @@ dependencies = [
  "encoding_rs",
  "encoding_rs_io",
  "hex",
- "imagesize 0.14.0",
+ "imagesize 0.15.0",
  "jiff",
  "locus-log",
  "locus-paths",
@@ -4865,7 +4871,7 @@ dependencies = [
 name = "locus-mcp"
 version = "0.7.0-rc.3"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "db-core",
  "getrandom 0.3.4",
@@ -7660,9 +7666,9 @@ dependencies = [
 
 [[package]]
 name = "rust_xlsxwriter"
-version = "0.103.0"
+version = "0.104.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f4be8452f0aa8f1f8129282e5e1bbf848e9931a9988572bc92e95ef4ab7e163"
+checksum = "ee612c64af12d945f0431952837e0a9fa3693a23d982f1862e975ffff7b24828"
 dependencies = [
  "tempfile",
  "zip",

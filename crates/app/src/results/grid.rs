@@ -3,8 +3,8 @@
 //! a row-of-strings copy. Staged edits (feature 7) sit beside the result set
 //! and are drawn over it; the result set itself is never changed.
 
+use crate::ui::menu::PopupMenu;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::PopupMenu;
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -25,7 +25,7 @@ mod sortcmp;
 mod stats;
 mod view;
 
-pub use menu::grid_menu;
+pub use menu::{grid_menu, header_menu};
 pub use nav::{FkCtx, GridUp, NavItem};
 pub use rowsel::GUTTER_W;
 use rowsel::{RowId, RowSel};

@@ -99,7 +99,12 @@ impl ConnForm {
                             .font_semibold()
                             .text_color(badge_fg)
                             .bg(t.db[spec.theme_color_index])
-                            .child(spec.badge_letter),
+                            .child(crate::shell::icons::engine_mark(
+                                spec.kind,
+                                false,
+                                16.,
+                                spec.badge_letter,
+                            )),
                     )
                     .child(div().text_sm().truncate().child(spec.label))
                     .on_click(cx.listener(move |this, _, window, cx| this.set_kind(k, window, cx)))

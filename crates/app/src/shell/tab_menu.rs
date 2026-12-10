@@ -22,7 +22,7 @@
 //! the empty icon column), so no two rows show the same icon. Kind-specific extras would go in a
 //! group of their own at the end; no tab kind has any yet.
 use super::*;
-use crate::shell::menu::{item, off, row};
+use crate::ui::menu::{item, off, row};
 use std::rc::Rc;
 
 /// What closing "the others" etc. means: pinned tabs stay, like VS Code.
@@ -253,7 +253,8 @@ impl Locus {
         id: &str,
         me: WeakEntity<Locus>,
         cx: &App,
-    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static + use<>
+    {
         let entries = spec(&self.tab_facts(id, cx));
         let id = id.to_string();
         move |menu: PopupMenu, window, cx| {
@@ -286,7 +287,7 @@ impl Locus {
                     Entry::SplitMenu { enabled: true } => {
                         let run = run.clone();
                         menu.submenu_with_icon(
-                            Some(crate::shell::menu::slot(Some("panel-right"))),
+                            Some(crate::ui::menu::slot(Some("panel-right"))),
                             t!("t4.menu_split").to_string(),
                             window,
                             cx,
@@ -313,7 +314,7 @@ impl Locus {
                     Entry::SpaceMenu(spaces) => {
                         let run = run.clone();
                         menu.submenu_with_icon(
-                            Some(crate::shell::menu::slot(Some("folder"))),
+                            Some(crate::ui::menu::slot(Some("folder"))),
                             t!("t4.menu_move_space").to_string(),
                             window,
                             cx,

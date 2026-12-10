@@ -11,7 +11,6 @@ pub(crate) mod icons;
 mod initial;
 pub(crate) mod keymap;
 pub(crate) mod layout;
-pub(crate) mod menu;
 pub(crate) mod motion;
 pub(crate) mod pages;
 pub(crate) mod persist;
@@ -42,11 +41,11 @@ pub(crate) mod welcome;
 
 pub(crate) use crate::connections::form::{ConnForm, ConnFormEvent};
 pub(crate) use crate::query::tab::{QueryTab, RunMode, TabEvent};
-pub(crate) use gpui_kit::component::button::{Button, ButtonVariants as _};
-pub(crate) use gpui_kit::component::input::{Input, InputEvent, InputState};
-pub(crate) use gpui_kit::component::menu::{
+pub(crate) use crate::ui::menu::{
     ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem,
 };
+pub(crate) use gpui_kit::component::button::{Button, ButtonVariants as _};
+pub(crate) use gpui_kit::component::input::{Input, InputEvent, InputState};
 pub(crate) use gpui_kit::component::resizable::{
     ResizableState, h_resizable, resizable_panel, v_resizable,
 };
@@ -115,6 +114,17 @@ impl Space {
 
     pub(crate) fn tab(&self, id: &str, cx: &App) -> Option<Entity<QueryTab>> {
         self.tabs.iter().find(|t| t.read(cx).id == id).cloned()
+    }
+
+    /// Adds a newly opened tab: after the others, or before them when Settings ›
+    /// New tab position is Top (pinned tabs still list first, see `ordered`).
+    /// Restoring a Space does not come through here, so the saved order is kept.
+    pub(crate) fn add_tab(&mut self, tab: Entity<QueryTab>, cx: &App) {
+        if crate::settings::get(cx).new_tabs_on_top() {
+            self.tabs.insert(0, tab);
+        } else {
+            self.tabs.push(tab);
+        }
     }
 
     /// Tabs in list order: pinned first, then the rest, each in user order.

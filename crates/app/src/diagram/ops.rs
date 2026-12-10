@@ -69,7 +69,7 @@ impl Locus {
         .ok();
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
-        s.tabs.push(tab);
+        s.add_tab(tab, cx);
         s.show_alone(&data.id, cx);
         self.sync_space_conns(self.active_space, cx);
         self.schedule_save(cx);
@@ -193,7 +193,7 @@ impl Locus {
                 data.sql = sql;
                 let tab = self.make_tab(&data, window, cx);
                 let s = self.space_mut();
-                s.tabs.push(tab);
+                s.add_tab(tab, cx);
                 s.show_alone(&data.id, cx);
                 self.sync_space_conns(self.active_space, cx);
                 self.focus_editor(window, cx);
@@ -345,7 +345,7 @@ impl Locus {
                     let state = tab.read(cx).editor.read(cx).state.clone();
                     state.update(cx, |s, cx| s.set_readonly(true, cx));
                     let s = this.space_mut();
-                    s.tabs.push(tab);
+                    s.add_tab(tab, cx);
                     s.show_alone(&data.id, cx);
                     this.sync_space_conns(this.active_space, cx);
                     this.schedule_save(cx);

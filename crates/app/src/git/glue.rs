@@ -107,7 +107,7 @@ impl Locus {
         data.title = Some(title);
         data.sql = json;
         let tab = self.make_tab(&data, window, cx);
-        self.space_mut().tabs.push(tab);
+        self.space_mut().add_tab(tab, cx);
         self.show_tab(&data.id, window, cx);
         self.schedule_save(cx);
     }

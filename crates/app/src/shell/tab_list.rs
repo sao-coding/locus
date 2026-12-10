@@ -448,7 +448,7 @@ impl Locus {
                  danger: bool,
                  f: Box<dyn Fn(&mut Locus, &mut Window, &mut Context<Locus>)>| {
                     let me = me.clone();
-                    crate::shell::menu::row(label, Some(icon), None, danger, move |window, cx| {
+                    crate::ui::menu::row(label, Some(icon), None, danger, move |window, cx| {
                         let _ = me.update(cx, |this, cx| f(this, window, cx));
                     })
                 };

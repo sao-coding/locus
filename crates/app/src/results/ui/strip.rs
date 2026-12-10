@@ -96,7 +96,7 @@ const FILTER_MIN_W: f32 = 160.0;
 
 /// One row of the all-results menu: the name, the row count right-aligned, a check on the open one.
 fn overflow_row(label: String, count: Option<String>, on: bool) -> PopupMenuItem {
-    crate::shell::menu::meta_row(label, count, on, |_, _| {})
+    crate::ui::menu::meta_row(label, count, on, |_, _| {})
 }
 impl QueryTab {
     fn do_strip_act(&mut self, act: StripAct, cx: &mut Context<Self>) {
@@ -482,7 +482,7 @@ impl QueryTab {
                         (Format::Html, "exp2.copy_html"),
                     ] {
                         let me = me.clone();
-                        menu = menu.item(crate::shell::menu::new(t!(key).to_string()).on_click(
+                        menu = menu.item(crate::ui::menu::new(t!(key).to_string()).on_click(
                             move |_, window, cx| {
                                 let _ = me.update(cx, |this, cx| this.copy_as(f, window, cx));
                             },
@@ -533,7 +533,7 @@ impl QueryTab {
                             let (me, conn, tables) =
                                 (me.clone(), conn.clone(), query_tables.clone());
                             menu = menu.item(
-                                crate::shell::menu::new(t!("diagram.relations_button").to_string())
+                                crate::ui::menu::new(t!("diagram.relations_button").to_string())
                                     .on_click(move |_, _, cx| {
                                         let _ = me.update(cx, |_, cx| {
                                             cx.emit(
@@ -549,8 +549,8 @@ impl QueryTab {
                         if let Some((schema, table)) = single.clone() {
                             let me = me.clone();
                             menu = menu.item(
-                                crate::shell::menu::new(t!("structure.button").to_string())
-                                    .on_click(move |_, _, cx| {
+                                crate::ui::menu::new(t!("structure.button").to_string()).on_click(
+                                    move |_, _, cx| {
                                         let _ = me.update(cx, |_, cx| {
                                             cx.emit(crate::query::tab::TabEvent::ShowStructure {
                                                 conn_id: conn.clone(),
@@ -558,7 +558,8 @@ impl QueryTab {
                                                 table: table.clone(),
                                             })
                                         });
-                                    }),
+                                    },
+                                ),
                             );
                         }
                     }
@@ -573,7 +574,7 @@ impl QueryTab {
                         (Format::Html, "exp2.copy_html"),
                     ] {
                         let me = me.clone();
-                        menu = menu.item(crate::shell::menu::new(t!(key).to_string()).on_click(
+                        menu = menu.item(crate::ui::menu::new(t!(key).to_string()).on_click(
                             move |_, window, cx| {
                                 let _ = me.update(cx, |this, cx| this.copy_as(f, window, cx));
                             },
@@ -581,7 +582,7 @@ impl QueryTab {
                     }
                     let me = me.clone();
                     menu.separator().item(
-                        crate::shell::menu::new(t!("export.button").to_string()).on_click(
+                        crate::ui::menu::new(t!("export.button").to_string()).on_click(
                             move |_, window, cx| {
                                 let _ = me.update(cx, |this, cx| this.export_current(window, cx));
                             },

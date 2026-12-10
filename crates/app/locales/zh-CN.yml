@@ -737,6 +737,10 @@ sp:
   d_theme: 浅色、深色，或跟随 Windows。
   d_font: 界面与编辑器文字的大小。
   d_motion: 动画让你分心时可以关闭。
+  new_tab_pos: 新标签页位置
+  d_new_tab_pos: 新打开的标签页放在标签页列表的哪里。固定的标签页始终在最上方。
+  new_tab_bottom: 底部
+  new_tab_top: 顶部
   d_stripes: 结果表格的奇偶行用两种相近的底色，更容易分辨每一行。
   d_material: 窗口背景透出的材质。
   d_translucency: 选了材质时，窗口底色的透明程度。

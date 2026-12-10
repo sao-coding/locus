@@ -449,6 +449,58 @@ mod tests {
         assert_eq!(sent.borrow().len(), 3);
     }
 
+    /// Right-clicking a column header opens the header menu ("Copy column name"),
+    /// not the row menu of the table.
+    #[gpui_kit::test]
+    fn table_view_header_right_click_offers_copy_column_name(cx: &mut TestAppContext) {
+        use locus_core::connection::db::ColumnMeta;
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        let cols: Vec<ColumnMeta> = ["id", "name"]
+            .iter()
+            .map(|n| ColumnMeta {
+                name: (*n).into(),
+                type_name: "TEXT".into(),
+                nullable: None,
+                origin: None,
+            })
+            .collect();
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
+            });
+            let tab = view.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| t.test_push_columns(cols, window, cx));
+            let table = tab.read(cx).current_table().unwrap().clone();
+            table.update(cx, |t, cx| t.refresh(cx));
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        let label = rust_i18n::t!("grid.copy_column_name").to_string();
+        let row_only = rust_i18n::t!("grid.copy_row").to_string();
+        in_window(cx, h, |w, _| assert!(w.try_find_by_label(&label).is_none()));
+        in_window(cx, h, |w, cx| w.right_click(("th", 1usize), cx));
+        crate::shell::ui_tests::frame(cx, h);
+        let item = in_window(cx, h, |w, _| {
+            let item = w.find_by_label(&label);
+            assert_eq!(item.role(), Some(gpui_kit::Role::MenuItem));
+            assert!(w.try_find_by_label(&row_only).is_none(), "not the row menu");
+            item.bounds().center()
+        });
+        in_window(cx, h, |w, cx| {
+            use gpui_kit::test::TestEventExt as _;
+            w.pointer_down(item, gpui_kit::MouseButton::Left, cx);
+            w.pointer_up(item, gpui_kit::MouseButton::Left, cx);
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        let copied = cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text()));
+        assert_eq!(copied.as_deref(), Some("name"));
+    }
+
     /// A window with `results` result tabs (`(name, rows)`) in the active query tab.
     fn with_results(
         cx: &mut TestAppContext,
@@ -563,6 +615,535 @@ mod tests {
         }
     }
 
+    // ---- menus -------------------------------------------------------------------
+
+    use crate::ui::menu;
+    use crate::ui::menu::{self as m, PopupMenu};
+    use gpui_kit::{
+        AppContext as _, Context, DismissEvent, ElementId, Entity, Focusable as _, IntoElement,
+        ParentElement as _, Point, Render, Role, Styled as _, div,
+    };
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    fn all(w: &Window, id: &'static str) -> Vec<Bounds<Pixels>> {
+        gpui_kit::base::test_support::find_all(w, &[], &ElementId::from(id))
+            .into_iter()
+            .filter(|e| e.visible())
+            .map(|e| e.bounds())
+            .collect()
+    }
+
+    /// The menu rows (kit role `MenuItem`) inside `panel`.
+    fn rows_in(w: &Window, panel: Bounds<Pixels>) -> Vec<Bounds<Pixels>> {
+        w.find_all_by_role(Role::MenuItem)
+            .into_iter()
+            .map(|e| e.bounds())
+            .filter(|b| panel.contains(&b.center()))
+            .collect()
+    }
+
+    fn near(a: f32, b: f32, tol: f32) -> bool {
+        (a - b).abs() <= tol
+    }
+
+    /// The panel of the top-level menu (the first one drawn).
+    fn panel(w: &Window) -> Bounds<Pixels> {
+        all(w, "popup-menu")[0]
+    }
+
+    /// The design geometry of every menu panel in the window: 4 px panel padding, 28 px rows
+    /// edge to edge (no gap), 24 px section titles, 1 px separators inset 8 px from the panel
+    /// with 4 px above and below, every label 32 px into its row (on the section titles' x),
+    /// icons 16 px, 8 px into the row and centred on it, label text centred, at least 224 px
+    /// wide, and nothing outside the panel.
+    fn assert_menu_geometry(w: &Window, what: &str) {
+        let panels = all(w, "popup-menu");
+        assert!(!panels.is_empty(), "{what}: no menu");
+        let labels = all(w, "menu-label");
+        let icons = all(w, "menu-icon");
+        let heads: Vec<_> = gpui_kit::base::test_support::snapshots(w)
+            .into_iter()
+            .filter(|e| {
+                e.path()
+                    .last()
+                    .is_some_and(|id| id.to_string().contains("menu-head"))
+            })
+            .map(|e| e.bounds())
+            .collect();
+        let seps: Vec<_> = gpui_kit::base::test_support::snapshots(w)
+            .into_iter()
+            .filter(|e| {
+                e.path()
+                    .last()
+                    .is_some_and(|id| id.to_string().contains("menu-sep"))
+            })
+            .map(|e| e.bounds())
+            .collect();
+        for panel in panels {
+            let rows = rows_in(w, panel);
+            assert!(!rows.is_empty(), "{what}: rows found: {rows:?}");
+            assert!(
+                f32::from(panel.size.width) >= m::MIN_W - 0.5,
+                "{what}: menu width {} px < {} px",
+                f32::from(panel.size.width),
+                m::MIN_W
+            );
+            // Everything in the panel, stacked from its top: rows, titles, separators.
+            let mut boxes: Vec<(&str, Bounds<Pixels>)> = rows.iter().map(|b| ("row", *b)).collect();
+            boxes.extend(
+                heads
+                    .iter()
+                    .filter(|b| panel.contains(&b.center()))
+                    .map(|b| ("head", *b)),
+            );
+            boxes.extend(
+                seps.iter()
+                    .filter(|b| panel.contains(&b.center()))
+                    .map(|b| ("sep", *b)),
+            );
+            boxes.sort_by(|a, b| a.1.top().partial_cmp(&b.1.top()).unwrap());
+            let first = boxes[0].1;
+            let top_pad = f32::from(first.top() - panel.top());
+            assert!(
+                near(top_pad, m::PANEL_PAD, 0.5),
+                "{what}: panel top padding {top_pad} px, want {}",
+                m::PANEL_PAD
+            );
+            for (i, (kind, b)) in boxes.iter().enumerate() {
+                let h = f32::from(b.size.height);
+                let (want_h, inset) = match *kind {
+                    "row" => (28., m::PANEL_PAD),
+                    "head" => (24., m::PANEL_PAD),
+                    _ => (1., m::PANEL_PAD + m::SEP_GAP),
+                };
+                assert!(
+                    near(h, want_h, 0.5),
+                    "{what}: {kind} height {h} px, want {want_h}: {b:?}"
+                );
+                let left = f32::from(b.left() - panel.left());
+                let right = f32::from(panel.right() - b.right());
+                assert!(
+                    near(left, inset, 0.5) && near(right, inset, 0.5),
+                    "{what}: {kind} inset {left} / {right} px from the panel, want {inset}"
+                );
+                if i > 0 {
+                    let (prev_kind, prev) = boxes[i - 1];
+                    let gap = f32::from(b.top() - prev.bottom());
+                    let want = if *kind == "sep" || prev_kind == "sep" {
+                        m::SEP_GAP
+                    } else {
+                        0.
+                    };
+                    assert!(
+                        near(gap, want, 0.5),
+                        "{what}: {gap} px between {prev_kind} and {kind}, want {want}"
+                    );
+                }
+            }
+            for row in &rows {
+                // Label box: 32 px into the row, centred on it, inside it.
+                let label = labels
+                    .iter()
+                    .find(|l| row.contains(&l.center()))
+                    .unwrap_or_else(|| panic!("{what}: no label in row {row:?}"));
+                let lead = f32::from(label.left() - row.left());
+                assert!(
+                    near(lead, m::LABEL_X, 0.5),
+                    "{what}: label starts {lead} px into its row, want {}",
+                    m::LABEL_X
+                );
+                assert_v_centers_aligned(&[("row", *row), ("label", *label)], 0.5);
+                assert_inset(*row, *label, 0.0, &format!("{what}: label in its row"));
+                // Icon column: 16 px, 8 px into the row, centred on it.
+                let icon = icons
+                    .iter()
+                    .find(|i| row.contains(&i.center()))
+                    .unwrap_or_else(|| panic!("{what}: no icon column in row {row:?}"));
+                assert!(
+                    near(f32::from(icon.size.width), m::ICON, 0.5)
+                        && near(f32::from(icon.size.height), m::ICON, 0.5),
+                    "{what}: icon box {icon:?}, want {} px",
+                    m::ICON
+                );
+                let icon_x = f32::from(icon.left() - row.left());
+                assert!(
+                    near(icon_x, 8., 0.5),
+                    "{what}: icon {icon_x} px into its row"
+                );
+                assert_v_centers_aligned(&[("row", *row), ("icon", *icon)], 0.5);
+            }
+            // Section titles start on the labels' x.
+            for head in heads.iter().filter(|b| panel.contains(&b.center())) {
+                let label = labels
+                    .iter()
+                    .find(|l| head.contains(&l.center()))
+                    .unwrap_or_else(|| panic!("{what}: no label in section title {head:?}"));
+                let lead = f32::from(label.left() - panel.left() - px(m::PANEL_PAD));
+                assert!(
+                    near(lead, m::LABEL_X, 0.5),
+                    "{what}: section title starts {lead} px into its row"
+                );
+            }
+            // Text: centred in its row and inside it.
+            for t in gpui_kit::base::test_support::texts(w)
+                .iter()
+                .filter(|t| t.visible() && panel.contains(&t.bounds().center()))
+            {
+                let b = t.bounds();
+                if let Some(row) = rows.iter().find(|r| r.contains(&b.center())) {
+                    assert_v_centers_aligned(&[("row", *row), (t.text(), b)], 1.0);
+                    assert!(
+                        b.right() <= row.right() + px(0.5),
+                        "{what}: text {:?} runs out of its row: {b:?} vs {row:?}",
+                        t.text()
+                    );
+                }
+            }
+        }
+    }
+
+    struct MenuHost {
+        menu: Entity<PopupMenu>,
+        at: Point<Pixels>,
+    }
+
+    impl Render for MenuHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(menu::popup_at(&self.menu, self.at))
+        }
+    }
+
+    type Build = dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu;
+
+    /// A window showing the menu `build` makes, opened (and focused) at `at`.
+    fn menu_host(
+        cx: &mut TestAppContext,
+        at: (f32, f32),
+        build: Box<Build>,
+    ) -> (gpui_kit::AnyWindowHandle, Entity<PopupMenu>) {
+        let (h, host) = crate::shell::ui_tests::open(cx, 1000., 600., move |window, cx| {
+            crate::shell::style::apply_theme(window, cx);
+            let m = PopupMenu::build(window, cx, move |m, window, cx| build(m, window, cx));
+            m.read(cx).focus_handle(cx).focus(window, cx);
+            cx.new(|_| MenuHost {
+                menu: m,
+                at: Point::new(px(at.0), px(at.1)),
+            })
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        let menu = cx.update(|cx| host.read(cx).menu.clone());
+        (h, menu)
+    }
+
+    /// Every kind of row `ui::menu` makes, a submenu and a label too long for the menu.
+    fn sample(m: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
+        m.item(menu::row(
+            "Copy".into(),
+            Some("copy"),
+            Some("Ctrl+C"),
+            false,
+            |_, _| {},
+        ))
+        .item(menu::item("Rename".into(), None, |_, _| {}))
+        .item(menu::off("Close to the right".into(), Some("x"), None))
+        .item(menu::item(
+            "A very long label that does not fit into the widest menu and has to be cut off \
+                 with an ellipsis at the end"
+                .into(),
+            Some("table"),
+            |_, _| {},
+        ))
+        .submenu_with_icon(
+            Some(menu::slot(Some("folder"))),
+            "Move to Space",
+            window,
+            cx,
+            |s, _, _| {
+                s.item(menu::item("Work".into(), None, |_, _| {}))
+                    .item(menu::item("Analytics".into(), None, |_, _| {}))
+            },
+        )
+        .separator()
+        .item(menu::head("Section".into()))
+        .item(menu::meta_row(
+            "Result 1".into(),
+            Some("12".into()),
+            true,
+            |_, _| {},
+        ))
+        .separator()
+        .item(menu::danger("Delete".into(), Some("trash"), |_, _| {}))
+    }
+
+    /// The labels of the highlighted rows, top-level menu first.
+    fn selected(cx: &mut TestAppContext, h: gpui_kit::AnyWindowHandle) -> Vec<String> {
+        crate::shell::ui_tests::frame(cx, h);
+        let v = in_window(cx, h, |w, _| {
+            w.find_all_by_role(Role::MenuItem)
+                .into_iter()
+                .filter(|e| e.selected() == Some(true))
+                .filter_map(|e| e.label().map(str::to_string))
+                .collect::<Vec<_>>()
+        });
+        // Sorted: the submenu's rows come after or before the parent's depending on paint order.
+        let mut v = v;
+        v.sort();
+        v
+    }
+
+    fn keys(cx: &mut TestAppContext, h: gpui_kit::AnyWindowHandle, keys: &str) {
+        cx.simulate_keystrokes(h, keys);
+        crate::shell::ui_tests::frame(cx, h);
+    }
+
+    /// The shared menu: design geometry, a 224 px minimum width, long labels cut off inside a
+    /// 420 px menu.
+    #[gpui_kit::test]
+    fn menu_matches_the_design_geometry(cx: &mut TestAppContext) {
+        let (h, menu) = menu_host(cx, (40., 40.), Box::new(sample));
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "menu");
+            assert_menu_geometry(w, "menu");
+            let width = f32::from(panel(w).size.width);
+            assert!(
+                near(width, m::MAX_W, 0.5),
+                "a long label widens the menu to {} px, not {width}",
+                m::MAX_W
+            );
+            assert_eq!(m::PANEL_RADIUS, 12.);
+        });
+        assert!(
+            !cx.update(|cx| menu.read(cx).overflows()),
+            "a menu that fits shows no scrollbar"
+        );
+    }
+
+    /// A submenu: its rows have the same geometry and its labels the same text size as the
+    /// parent's; its first row is level with the row it opens from, and it overlaps that row
+    /// by 4 px.
+    #[gpui_kit::test]
+    fn submenu_rows_match_the_parent(cx: &mut TestAppContext) {
+        let (h, _) = menu_host(cx, (40., 40.), Box::new(sample));
+        keys(cx, h, "end up up right");
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "submenu");
+            let panels = all(w, "popup-menu");
+            assert_eq!(panels.len(), 2, "the submenu is open");
+            assert_menu_geometry(w, "submenu");
+            let parent_row = text_bounds(w, "Move to Space");
+            let sub_row = text_bounds(w, "Work");
+            let rename = text_bounds(w, "Rename");
+            assert_eq!(
+                sub_row.size.height, rename.size.height,
+                "submenu label text size"
+            );
+            assert_eq!(
+                parent_row.size.height, rename.size.height,
+                "submenu row label text size"
+            );
+            assert_v_centers_aligned(
+                &[("parent row", parent_row), ("first submenu row", sub_row)],
+                1.0,
+            );
+            let rows = rows_in(w, panels[0]);
+            let opener = rows
+                .iter()
+                .find(|r| r.contains(&parent_row.center()))
+                .unwrap();
+            let overlap = f32::from(opener.right() - panels[1].left() - px(m::PANEL_PAD));
+            assert!(
+                near(overlap, 4., 0.5),
+                "submenu rows overlap the opener by {overlap} px"
+            );
+        });
+    }
+
+    /// A menu opened at the bottom-right corner stays inside the window.
+    #[gpui_kit::test]
+    fn menu_at_the_window_corner_is_clamped_inside(cx: &mut TestAppContext) {
+        let (h, _) = menu_host(cx, (990., 590.), Box::new(sample));
+        in_window(cx, h, |w, _| {
+            let panel = panel(w);
+            let win = Bounds::new(Default::default(), w.viewport_size());
+            assert_inset(win, panel, m::EDGE - 0.01, "menu in the window");
+            assert_menu_geometry(w, "corner menu");
+        });
+    }
+
+    /// Up / Down move over the clickable rows (disabled rows and titles are skipped) and wrap,
+    /// Home / End go to the ends, Right / Enter open a submenu on its first row, Left closes it,
+    /// Escape dismisses the menu.
+    #[gpui_kit::test]
+    fn menu_keyboard_navigation(cx: &mut TestAppContext) {
+        let (h, menu) = menu_host(cx, (40., 40.), Box::new(sample));
+        let dismissed = Rc::new(Cell::new(false));
+        let d = dismissed.clone();
+        let _sub = cx.update(|cx| cx.subscribe(&menu, move |_, _: &DismissEvent, _| d.set(true)));
+        let long = "A very long label that does not fit into the widest menu and has to be cut \
+                    off with an ellipsis at the end";
+        assert!(selected(cx, h).is_empty());
+        keys(cx, h, "down");
+        assert_eq!(selected(cx, h), ["Copy"]);
+        keys(cx, h, "down down");
+        assert_eq!(selected(cx, h), [long], "the disabled row is skipped");
+        keys(cx, h, "down down");
+        assert_eq!(
+            selected(cx, h),
+            ["Result 1"],
+            "the section title is skipped"
+        );
+        keys(cx, h, "down down");
+        assert_eq!(selected(cx, h), ["Copy"], "Down wraps");
+        keys(cx, h, "up");
+        assert_eq!(selected(cx, h), ["Delete"], "Up wraps");
+        keys(cx, h, "home");
+        assert_eq!(selected(cx, h), ["Copy"]);
+        keys(cx, h, "end");
+        assert_eq!(selected(cx, h), ["Delete"]);
+        keys(cx, h, "up up");
+        assert_eq!(selected(cx, h), ["Move to Space"]);
+        keys(cx, h, "right");
+        assert_eq!(
+            selected(cx, h),
+            ["Move to Space", "Work"],
+            "Right opens the submenu"
+        );
+        keys(cx, h, "down");
+        assert_eq!(selected(cx, h), ["Analytics", "Move to Space"]);
+        keys(cx, h, "left");
+        assert_eq!(
+            selected(cx, h),
+            ["Move to Space"],
+            "Left closes the submenu"
+        );
+        in_window(cx, h, |w, _| assert_eq!(all(w, "popup-menu").len(), 1));
+        keys(cx, h, "enter");
+        assert_eq!(
+            selected(cx, h),
+            ["Move to Space", "Work"],
+            "Enter opens it too"
+        );
+        assert!(!dismissed.get());
+        keys(cx, h, "escape");
+        assert!(dismissed.get(), "Escape dismisses the menu");
+    }
+
+    /// Enter runs the highlighted row's action and closes the menu.
+    #[gpui_kit::test]
+    fn menu_enter_runs_the_row(cx: &mut TestAppContext) {
+        let ran = Rc::new(Cell::new(0));
+        let r = ran.clone();
+        let (h, menu) = menu_host(
+            cx,
+            (40., 40.),
+            Box::new(move |m, _, _| {
+                let r = r.clone();
+                m.item(menu::item("One".into(), None, |_, _| {}))
+                    .item(menu::item("Two".into(), None, move |_, _| {
+                        r.set(r.get() + 1)
+                    }))
+            }),
+        );
+        let dismissed = Rc::new(Cell::new(false));
+        let d = dismissed.clone();
+        let _sub = cx.update(|cx| cx.subscribe(&menu, move |_, _: &DismissEvent, _| d.set(true)));
+        keys(cx, h, "down down enter");
+        assert_eq!(ran.get(), 1);
+        assert!(dismissed.get());
+    }
+
+    /// A short list shows no scrollbar; a list taller than the window scrolls inside it.
+    #[gpui_kit::test]
+    fn long_menu_scrolls_inside_the_window(cx: &mut TestAppContext) {
+        let (h, menu) = menu_host(
+            cx,
+            (40., 40.),
+            Box::new(|mut m, _, _| {
+                for i in 0..40 {
+                    m = m.item(menu::item(format!("Row {i}"), None, |_, _| {}));
+                }
+                m
+            }),
+        );
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            let panel = panel(w);
+            let win = Bounds::new(Default::default(), w.viewport_size());
+            assert_inset(win, panel, m::EDGE - 0.01, "long menu in the window");
+        });
+        assert!(
+            cx.update(|cx| menu.read(cx).overflows()),
+            "a menu taller than the window scrolls and shows the scrollbar"
+        );
+        in_window(cx, h, |_, _| {});
+    }
+
+    struct SmallPane(Entity<PopupMenu>);
+
+    impl Render for SmallPane {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .h(px(120.))
+                .w(px(300.))
+                .child(menu::popup_at(&self.0, Point::new(px(40.), px(40.))))
+        }
+    }
+
+    /// A menu opened by hand inside a pane smaller than the menu (the grid's cell menu in a
+    /// short results pane) keeps its full height and does not scroll.
+    #[gpui_kit::test]
+    fn menu_in_a_small_pane_keeps_its_height(cx: &mut TestAppContext) {
+        let (h, _) = crate::shell::ui_tests::open(cx, 1000., 600., |window, cx| {
+            crate::shell::style::apply_theme(window, cx);
+            let m = PopupMenu::build(window, cx, sample);
+            cx.new(|_| SmallPane(m))
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            let panel = panel(w);
+            let rows = rows_in(w, panel);
+            let last = rows
+                .iter()
+                .map(|r| r.bottom())
+                .fold(px(0.), |a, b| a.max(b));
+            let pad = f32::from(panel.bottom() - last);
+            assert!(
+                near(pad, m::PANEL_PAD, 0.5),
+                "last row {pad} px above the panel bottom: the menu shrank to its pane"
+            );
+            assert_menu_geometry(w, "menu in a small pane");
+        });
+    }
+
+    /// The real tab right-click menu (the same builder every tab surface uses) has the same
+    /// geometry: short labels, so the menu is exactly the minimum width.
+    #[gpui_kit::test]
+    fn tab_menu_rows_are_28_px(cx: &mut TestAppContext) {
+        let (_, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        let build = cx.update(|cx| {
+            let l = view.read(cx);
+            l.tab_context_menu(&l.space().focused_tab_id(), view.downgrade(), cx)
+        });
+        let (h, _) = menu_host(cx, (40., 40.), Box::new(build));
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "tab-menu");
+            assert_menu_geometry(w, "tab menu");
+            let width = f32::from(panel(w).size.width);
+            assert!(
+                near(width, m::MIN_W, 0.5),
+                "tab menu width {width} px, want {}",
+                m::MIN_W
+            );
+        });
+    }
+
     /// The search field and the Connections section header start at one left edge.
     #[gpui_kit::test]
     fn sidebar_search_and_section_header_share_a_left_edge(cx: &mut TestAppContext) {
@@ -583,6 +1164,145 @@ mod tests {
             let add = bounds(w, "add-conn");
             assert_right_aligned(&[("search", search), ("add connection", add)], 0.5);
         });
+    }
+
+    /// Engine chips keep their 20 x 18 box: SQLite shows its logo centred at two thirds
+    /// of the chip height; Oracle (no logo) keeps a chip of the same size for its label.
+    #[gpui_kit::test]
+    fn engine_chip_centres_its_logo_and_keeps_the_label_fallback(cx: &mut TestAppContext) {
+        let mut ora = sqlite("o1", "orders", Env::Dev);
+        ora.kind = locus_core::connection::store::DbKind::Oracle;
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev), ora],
+            &["d1", "o1"],
+            None,
+        );
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "engine-chip");
+            let chips: Vec<_> = w
+                .find_all("engine-chip")
+                .iter()
+                .map(|e| e.bounds())
+                .collect();
+            let logos: Vec<_> = w
+                .find_all("engine-logo")
+                .iter()
+                .map(|e| e.bounds())
+                .collect();
+            assert_eq!(chips.len(), 2, "one chip per sidebar row: {chips:?}");
+            assert_eq!(logos.len(), 1, "only SQLite has a logo: {logos:?}");
+            for c in &chips {
+                assert!(
+                    (f32::from(c.size.width) - 20.).abs() < 0.5
+                        && (f32::from(c.size.height) - 18.).abs() < 0.5,
+                    "chip size unchanged: {c:?}"
+                );
+            }
+            let logo = logos[0];
+            let chip = *chips
+                .iter()
+                .find(|c| c.contains(&logo.center()))
+                .expect("the logo sits in a chip");
+            let (cx_, cy_) = (logo.center(), chip.center());
+            assert!(
+                (f32::from(cx_.x - cy_.x)).abs() < 0.5 && (f32::from(cx_.y - cy_.y)).abs() < 0.5,
+                "logo centred: {logo:?} in {chip:?}"
+            );
+            let ratio = f32::from(logo.size.height) / f32::from(chip.size.height);
+            assert!(
+                (0.6..=0.7).contains(&ratio),
+                "logo {ratio:.2} of the chip height"
+            );
+            assert_inset(chip, logo, 2.0, "logo inside its chip");
+        });
+    }
+
+    /// Connection dialog, Appearance page: icon cells are 40 x 40 with a 6 px gap, wrap
+    /// into rows that share their left edge inside the picker, and the engine logos are
+    /// offered next to the component icons.
+    #[gpui_kit::test]
+    fn appearance_icon_picker_cells_are_40_px_in_aligned_rows(cx: &mut TestAppContext) {
+        use crate::connections::form::{CONN_DB_ICONS, CONN_ICONS};
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |w, cx| w.click("add-conn", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, cx| w.click("page-appearance", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        let cells = |w: &Window| {
+            let mut v: Vec<(String, Bounds<Pixels>)> = w
+                .elements()
+                .iter()
+                .filter_map(|e| {
+                    let last = e.path().last()?.to_string();
+                    let ok = last == "conn-icon-none"
+                        || last
+                            .strip_prefix("conn-icon-")
+                            .is_some_and(|n| n.parse::<usize>().is_ok());
+                    ok.then(|| (last, e.bounds()))
+                })
+                .collect();
+            v.sort_by(|a, b| {
+                (f32::from(a.1.top()), f32::from(a.1.left()))
+                    .partial_cmp(&(f32::from(b.1.top()), f32::from(b.1.left())))
+                    .unwrap()
+            });
+            v
+        };
+        let check = |w: &Window, what: &str| {
+            let grid = bounds(w, "conn-icons");
+            let cells = cells(w);
+            assert_eq!(
+                cells.len(),
+                1 + CONN_ICONS.len() + CONN_DB_ICONS.len(),
+                "{what}: Aa, the icons and the engine logos"
+            );
+            let mut rows: Vec<Vec<Bounds<Pixels>>> = Vec::new();
+            for (name, b) in &cells {
+                assert!(
+                    (f32::from(b.size.width) - 40.).abs() < 0.5
+                        && (f32::from(b.size.height) - 40.).abs() < 0.5,
+                    "{what}: {name} is 40 x 40: {b:?}"
+                );
+                assert_inset(grid, *b, 0.0, &format!("{what}: {name} inside the picker"));
+                match rows.last_mut() {
+                    Some(r) if (r[0].top() - b.top()).abs() < px(0.5) => r.push(*b),
+                    _ => rows.push(vec![*b]),
+                }
+            }
+            assert!(
+                rows.len() >= 2,
+                "{what}: the cells wrap: {} rows",
+                rows.len()
+            );
+            let firsts: Vec<(&str, Bounds<Pixels>)> = rows.iter().map(|r| ("row", r[0])).collect();
+            assert_left_aligned(&firsts, 0.5);
+            for r in &rows {
+                for p in r.windows(2) {
+                    let gap = f32::from(p[1].left() - p[0].right());
+                    assert!((gap - 6.).abs() < 0.5, "{what}: gap {gap} px in a row");
+                }
+            }
+            for p in rows.windows(2) {
+                let gap = f32::from(p[1][0].top() - p[0][0].bottom());
+                assert!((gap - 6.).abs() < 0.5, "{what}: gap {gap} px between rows");
+            }
+        };
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "appearance-icons");
+            check(w, "initials selected");
+        });
+        // Pick the first engine logo: the selected cell keeps its size and place.
+        in_window(cx, h, |w, cx| w.click(("conn-icon", CONN_ICONS.len()), cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| check(w, "logo selected"));
     }
 
     /// The Connections header: label centered in its toggle with the side padding,

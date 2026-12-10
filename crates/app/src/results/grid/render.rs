@@ -94,11 +94,32 @@ impl TableDelegate for ResultGrid {
             None => (String::new(), String::new()),
         };
         h_flex()
+            .id(("th", col_ix))
+            .test_support()
             .w_full()
             .min_w_0()
             .gap_1()
             .items_center()
             .group(SharedString::from(format!("th{col_ix}")))
+            // Right-click: the header's own menu (copy the name). Stopping here keeps
+            // the table's row menu (on the whole table) from opening as well.
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |t, ev: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let names: Vec<String> = t
+                        .delegate()
+                        .rs
+                        .columns()
+                        .iter()
+                        .map(|c| c.name.clone())
+                        .collect();
+                    let menu =
+                        PopupMenu::build(window, cx, move |m, _, _| header_menu(&names, col_ix, m));
+                    menu.read(cx).focus_handle(cx).focus(window, cx);
+                    t.delegate().up(GridUp::ColMenu(menu, ev.position), cx);
+                }),
+            )
             .child(
                 // Name and type share a baseline (inner row); that row is centred with the icons, the 2 px below lifts it so the cap height is centred.
                 h_flex()
@@ -153,18 +174,27 @@ impl TableDelegate for ResultGrid {
         let tk = crate::shell::theme::tokens(cx);
         // The table adds the cells after this child, so the row number stays at the left
         // edge while the cells scroll sideways.
-        let row = div().id(("row", r)).child(self.render_gutter(r, cx));
-        if self.row_selected(r) {
-            return row.bg(tk.sel);
-        }
-        match self.source_row(r) {
-            None if r < self.rows_count_all() => row.bg(theme.success.opacity(0.14)),
-            None => row,
-            Some(src) if self.staged.deleted.contains(&src) => {
-                row.bg(theme.danger.opacity(0.14)).line_through()
-            }
-            _ => row,
-        }
+        let deleted = self
+            .source_row(r)
+            .is_some_and(|src| self.staged.deleted.contains(&src));
+        let tint = if self.row_selected(r) {
+            Some(tk.sel)
+        } else if deleted {
+            Some(theme.danger.opacity(0.14))
+        } else if self.source_row(r).is_none() && r < self.rows_count_all() {
+            Some(theme.success.opacity(0.14))
+        } else {
+            None
+        };
+        // The table sets its hover background on this same element, after ours, so a row
+        // background would vanish under the pointer. A layer under the cells keeps the
+        // selection, delete and new-row colors visible while hovered.
+        div()
+            .id(("row", r))
+            .relative()
+            .when_some(tint, |d, c| d.child(div().absolute().inset_0().bg(c)))
+            .when(deleted, |d| d.line_through())
+            .child(self.render_gutter(r, cx))
     }
 
     fn render_td(
@@ -341,22 +371,16 @@ impl TableDelegate for ResultGrid {
             .into_any_element()
     }
 
+    /// The table's own row menu stays empty: the grid selects cells, so a right click emits
+    /// `TableEvent::RightClickedCell` and the query tab opens [`grid_menu`] itself.
     fn context_menu(
         &mut self,
-        r: usize,
-        menu: PopupMenu,
+        _: usize,
+        menu: gpui_kit::component::menu::PopupMenu,
         _: &mut Window,
-        cx: &mut Context<TableState<Self>>,
-    ) -> PopupMenu {
-        grid_menu(
-            cx.entity().downgrade(),
-            r,
-            self.right_col,
-            self.editable(),
-            self.menu_picked(r),
-            self.nav_items(r, self.right_col),
-            menu,
-        )
+        _: &mut Context<TableState<Self>>,
+    ) -> gpui_kit::component::menu::PopupMenu {
+        menu
     }
 
     fn render_empty(

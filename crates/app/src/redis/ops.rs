@@ -111,7 +111,7 @@ impl Locus {
         data.title = Some(self.redis_title(&conn_id, &spec));
         data.sql = spec.to_json();
         let tab = self.make_tab(&data, window, cx);
-        self.space_mut().tabs.push(tab);
+        self.space_mut().add_tab(tab, cx);
         self.sync_space_conns(self.active_space, cx);
         self.show_tab(&data.id, window, cx);
         self.schedule_save(cx);
@@ -357,7 +357,7 @@ impl Locus {
         cid: &str,
         me: &WeakEntity<Locus>,
     ) -> PopupMenu {
-        use crate::shell::menu::item;
+        use crate::ui::menu::item;
         let mut menu = menu;
         for (label, icon, spec) in [
             (

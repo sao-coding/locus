@@ -4,10 +4,10 @@
 //! never walks the entries on the UI thread); only the visible rows are laid
 //! out.
 use crate::history::{History, HistoryChanged};
-use crate::shell::menu::Tick;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
+use crate::ui::menu::Tick;
 use gpui_kit::component::Disableable as _;
 use locus_core::connection::store::{DbKind, Env};
 use locus_core::workspace::history::{Entry, Filter, Item, Row, Status};
@@ -285,23 +285,13 @@ impl HistoryPage {
     }
 
     fn conn_badge(c: &ConnInfo, cx: &App) -> AnyElement {
-        let (label, color) = crate::shell::theme::db_badge(c.kind, c.maria, cx);
-        let (bg, fg) = crate::shell::theme::badge_colors(color, cx);
-        div()
-            .flex_none()
-            .w(px(20.))
-            .h(px(16.))
-            .rounded(px(4.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(bg)
-            .text_color(fg)
-            .text_size(px(9.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .font_family(cx.theme().mono_font_family.clone())
-            .child(label)
-            .into_any_element()
+        let size = crate::shell::theme::ChipSize {
+            w: 20.,
+            h: 16.,
+            r: 4.,
+            text: 9.,
+        };
+        crate::shell::theme::engine_chip(c.kind, c.maria, size, cx)
     }
 
     fn env_pill(env: Env, cx: &App) -> AnyElement {
@@ -494,7 +484,7 @@ impl Render for HistoryPage {
             .dropdown_menu(move |mut menu, _, _| {
                 let m = me.clone();
                 menu = menu.item(
-                    crate::shell::menu::new(t!("hp.all_conns").to_string())
+                    crate::ui::menu::new(t!("hp.all_conns").to_string())
                         .tick(cur_conn.is_none())
                         .on_click(move |_, _, cx| {
                             let _ = m.update(cx, |this, cx| this.set_conn_filter(None, cx));
@@ -503,7 +493,7 @@ impl Render for HistoryPage {
                 for (id, name) in list.iter().cloned() {
                     let m = me.clone();
                     let checked = cur_conn.as_deref() == Some(id.as_str());
-                    menu = menu.item(crate::shell::menu::new(name).tick(checked).on_click(
+                    menu = menu.item(crate::ui::menu::new(name).tick(checked).on_click(
                         move |_, _, cx| {
                             let _ =
                                 m.update(cx, |this, cx| this.set_conn_filter(Some(id.clone()), cx));

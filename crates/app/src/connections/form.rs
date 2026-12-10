@@ -86,12 +86,19 @@ pub const CONN_ICONS: &[(&str, IconName)] = &[
     ("memory", IconName::MemoryStick),
 ];
 
-pub fn conn_icon(name: &Option<String>) -> Option<IconName> {
+/// Database engine logos a connection can use too (`assets/db/`): the key `connections.json`
+/// stores is the logo's name, next to the [`CONN_ICONS`] keys.
+pub const CONN_DB_ICONS: &[&str] = &["mysql", "mariadb", "postgresql", "sqlite", "redis"];
+
+pub fn conn_icon(name: &Option<String>) -> Option<Icon> {
     let n = name.as_deref()?;
+    if let Some(db) = CONN_DB_ICONS.iter().find(|k| **k == n) {
+        return Some(crate::shell::icons::db_logo_icon(db));
+    }
     CONN_ICONS
         .iter()
         .find(|(k, _)| *k == n)
-        .map(|(_, i)| i.clone())
+        .map(|(_, i)| Icon::new(i.clone()))
 }
 
 /// `#rrggbb` -> colour.
@@ -640,7 +647,7 @@ pub(super) fn field(cx: &App, label: String, input: impl IntoElement) -> Div {
 }
 
 /// Badge for a connection: its icon or initials on its accent colour.
-pub fn badge(name: &str, color: Hsla, icon: Option<IconName>, size: f32) -> Div {
+pub fn badge(name: &str, color: Hsla, icon: Option<Icon>, size: f32) -> Div {
     let initial: String = name
         .chars()
         .find(|c| !c.is_whitespace())
@@ -658,10 +665,7 @@ pub fn badge(name: &str, color: Hsla, icon: Option<IconName>, size: f32) -> Div 
         .text_color(gpui_kit::white())
         .bg(color)
         .child(match icon {
-            Some(i) => Icon::new(i)
-                .small()
-                .text_color(gpui_kit::white())
-                .into_any_element(),
+            Some(i) => i.small().text_color(gpui_kit::white()).into_any_element(),
             None => initial.into_any_element(),
         })
 }

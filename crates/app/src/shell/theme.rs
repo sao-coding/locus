@@ -302,6 +302,45 @@ pub fn db_badge(kind: DbKind, mariadb: bool, cx: &App) -> (&'static str, Hsla) {
     (label, d[color_index])
 }
 
+/// Size of an engine chip: box `w` x `h`, corner radius `r`, `text` px for the label
+/// fallback.
+#[derive(Clone, Copy)]
+pub struct ChipSize {
+    pub w: f32,
+    pub h: f32,
+    pub r: f32,
+    pub text: f32,
+}
+
+/// The engine chip: the engine colour's tinted box with the engine logo centred in it
+/// (two thirds of the box height), or the short label for an engine without a logo.
+pub fn engine_chip(kind: DbKind, mariadb: bool, size: ChipSize, cx: &App) -> AnyElement {
+    let (label, color) = db_badge(kind, mariadb, cx);
+    let (bg, fg) = badge_colors(color, cx);
+    div()
+        .id("engine-chip")
+        .flex_none()
+        .w(px(size.w))
+        .h(px(size.h))
+        .rounded(px(size.r))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(bg)
+        .text_color(fg)
+        .text_size(px(size.text))
+        .font_weight(FontWeight::SEMIBOLD)
+        .font_family(cx.theme().mono_font_family.clone())
+        .child(crate::shell::icons::engine_mark(
+            kind,
+            mariadb,
+            (size.h * 2. / 3.).round(),
+            label,
+        ))
+        .test_support()
+        .into_any_element()
+}
+
 /// Badge colours: background (colour at 15 %), text (the light tokens are already darkened).
 pub fn badge_colors(c: Hsla, cx: &App) -> (Hsla, Hsla) {
     let mut bg = c;

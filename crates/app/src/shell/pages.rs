@@ -32,7 +32,7 @@ impl Locus {
         let mut data = self.blank_tab(None, cx);
         data.page = Some(page);
         let tab = self.make_tab(&data, window, cx);
-        self.space_mut().tabs.push(tab);
+        self.space_mut().add_tab(tab, cx);
         self.sync_space_conns(self.active_space, cx);
         self.show_tab(&data.id, window, cx);
     }
@@ -272,7 +272,7 @@ impl Locus {
         data.sql = sql;
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
-        s.tabs.push(tab);
+        s.add_tab(tab, cx);
         s.show_alone(&data.id, cx);
         self.sync_space_conns(self.active_space, cx);
         self.focus_editor(window, cx);

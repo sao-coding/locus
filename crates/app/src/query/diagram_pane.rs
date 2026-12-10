@@ -2,7 +2,7 @@
 //! (the methods are in `crate::diagram::tab`).
 
 use crate::diagram::tab::DiagramState;
-use gpui_kit::component::menu::PopupMenu;
+use crate::ui::menu::PopupMenu;
 use gpui_kit::*;
 use std::sync::Arc;
 

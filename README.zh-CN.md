@@ -236,6 +236,8 @@ cargo test --workspace --lib --bins
 - [GPUI](https://www.gpui.rs/) 与 `gpui-kit`：界面
 - [Arc](https://arc.net)：Space 与垂直标签页的设计灵感
 
+感谢 [LinuxDo](https://linux.do/) 社区的支持。
+
 所有内含组件的许可证见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
 
 ## 许可证

@@ -277,7 +277,7 @@ impl SettingsPage {
                 .dropdown_menu(move |menu, _, _| {
                     let (a, b) = (me.clone(), me.clone());
                     menu.item(
-                        crate::shell::menu::new(t!("sp.m_import_dbeaver").to_string()).on_click(
+                        crate::ui::menu::new(t!("sp.m_import_dbeaver").to_string()).on_click(
                             move |_, _, cx| {
                                 let _ = a.update(cx, |_, cx| {
                                     cx.emit(SettingsPageEvent::Manage(ManageEvent::ImportDbeaver))
@@ -286,7 +286,7 @@ impl SettingsPage {
                         ),
                     )
                     .item(
-                        crate::shell::menu::new(t!("sp.m_import_env").to_string()).on_click(
+                        crate::ui::menu::new(t!("sp.m_import_env").to_string()).on_click(
                             move |_, _, cx| {
                                 let _ = b.update(cx, |_, cx| {
                                     cx.emit(SettingsPageEvent::Manage(ManageEvent::ImportEnv))

@@ -37,7 +37,7 @@ impl Locus {
         data.page = Some(TabPage::Activity);
         data.title = Some(t!("act.tab_title", name = conn.name.clone()).into_owned());
         let tab = self.make_tab(&data, window, cx);
-        self.space_mut().tabs.push(tab);
+        self.space_mut().add_tab(tab, cx);
         self.sync_space_conns(self.active_space, cx);
         self.show_tab(&data.id, window, cx);
         self.schedule_save(cx);
@@ -304,7 +304,7 @@ impl Locus {
         cid: &str,
         me: &WeakEntity<Locus>,
     ) -> PopupMenu {
-        use crate::shell::menu::item;
+        use crate::ui::menu::item;
         let (me, cid) = (me.clone(), cid.to_string());
         menu.item(item(
             t!("act.menu").into_owned(),

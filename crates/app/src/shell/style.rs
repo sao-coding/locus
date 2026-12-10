@@ -275,13 +275,22 @@ pub(crate) fn tls_warning(tls: Tls, kind: locus_core::connection::store::DbKind)
     }
 }
 
-/// Menus open right now (kit `PopupMenu` entities alive); see [`watch_menus`].
+/// Menus open right now (`PopupMenu` entities alive); see [`watch_menus`].
 static OPEN_MENUS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Counts open menus so that tooltips can stay away while one is open.
+/// Counts open menus (Locus's own and the kit's, e.g. a text input's) so that tooltips can
+/// stay away while one is open.
 pub(crate) fn watch_menus(cx: &mut App) {
     use std::sync::atomic::Ordering::Relaxed;
     cx.observe_new(|_: &mut PopupMenu, _, cx| {
+        OPEN_MENUS.fetch_add(1, Relaxed);
+        cx.on_release(|_, _| {
+            OPEN_MENUS.fetch_sub(1, Relaxed);
+        })
+        .detach();
+    })
+    .detach();
+    cx.observe_new(|_: &mut gpui_kit::component::menu::PopupMenu, _, cx| {
         OPEN_MENUS.fetch_add(1, Relaxed);
         cx.on_release(|_, _| {
             OPEN_MENUS.fetch_sub(1, Relaxed);

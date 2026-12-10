@@ -161,7 +161,7 @@ impl Locus {
         cid: String,
         me: WeakEntity<Locus>,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
-        use crate::shell::menu::{danger, item};
+        use crate::ui::menu::{danger, item};
         let redis_kind = self
             .conns
             .iter()
@@ -219,7 +219,7 @@ impl Locus {
             if !spaces.is_empty() {
                 let (cid2, me2, spaces2) = (cid.clone(), me.clone(), spaces.clone());
                 menu = menu.submenu_with_icon(
-                    Some(crate::shell::icons::icon("folder")),
+                    Some(crate::ui::menu::slot(Some("folder"))),
                     t!("t4.menu_move_space").to_string(),
                     window,
                     cx,

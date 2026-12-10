@@ -183,7 +183,7 @@ impl Locus {
         let conn = self.active_tab(cx).read(cx).conn_id.clone();
         let data = self.blank_tab(conn, cx);
         let t = self.make_tab(&data, window, cx);
-        self.space_mut().tabs.push(t);
+        self.space_mut().add_tab(t, cx);
         self.sync_space_conns(self.active_space, cx);
         self.split(Some(data.id), SplitAxis::Row, false, window, cx);
     }
