@@ -149,6 +149,25 @@ async fn catalog_reads_and_origin() {
             ddl.len()
         );
     }
+    // every listed name (`f(p_name character varying, OUT n integer)`, overloads) resolves
+    for (schema, kind) in [
+        ("public", K::Function),
+        ("public", K::Procedure),
+        ("pg_catalog", K::Function),
+    ] {
+        let list = c.list_objects(schema, kind, 300).await.unwrap();
+        for f in &list {
+            let ddl = c
+                .ddl(schema, kind, &f.name)
+                .await
+                .unwrap_or_else(|e| panic!("{schema}.{}: {e:?}", f.name));
+            assert!(ddl.starts_with("CREATE"), "{schema}.{}", f.name);
+            c.routine_params(schema, kind, &f.name, 100)
+                .await
+                .unwrap_or_else(|e| panic!("{schema}.{}: {e:?}", f.name));
+        }
+        println!("{schema} {kind:?}: {} routines resolved", list.len());
+    }
     if let Some(v) = c.list_objects("public", K::View, 50).await.unwrap().first() {
         assert!(
             c.ddl("public", K::View, &v.name)
