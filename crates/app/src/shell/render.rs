@@ -89,6 +89,11 @@ impl Render for Locus {
                     })
                     .child(card),
             )
+            // Files dropped anywhere on the window: .sql files open in new tabs, a .csv / .xlsx
+            // file goes to the import wizard.
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.on_files_dropped(paths.paths(), window, cx)
+            }))
             // Last child: painted over the card (toasts are absolutely positioned).
             .child(self.toasts.clone())
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
@@ -122,20 +127,6 @@ impl Locus {
                 inset: false,
             }])
             .overflow_hidden()
-            // A .csv / .xlsx file dropped on the window: import wizard on the active tab's connection.
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                let Some(file) = paths
-                    .paths()
-                    .iter()
-                    .find(|p| locus_core::data_io::import::source::is_importable(p))
-                    .cloned()
-                else {
-                    return;
-                };
-                if let Some(conn) = this.active_tab(cx).read(cx).conn_id.clone() {
-                    this.open_import(conn, String::new(), None, Some(file), window, cx);
-                }
-            }))
             .child(self.render_card_header(cx))
             .children(self.render_prodbar(cx))
             .child(

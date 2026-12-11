@@ -14,6 +14,48 @@ impl Locus {
             let Ok(Ok(Some(paths))) = rx.await else {
                 return;
             };
+            let _ = this.update_in(cx, |this, window, cx| this.open_files(paths, window, cx));
+        })
+        .detach();
+    }
+
+    /// Files dropped on the window: every .sql file opens in its own tab; with none, the first
+    /// importable file (.csv / .xlsx ...) goes to the import wizard on the active connection.
+    pub(crate) fn on_files_dropped(
+        &mut self,
+        paths: &[std::path::PathBuf],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let sql: Vec<_> = paths
+            .iter()
+            .filter(|p| locus_core::data_io::sqlfile::is_sql_file(p))
+            .cloned()
+            .collect();
+        if !sql.is_empty() {
+            self.open_files(sql, window, cx);
+            return;
+        }
+        let Some(file) = paths
+            .iter()
+            .find(|p| locus_core::data_io::import::source::is_importable(p))
+            .cloned()
+        else {
+            return;
+        };
+        if let Some(conn) = self.active_tab(cx).read(cx).conn_id.clone() {
+            self.open_import(conn, String::new(), None, Some(file), window, cx);
+        }
+    }
+
+    /// Opens each file in its own tab, in order (the picker and files dropped on the window).
+    pub(crate) fn open_files(
+        &mut self,
+        paths: Vec<std::path::PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
             for p in paths {
                 let p2 = p.clone();
                 let read = cx
@@ -22,11 +64,7 @@ impl Locus {
                     .await;
                 let _ = this.update_in(cx, |this, window, cx| match read {
                     Ok(bytes) => {
-                        // Strip a UTF-8 BOM; other encodings are read as lossy UTF-8.
-                        let b = bytes
-                            .strip_prefix(&[0xEF, 0xBB, 0xBF][..])
-                            .unwrap_or(&bytes);
-                        let text = String::from_utf8_lossy(b).into_owned();
+                        let text = locus_core::data_io::sqlfile::decode_sql(&bytes);
                         this.open_text_tab(p.to_string_lossy().into_owned(), text, window, cx);
                     }
                     Err(e) => crate::shell::toast::show(

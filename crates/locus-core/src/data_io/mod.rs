@@ -6,3 +6,4 @@ pub mod export_stream;
 pub(crate) mod export_tests;
 pub(crate) mod export_xlsx;
 pub mod import;
+pub mod sqlfile;

@@ -1361,6 +1361,82 @@ mod tests {
         sweep_after(cx, "sweep-main", |_, _, _| {});
     }
 
+    /// .sql files dragged from the OS onto the window: one tab per file, titled with the
+    /// file name, holding the text, with SQL highlighting. A .csv in the same drop is ignored.
+    #[gpui_kit::test]
+    fn dropped_sql_files_open_in_new_tabs(cx: &mut TestAppContext) {
+        use gpui_kit::{ExternalPaths, FileDropEvent, PlatformInput, point};
+        let dir = std::env::temp_dir().join(format!("locus-drop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("alpha.sql");
+        let b = dir.join("Beta.SQL");
+        let c = dir.join("data.csv");
+        std::fs::write(&a, "\u{FEFF}select 1;").unwrap();
+        std::fs::write(&b, "select 2;").unwrap();
+        std::fs::write(&c, "x,y\n1,2\n").unwrap();
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        let before = cx.update(|cx| view.read(cx).space().tabs.len());
+        // The drop lands on the sidebar (outside the main card): the whole window accepts it.
+        let pos = point(px(40.), px(300.));
+        let paths = ExternalPaths([a.clone(), b.clone(), c].into_iter().collect());
+        in_window(cx, h, |window, cx| {
+            for ev in [
+                FileDropEvent::Entered {
+                    position: pos,
+                    paths,
+                },
+                FileDropEvent::Pending { position: pos },
+                FileDropEvent::Submit { position: pos },
+            ] {
+                window.dispatch_event(PlatformInput::FileDrop(ev), cx);
+            }
+        });
+        for _ in 0..4 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        cx.update(|cx| {
+            let l = view.read(cx);
+            let tabs = &l.space().tabs;
+            assert_eq!(tabs.len(), before + 2, "one tab per .sql file");
+            let new: Vec<_> = tabs[before..]
+                .iter()
+                .map(|t| {
+                    let t = t.read(cx);
+                    let ed = t.editor.read(cx);
+                    (
+                        t.display_title(cx),
+                        ed.state.read(cx).value().to_string(),
+                        ed.plain,
+                    )
+                })
+                .collect();
+            assert_eq!(
+                new,
+                vec![
+                    ("alpha.sql".to_string(), "select 1;".to_string(), false),
+                    ("Beta.SQL".to_string(), "select 2;".to_string(), false),
+                ]
+            );
+            let active = l.active_tab(cx).read(cx);
+            assert_eq!(
+                active.display_title(cx),
+                "Beta.SQL",
+                "the last file is shown"
+            );
+        });
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "drop-sql");
+            assert_clean(w, "drop-sql");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Automatic sweep: a table view (filter bar and grid).
     #[gpui_kit::test]
     fn sweep_table_view(cx: &mut TestAppContext) {
