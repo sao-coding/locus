@@ -81,6 +81,22 @@ impl Locus {
             crate::shell::toast::show(e, cx);
             return;
         }
+        // The other windows close the same way first; one that asks something (open transaction)
+        // stops it: answer there, then choose Restart again.
+        for (other, handle) in crate::shell::windows::others(cx.entity_id(), cx) {
+            let closed = handle
+                .update(cx, |_, window, cx| {
+                    let ok = other.update(cx, |o, cx| o.should_close(window, cx));
+                    if ok {
+                        window.remove_window();
+                    }
+                    ok
+                })
+                .unwrap_or(true);
+            if !closed {
+                return;
+            }
+        }
         if self.should_close(window, cx) {
             window.remove_window();
         }

@@ -35,6 +35,7 @@ pub(crate) mod ui_inspect;
 #[cfg(test)]
 pub(crate) mod ui_tests;
 pub(crate) mod welcome;
+pub(crate) mod windows;
 
 // The shell's imports are re-exported: feature modules (`crate::query`,
 // `crate::palette`, ...) extend `Locus` with `use crate::shell::*;`.
@@ -179,6 +180,11 @@ pub struct Locus {
     pub(crate) resizing_sidebar: bool,
     pub pool: Pool,
     pub(crate) close_requested: bool,
+    /// Whether this window writes `spaces.json` (see `windows`).
+    pub(crate) persist_spaces: bool,
+    /// A pop-out window: one table view or diagram, no sidebar, rail or right panel. It turns
+    /// into a normal window when a second tab appears (`leave_viewer_if_crowded`).
+    pub(crate) viewer: bool,
     pub(crate) form: Option<Entity<ConnForm>>,
     pub(crate) renaming: Option<(Rename, Entity<InputState>, Subscription)>,
     pub(crate) objects: Entity<crate::connections::objects::ObjectTree>,
@@ -250,15 +256,41 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let conns = store.load();
-        let file = if store.persists() {
-            SpacesFile::load()
-        } else {
-            None
+        Self::build(
+            store,
+            rt,
+            windows::Start::Restore(initial_sql.to_string()),
+            window,
+            cx,
+        )
+    }
+
+    /// One window: the first restores `spaces.json`, the others start from the Spaces they are given.
+    pub(crate) fn build(
+        store: Store,
+        rt: tokio::runtime::Handle,
+        start: windows::Start,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let first = windows::count(cx) == 0;
+        let viewer = matches!(start, windows::Start::Viewer(..));
+        let mut conns = store.load();
+        let file = match start {
+            windows::Start::Seed(file, from) | windows::Start::Viewer(file, from) => {
+                conns = from;
+                *file
+            }
+            windows::Start::Restore(initial_sql) => {
+                let file = if store.persists() {
+                    SpacesFile::load()
+                } else {
+                    None
+                };
+                file.filter(|f| !f.spaces.is_empty())
+                    .unwrap_or_else(|| initial::first_run_file(&conns, &initial_sql))
+            }
         };
-        let file = file
-            .filter(|f| !f.spaces.is_empty())
-            .unwrap_or_else(|| initial::first_run_file(&conns, initial_sql));
 
         let mut subs = Vec::new();
         subs.push(cx.observe_window_appearance(window, |_, window, cx| apply_theme(window, cx)));
@@ -278,7 +310,10 @@ impl Locus {
 
         // The automatic update check only for the real data folder, not the demo / UI-test
         // scenes (those still read update.json from their LOCUS_DATA_DIR).
-        let updates = crate::update::init(store.persists(), matches!(store, Store::Disk), cx);
+        let updates = match crate::update::entity(cx) {
+            Some(u) => u,
+            None => crate::update::init(store.persists(), matches!(store, Store::Disk), cx),
+        };
         subs.push(cx.observe(&updates, |_, _, cx| cx.notify()));
 
         let objects = cx.new(crate::connections::objects::ObjectTree::new);
@@ -289,20 +324,25 @@ impl Locus {
                 this.on_objects_event(ev, window, cx)
             },
         ));
-        let history = cx.new(|_| crate::history::History::new(store.persists()));
-        // The token goes to Credential Manager only for the real data folder.
-        let mcp = crate::mcp::init(
-            rt.clone(),
-            matches!(store, Store::Disk) && !locus_paths::data_dir_override_is_set(),
-            cx,
-        );
+        // History and saved queries are shared by every window (one file each).
+        let (history, saved) = windows::Shared::stores(store.persists(), cx);
+        // The token goes to Credential Manager only for the real data folder. One server
+        // for the app: the first window starts it.
+        let mcp_new = crate::mcp::entity(cx).is_none();
+        let mcp = match crate::mcp::entity(cx) {
+            Some(m) => m,
+            None => crate::mcp::init(
+                rt.clone(),
+                matches!(store, Store::Disk) && !locus_paths::data_dir_override_is_set(),
+                cx,
+            ),
+        };
         subs.push(cx.observe(&mcp, |_, _, cx| cx.notify()));
         subs.push(cx.subscribe_in(
             &mcp,
             window,
             |this, _, ev: &crate::mcp::McpEvent, window, cx| this.on_mcp_event(ev, window, cx),
         ));
-        let saved = cx.new(|_| crate::saved::SavedLib::new(store.persists()));
         let welcome_url = cx.new(|cx| {
             InputState::new(window, cx).placeholder(t!("welcome.url_placeholder").to_string())
         });
@@ -372,6 +412,8 @@ impl Locus {
             mcp,
             saved,
             git,
+            persist_spaces: first,
+            viewer,
             recent: Vec::new(),
             completions: Default::default(),
             save_task: None,
@@ -394,7 +436,9 @@ impl Locus {
         };
         this.init_prod_locks();
         this.sync_mcp_conns(cx);
-        this.mcp.update(cx, |m, cx| m.apply(cx));
+        if mcp_new {
+            this.mcp.update(cx, |m, cx| m.apply(cx));
+        }
         for sd in &file.spaces {
             let space = this.build_space(sd, window, cx);
             this.spaces.push(space);
@@ -404,6 +448,7 @@ impl Locus {
             this.sync_space_conns(i, cx);
         }
         this.sync_git(cx);
+        this.join_windows(window, cx);
         this
     }
 
@@ -550,6 +595,22 @@ impl Locus {
                 schema,
                 table,
             } => this.open_relations(conn_id.clone(), schema.clone(), table.clone(), window, cx),
+            crate::connections::objects::ObjectsEvent::OpenTableWindow {
+                conn_id,
+                schema,
+                table,
+            } => this.open_table_window(conn_id.clone(), schema.clone(), table.clone(), window, cx),
+            crate::connections::objects::ObjectsEvent::ShowRelationsWindow {
+                conn_id,
+                schema,
+                table,
+            } => this.open_relations_window(
+                conn_id.clone(),
+                schema.clone(),
+                table.clone(),
+                window,
+                cx,
+            ),
             crate::connections::objects::ObjectsEvent::Rename(req) => {
                 this.rename_object(req.clone(), window, cx)
             }

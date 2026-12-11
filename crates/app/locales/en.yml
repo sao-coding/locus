@@ -85,6 +85,7 @@ tm:
   close_right: Close to the right
   close_all: Close all
   copy_name: Copy name
+  move_window: Move to new window
   split_right: Split right
   split_down: Split down
   split_left: Split left
@@ -314,6 +315,7 @@ actions:
   run_script: Run whole script
   cancel: Cancel the running query
   new_tab: New tab
+  new_window: New window
   close_tab: Close tab
   next_tab: Next tab
   prev_tab: Previous tab
@@ -405,6 +407,7 @@ diagram:
   timeout: "The schema did not answer within %{secs} seconds. Use Reload to try again, or open the diagram of a smaller schema."
   truncated: The schema has more columns than one read takes; the last tables are missing from the diagram.
   relations: Show relations diagram
+  relations_window: Show relations diagram in new window
   relations_button: Relations
   relations_title: "Relations · %{table}"
   core: "Around: %{tables}"
@@ -428,6 +431,9 @@ welcome:
   subtitle: "“%{space}” has no connections yet."
   url_placeholder: "Or paste a connection URL, e.g. postgresql://user@host/db"
 shell:
+  window_failed: "Could not open a new window: %{msg}"
+  move_window_busy: A tab with a running query or an open transaction cannot move to another window.
+  pop_out: Open in new window
   search: Search…
   search_tip: Search and commands (Ctrl+K)
   toggle_sidebar: Show / hide the sidebar (Ctrl+B)

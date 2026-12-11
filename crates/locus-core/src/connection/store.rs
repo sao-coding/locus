@@ -181,6 +181,7 @@ impl SavedConnection {
 
 /// Where connections go. Bench mode uses `Memory` so it never touches the
 /// user's files or Credential Manager.
+#[derive(Clone)]
 pub enum Store {
     Disk,
     Memory {

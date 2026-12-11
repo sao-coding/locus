@@ -85,6 +85,7 @@ tm:
   close_right: 右側を閉じる
   close_all: すべて閉じる
   copy_name: 名前をコピー
+  move_window: 新しいウィンドウへ移動
   split_right: 右に分割
   split_down: 下に分割
   split_left: 左に分割
@@ -314,6 +315,7 @@ actions:
   run_script: スクリプト全体を実行
   cancel: 実行中のクエリをキャンセル
   new_tab: 新しいタブ
+  new_window: 新しいウィンドウ
   close_tab: タブを閉じる
   next_tab: 次のタブ
   prev_tab: 前のタブ
@@ -405,6 +407,7 @@ diagram:
   timeout: "スキーマが %{secs} 秒以内に応答しませんでした。再読み込みでやり直すか、より小さなスキーマの図を開いてください。"
   truncated: スキーマの列数が 1 回の読み取りの上限を超えています。最後のテーブルが図に含まれていません。
   relations: リレーション図を表示
+  relations_window: 新しいウィンドウでリレーション図を表示
   relations_button: リレーション
   relations_title: "リレーション · %{table}"
   core: "中心：%{tables}"
@@ -428,6 +431,9 @@ welcome:
   subtitle: "「%{space}」にはまだ接続がありません。"
   url_placeholder: "または接続 URL を貼り付け（例: postgresql://user@host/db）"
 shell:
+  window_failed: "新しいウィンドウを開けませんでした：%{msg}"
+  move_window_busy: 実行中のクエリまたは未完了のトランザクションがあるタブは別のウィンドウへ移動できません。
+  pop_out: 新しいウィンドウで開く
   search: 検索…
   search_tip: 検索とコマンド (Ctrl+K)
   toggle_sidebar: サイドバーの表示 / 非表示 (Ctrl+B)

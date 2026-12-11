@@ -27,6 +27,7 @@ fn old_shortcut(k: &Keystroke) -> Option<Shortcut> {
         // Ctrl+. is taken by the zh-TW IME; Shift+F5 (Visual Studio's Stop) is not.
         (".", true, false, false) | ("f5", false, true, false) => Shortcut::Cancel,
         ("t", true, false, false) => Shortcut::NewTab,
+        ("n", true, true, false) => Shortcut::NewWindow,
         ("o", true, false, false) => Shortcut::OpenFile,
         ("s", true, false, false) => Shortcut::Save,
         ("s", true, true, false) => Shortcut::SaveAs,

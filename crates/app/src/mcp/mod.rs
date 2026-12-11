@@ -388,6 +388,12 @@ impl crate::shell::Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Once for the app, not once per window: the window used last takes the entry or the dialog.
+        if !matches!(ev, McpEvent::Expired(_))
+            && !crate::shell::windows::is_front(cx.entity_id(), cx)
+        {
+            return;
+        }
         match ev {
             McpEvent::History(e) => {
                 let e = e.clone();

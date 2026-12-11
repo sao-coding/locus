@@ -36,7 +36,7 @@ impl Locus {
     }
 
     pub fn schedule_save(&mut self, cx: &mut Context<Self>) {
-        if !self.store.persists() {
+        if !self.saves_spaces() {
             return;
         }
         self.save_task = Some(cx.spawn(async move |this, cx| {
@@ -49,7 +49,7 @@ impl Locus {
 
     pub(crate) fn save_now(&mut self, cx: &mut Context<Self>) {
         self.save_task = None;
-        if !self.store.persists() {
+        if !self.saves_spaces() {
             return;
         }
         let saved = self.snapshot(cx).save();

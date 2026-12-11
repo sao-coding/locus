@@ -8,6 +8,8 @@ pub(crate) enum Shortcut {
     RunScript,
     Cancel,
     NewTab,
+    /// Ctrl+Shift+N: another window of its own (own Spaces, tabs and connection list).
+    NewWindow,
     CloseTab,
     NextTab,
     PrevTab,
@@ -129,6 +131,19 @@ impl Locus {
             self.git.update(cx, |g, cx| g.commit(window, cx));
             return true;
         }
+        // A pop-out window has no sidebar to toggle; Ctrl+W closes the window (it is the only tab).
+        if self.viewer {
+            match s {
+                Shortcut::ToggleSidebar | Shortcut::IconSidebar => return false,
+                Shortcut::CloseTab => {
+                    if self.should_close(window, cx) {
+                        window.remove_window();
+                    }
+                    return true;
+                }
+                _ => {}
+            }
+        }
         let tab = self.active_tab(cx);
         // History / Settings pages have no editor, results or file.
         if tab.read(cx).pageslot.kind.is_some()
@@ -188,6 +203,7 @@ impl Locus {
                 }
             }
             Shortcut::NewTab => self.new_tab(window, cx),
+            Shortcut::NewWindow => self.new_window(window, cx),
             Shortcut::CloseTab => {
                 let id = tab.read(cx).id.clone();
                 self.close_tab(&id, window, cx);

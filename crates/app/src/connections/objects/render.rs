@@ -480,6 +480,9 @@ impl ObjectTree {
         let (c, s, o) = (sel.conn.clone(), sel.schema.clone(), sel.name.clone());
         move |menu: PopupMenu, _, _| {
             let (me6, sel6) = (me.clone(), sel.clone());
+            let (me7, me8) = (me.clone(), me.clone());
+            let (c7, s7, o7) = (c.clone(), s.clone(), o.clone());
+            let (c8, s8, o8) = (c.clone(), s.clone(), o.clone());
             let (me1, me2, me3, me4, me5) =
                 (me.clone(), me.clone(), me.clone(), me.clone(), me.clone());
             let (c5, s5, o5) = (c.clone(), s.clone(), o.clone());
@@ -488,6 +491,19 @@ impl ObjectTree {
             let (c2, s2, o2) = (c.clone(), s.clone(), o.clone());
             let (c3, s3, o3) = (c.clone(), s.clone(), o.clone());
             menu.item(crate::ui::menu::item(
+                t!("shell.pop_out").to_string(),
+                Some("external-link"),
+                move |_, cx| {
+                    let _ = me7.update(cx, |_, cx| {
+                        cx.emit(ObjectsEvent::OpenTableWindow {
+                            conn_id: c7.clone(),
+                            schema: s7.clone(),
+                            table: o7.clone(),
+                        })
+                    });
+                },
+            ))
+            .item(crate::ui::menu::item(
                 t!("structure.open").to_string(),
                 Some("table"),
                 move |_, cx| {
@@ -509,6 +525,19 @@ impl ObjectTree {
                             conn_id: c2.clone(),
                             schema: s2.clone(),
                             table: o2.clone(),
+                        })
+                    });
+                },
+            ))
+            .item(crate::ui::menu::item(
+                t!("diagram.relations_window").to_string(),
+                Some("external-link"),
+                move |_, cx| {
+                    let _ = me8.update(cx, |_, cx| {
+                        cx.emit(ObjectsEvent::ShowRelationsWindow {
+                            conn_id: c8.clone(),
+                            schema: s8.clone(),
+                            table: o8.clone(),
                         })
                     });
                 },

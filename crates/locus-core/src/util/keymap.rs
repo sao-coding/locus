@@ -34,6 +34,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("ctrl-.", "Cancel"),
     ("shift-f5", "Cancel"),
     ("ctrl-t", "NewTab"),
+    ("ctrl-shift-n", "NewWindow"),
     ("ctrl-o", "OpenFile"),
     ("ctrl-s", "Save"),
     ("ctrl-shift-s", "SaveAs"),

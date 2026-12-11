@@ -2,6 +2,7 @@ use super::*;
 
 impl Render for Locus {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.leave_viewer_if_crowded(cx);
         if let Some(f) = self.first_frame.take() {
             window.on_next_frame(f);
         }
@@ -134,8 +135,12 @@ impl Locus {
                     .flex_1()
                     .min_h_0()
                     .child(div().flex_1().min_w_0().h_full().child(work))
-                    .children(self.render_right_panel(cx))
-                    .child(self.render_rail(cx)),
+                    .children(
+                        (!self.viewer)
+                            .then(|| self.render_right_panel(cx))
+                            .flatten(),
+                    )
+                    .children((!self.viewer).then(|| self.render_rail(cx))),
             )
             .child(self.render_status_bar(cx))
     }

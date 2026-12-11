@@ -25,6 +25,11 @@ pub(crate) fn init(cx: &mut App) -> Entity<ToastHost> {
     host
 }
 
+/// Toasts appear in the window that is used (each window has its own host).
+pub(crate) fn use_host(host: &Entity<ToastHost>, cx: &mut App) {
+    cx.set_global(HostGlobal(host.clone()));
+}
+
 /// Shows `text` for a few seconds.
 pub(crate) fn show(text: impl Into<String>, cx: &mut App) {
     let Some(host) = cx.try_global::<HostGlobal>().map(|g| g.0.clone()) else {

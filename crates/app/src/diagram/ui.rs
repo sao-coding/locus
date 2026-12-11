@@ -218,6 +218,9 @@ impl Locus {
             .child(sep())
             .child(self.diagram_export_button(tab, compact, cx))
             .child(sep())
+            .when(self.can_pop_out(tab, cx), |h| {
+                h.child(self.pop_out_button(cx)).child(sep())
+            })
             .child(
                 ib(
                     "panel-toggle",
@@ -226,6 +229,7 @@ impl Locus {
                     self.right_panel.is_some(),
                     cx,
                 )
+                .when(self.viewer, |d| d.hidden())
                 .tooltip(tip(t!("shell.right_panel").into_owned()))
                 .on_click(cx.listener(|this, _, _, cx| {
                     let p = if this.right_panel.is_some() {

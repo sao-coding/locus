@@ -79,6 +79,18 @@ pub enum ObjectsEvent {
         schema: String,
         table: String,
     },
+    /// "Open in new window" on a table or view: its table view alone in a pop-out window.
+    OpenTableWindow {
+        conn_id: String,
+        schema: String,
+        table: String,
+    },
+    /// "Show relations in new window": the diagram of a table alone in a pop-out window.
+    ShowRelationsWindow {
+        conn_id: String,
+        schema: String,
+        table: String,
+    },
     /// "View DDL": open the object's CREATE text in a read-only tab.
     ShowDdl {
         conn_id: String,

@@ -77,6 +77,7 @@ commands!(
     RunScript,
     Cancel,
     NewTab,
+    NewWindow,
     CloseTab,
     NextTab,
     PrevTab,

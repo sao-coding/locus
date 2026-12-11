@@ -48,6 +48,7 @@ const GLYPHS: &[(&str, &str)] = glyphs![
     "ddl",
     "download",
     "explain",
+    "external-link",
     "filter",
     "folder",
     "format",
