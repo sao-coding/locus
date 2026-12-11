@@ -121,6 +121,29 @@ fn capped(inner: &str, mut params: Vec<Param>, cap: u32) -> Stmt {
     )
 }
 
+/// How a PostgreSQL function / procedure is named in the object tree:
+/// `name(identity arguments)`, for example `f(p_name character varying, OUT n integer)`
+/// (argument names and modes included, so overloads stay distinct).
+/// It is not a regprocedure literal: `to_regprocedure` only takes types and fails
+/// with `42601 syntax error at or near "character"` on the argument names.
+const PG_ROUTINE_SIG: &str =
+    "quote_ident(p.proname) || '(' || pg_get_function_identity_arguments(p.oid) || ')'";
+
+/// Subquery (two `?`: schema, tree name) giving the oid of that routine. The tree
+/// name is matched against the same expression the listing builds it with, so every
+/// overload and argument spelling resolves exactly and nothing is parsed.
+fn pg_routine_oid(kind: DbObjectKind) -> String {
+    let prokind = if kind == DbObjectKind::Procedure {
+        "p"
+    } else {
+        "f"
+    };
+    format!(
+        "(SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+         WHERE n.nspname = ? AND p.prokind = '{prokind}' AND {PG_ROUTINE_SIG} = ?)"
+    )
+}
+
 fn bt(name: &str) -> String {
     format!("`{}`", name.replace('`', "``"))
 }
@@ -330,7 +353,7 @@ impl Dialect {
                     Function | Procedure => {
                         let kind = if kind == Function { "f" } else { "p" };
                         format!(
-                            "SELECT quote_ident(p.proname) || '(' || pg_get_function_identity_arguments(p.oid) || ')', NULL, \
+                            "SELECT {PG_ROUTINE_SIG}, NULL, \
                                     CASE WHEN p.prokind = 'p' THEN NULL ELSE pg_get_function_result(p.oid) END \
                              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
                              WHERE n.nspname = ? AND p.prokind = '{kind}' ORDER BY 1 LIMIT {cap}"
@@ -431,7 +454,7 @@ impl Dialect {
                 vec![t(schema), t(name), t(mysql_ty)],
             ),
             Dialect::Postgres => {
-                let target = "to_regprocedure(quote_ident(?) || '.' || ?)";
+                let target = pg_routine_oid(kind);
                 stmt(
                     format!(
                         "SELECT * FROM (\
@@ -480,6 +503,10 @@ impl Dialect {
                 ))
             }
             Dialect::Postgres => {
+                if matches!(kind, Function | Procedure) {
+                    let sql = format!("SELECT pg_get_functiondef({})", pg_routine_oid(kind));
+                    return Some((stmt(sql, vec![t(schema), t(name)]), 0));
+                }
                 let sql = match kind {
                     Table => {
                         r#"SELECT 'CREATE TABLE ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) || E' (\n' ||
@@ -510,9 +537,6 @@ impl Dialect {
                     Index => {
                         r#"SELECT pg_get_indexdef(i.indexrelid) || ';' FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid
                         JOIN pg_namespace n ON n.oid = ci.relnamespace WHERE n.nspname = ? AND ci.relname = ?"#
-                    }
-                    Function | Procedure => {
-                        "SELECT pg_get_functiondef(to_regprocedure(quote_ident(?) || '.' || ?))"
                     }
                     Trigger => {
                         r#"SELECT pg_get_triggerdef(t.oid, true) || ';' FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
@@ -1004,6 +1028,53 @@ mod tests {
             ]
         );
         assert!(s.sql.starts_with("SELECT DBMS_METADATA.GET_DDL"));
+    }
+
+    /// A PostgreSQL routine is named `name(identity args)` (names and modes
+    /// included), the string the listing builds. It must be matched against
+    /// the catalog and never parsed as a regprocedure (42601 on "character").
+    #[test]
+    fn postgres_routines_resolve_by_listed_signature() {
+        let name = "f(p_name character varying, OUT n integer)";
+        for kind in [Function, Procedure] {
+            let prokind = if kind == Function { "'f'" } else { "'p'" };
+            let list = Dialect::Postgres.list_objects("s", kind, 10).unwrap();
+            assert!(list.sql.contains(PG_ROUTINE_SIG), "{}", list.sql);
+
+            let (s, col) = Dialect::Postgres.ddl("my schema", kind, name).unwrap();
+            assert_eq!(col, 0);
+            assert!(
+                s.sql
+                    .starts_with("SELECT pg_get_functiondef((SELECT p.oid FROM pg_proc p")
+            );
+            assert!(
+                s.sql.contains(PG_ROUTINE_SIG) && s.sql.contains(prokind),
+                "{}",
+                s.sql
+            );
+            assert!(!s.sql.contains("to_regproc"), "{}", s.sql);
+            // schema and the whole listed name are bound, never spliced or parsed
+            assert!(!s.sql.contains("character"), "{}", s.sql);
+            assert_eq!(s.sql.matches('?').count(), 2, "{}", s.sql);
+            assert_eq!(
+                s.params,
+                vec![Param::Text("my schema".into()), Param::Text(name.into())]
+            );
+
+            let p = Dialect::Postgres
+                .routine_params("my schema", kind, name, 50)
+                .unwrap();
+            assert!(!p.sql.contains("to_regproc"), "{}", p.sql);
+            assert_eq!(p.sql.matches('?').count(), p.params.len(), "{}", p.sql);
+            assert!(
+                p.params
+                    .iter()
+                    .skip(2)
+                    .step_by(2)
+                    .all(|x| *x == Param::Text("my schema".into()))
+            );
+            assert!(p.params.contains(&Param::Text(name.into())));
+        }
     }
 
     #[test]
