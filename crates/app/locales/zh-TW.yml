@@ -85,6 +85,7 @@ tm:
   close_right: 關閉右側
   close_all: 全部關閉
   copy_name: 複製名稱
+  move_window: 移到新視窗
   split_right: 向右分割
   split_down: 向下分割
   split_left: 向左分割
@@ -314,6 +315,7 @@ actions:
   run_script: 執行整個指令碼
   cancel: 取消執行中的查詢
   new_tab: 新增分頁
+  new_window: 新增視窗
   close_tab: 關閉分頁
   next_tab: 下一個分頁
   prev_tab: 上一個分頁
@@ -428,6 +430,8 @@ welcome:
   subtitle: "「%{space}」還沒有連線。"
   url_placeholder: "或貼上連線 URL，例如 postgresql://user@host/db"
 shell:
+  window_failed: "無法開啟新視窗：%{msg}"
+  move_window_busy: 有執行中查詢或未結束交易的分頁無法移到其他視窗。
   search: 搜尋…
   search_tip: 搜尋與指令（Ctrl+K）
   toggle_sidebar: 顯示 / 收合側欄（Ctrl+B）

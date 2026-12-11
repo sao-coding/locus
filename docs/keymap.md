@@ -80,6 +80,7 @@ Generated from the action list
 | `locus::Escape` | `escape` | `Workspace` |
 | `locus::Cancel` | `ctrl-.`, `shift-f5` | `Workspace` |
 | `locus::NewTab` | `ctrl-t` | `Workspace` |
+| `locus::NewWindow` | `ctrl-shift-n` | `Workspace` |
 | `locus::OpenFile` | `ctrl-o` | `Workspace` |
 | `locus::Save` | `ctrl-s` | `Workspace` |
 | `locus::SaveAs` | `ctrl-shift-s` | `Workspace` |

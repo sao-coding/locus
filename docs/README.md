@@ -25,6 +25,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 |---|---|---|
 | `main.rs` | | Entry point, language choice, tokio runtime (2 workers), window, bench-mode wiring |
 | `shell/` | `mod.rs` | `Locus` and `Space` state, construction / restore, root `Render` (title bar, sidebar, main card). Re-exports its imports so feature modules extend `Locus` with `use crate::shell::*;` |
+| | `windows.rs` | More than one window: the registry, state shared by all windows (history, saved queries, MCP, updates), New window / Move tab to new window, which window writes `spaces.json` |
 | | `layout.rs`, `dnd.rs`, `tabs.rs`, `tab_list.rs` | Split layout and panes, tab drag and drop, tab operations, tab rows |
 | | `titlebar.rs`, `header.rs`, `sidebar.rs`, `statusbar.rs`, `rail.rs` | Title bar, card header, sidebar, status bar, right rail |
 | | `space_ops.rs`, `space_popover.rs`, `persist.rs` | Spaces (switch / create / delete / rename, popover), `spaces.json` save |

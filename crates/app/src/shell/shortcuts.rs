@@ -8,6 +8,8 @@ pub(crate) enum Shortcut {
     RunScript,
     Cancel,
     NewTab,
+    /// Ctrl+Shift+N: another window of its own (own Spaces, tabs and connection list).
+    NewWindow,
     CloseTab,
     NextTab,
     PrevTab,
@@ -188,6 +190,7 @@ impl Locus {
                 }
             }
             Shortcut::NewTab => self.new_tab(window, cx),
+            Shortcut::NewWindow => self.new_window(window, cx),
             Shortcut::CloseTab => {
                 let id = tab.read(cx).id.clone();
                 self.close_tab(&id, window, cx);

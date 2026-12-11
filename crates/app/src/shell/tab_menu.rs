@@ -9,7 +9,7 @@
 //! ──────
 //! Pin / Unpin · Rename…
 //! ──────
-//! Split ▸ (right, down, left, up) · Remove from split · Move to Space ▸
+//! Split ▸ (right, down, left, up) · Remove from split · Move to Space ▸ · Move to new window
 //! ──────
 //! Copy name
 //! ```
@@ -17,7 +17,7 @@
 //! Rule (documented once, applied by [`spec`]): the menu never changes shape. An item that does
 //! not apply right now is **disabled**, never hidden (Rename on a History / Settings page,
 //! Split on a page or a pane, Remove from split outside a group, Close others / to the right /
-//! all with nothing to close). Move to Space always lists the other Spaces and "New Space…".
+//! all with nothing to close, Move to new window on a tab that is running or in a transaction). Move to Space always lists the other Spaces and "New Space…".
 //! Icons: only rows with a distinct glyph have one (Close has the x, the other close rows keep
 //! the empty icon column), so no two rows show the same icon. Kind-specific extras would go in a
 //! group of their own at the end; no tab kind has any yet.
@@ -44,6 +44,7 @@ pub(crate) enum Cmd {
     Unsplit,
     MoveToSpace(usize),
     MoveToNewSpace,
+    MoveToNewWindow,
     CopyName,
 }
 
@@ -70,6 +71,8 @@ pub(crate) struct TabFacts {
     pub right: usize,
     pub all: usize,
     pub spaces: Vec<(usize, String)>,
+    /// No running query or open transaction: the tab can open in another window.
+    pub movable: bool,
 }
 
 /// The menu as data (one place decides, the unit test checks it).
@@ -90,6 +93,7 @@ pub(crate) fn spec(f: &TabFacts) -> Vec<Entry> {
     });
     v.push(it(Cmd::Unsplit, f.grouped));
     v.push(Entry::SpaceMenu(f.spaces.clone()));
+    v.push(it(Cmd::MoveToNewWindow, f.movable));
     v.push(Entry::Sep);
     v.push(it(Cmd::CopyName, true));
     v
@@ -127,6 +131,7 @@ fn label(cmd: &Cmd) -> String {
         Cmd::Unsplit => t!("tm.unsplit"),
         Cmd::MoveToSpace(_) => t!("t4.menu_move_space"),
         Cmd::MoveToNewSpace => t!("tm.new_space"),
+        Cmd::MoveToNewWindow => t!("tm.move_window"),
         Cmd::CopyName => t!("tm.copy_name"),
     }
     .into_owned()
@@ -171,6 +176,7 @@ impl Locus {
             others: count(CloseScope::Others),
             right: count(CloseScope::Right),
             all: count(CloseScope::All),
+            movable: self.can_move_to_window(id, cx),
             spaces: self
                 .spaces
                 .iter()
@@ -206,6 +212,7 @@ impl Locus {
                 self.move_tab_to_space(id, to, window, cx);
                 self.switch_space(to, window, cx);
             }
+            Cmd::MoveToNewWindow => self.move_tab_to_new_window(id, window, cx),
             Cmd::CopyName => {
                 if let Some(t) = self.space().tab(id, cx) {
                     let name = t.read(cx).display_title(cx);
@@ -351,6 +358,7 @@ mod tests {
             right: 1,
             all: 3,
             spaces: vec![(1, "B".into())],
+            movable: true,
         }
     }
 
@@ -427,6 +435,20 @@ mod tests {
                 enabled: false
             }));
         }
+    }
+
+    #[test]
+    fn move_to_new_window_is_disabled_not_hidden_while_busy() {
+        let item = |movable| Entry::Item {
+            cmd: Cmd::MoveToNewWindow,
+            enabled: movable,
+        };
+        assert!(spec(&facts()).contains(&item(true)));
+        let busy = TabFacts {
+            movable: false,
+            ..facts()
+        };
+        assert!(spec(&busy).contains(&item(false)));
     }
 
     #[test]

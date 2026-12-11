@@ -29,6 +29,7 @@ pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::ExplainAnalyze, "tools.explain_analyze"),
     (Shortcut::Cancel, "actions.cancel"),
     (Shortcut::NewTab, "actions.new_tab"),
+    (Shortcut::NewWindow, "actions.new_window"),
     (Shortcut::CloseTab, "actions.close_tab"),
     (Shortcut::NextTab, "actions.next_tab"),
     (Shortcut::PrevTab, "actions.prev_tab"),
