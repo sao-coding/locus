@@ -74,6 +74,7 @@ impl Locus {
                 .tooltip(tip(t!("shell.settings").into_owned()))
                 .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx))),
             )
+            .test_support()
             .into_any_element()
     }
 }

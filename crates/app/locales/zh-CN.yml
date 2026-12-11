@@ -407,6 +407,7 @@ diagram:
   timeout: "架构在 %{secs} 秒内没有响应。可点“重新加载”重试,或改开较小架构的图。"
   truncated: 此架构的列数超过单次读取上限,图中缺少排在最后的部分表。
   relations: 显示关系图
+  relations_window: 在新窗口中显示关系图
   relations_button: 关系
   relations_title: "关系 · %{table}"
   core: "核心：%{tables}"
@@ -432,6 +433,7 @@ welcome:
 shell:
   window_failed: "无法打开新窗口：%{msg}"
   move_window_busy: 有正在执行的查询或未结束事务的标签页无法移到其他窗口。
+  pop_out: 在新窗口中打开
   search: 搜索…
   search_tip: 搜索与命令（Ctrl+K）
   toggle_sidebar: 显示 / 收起侧边栏（Ctrl+B）

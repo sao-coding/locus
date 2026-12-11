@@ -407,6 +407,7 @@ diagram:
   timeout: "The schema did not answer within %{secs} seconds. Use Reload to try again, or open the diagram of a smaller schema."
   truncated: The schema has more columns than one read takes; the last tables are missing from the diagram.
   relations: Show relations diagram
+  relations_window: Show relations diagram in new window
   relations_button: Relations
   relations_title: "Relations · %{table}"
   core: "Around: %{tables}"
@@ -432,6 +433,7 @@ welcome:
 shell:
   window_failed: "Could not open a new window: %{msg}"
   move_window_busy: A tab with a running query or an open transaction cannot move to another window.
+  pop_out: Open in new window
   search: Search…
   search_tip: Search and commands (Ctrl+K)
   toggle_sidebar: Show / hide the sidebar (Ctrl+B)

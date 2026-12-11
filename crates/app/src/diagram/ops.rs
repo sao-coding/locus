@@ -60,13 +60,7 @@ impl Locus {
             self.show_tab(&id, window, cx);
             return;
         }
-        let mut data = self.blank_tab(Some(conn_id), cx);
-        data.diagram = want;
-        data.diagram_state = serde_json::to_value(crate::diagram::tab::DiagramState {
-            scope,
-            ..Default::default()
-        })
-        .ok();
+        let data = self.diagram_tab_data(conn_id, schema, scope, cx);
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
         s.add_tab(tab, cx);
@@ -74,6 +68,24 @@ impl Locus {
         self.sync_space_conns(self.active_space, cx);
         self.schedule_save(cx);
         cx.notify();
+    }
+
+    /// The saved form of a diagram tab on `(connection, schema)` in `scope`.
+    pub(crate) fn diagram_tab_data(
+        &self,
+        conn_id: String,
+        schema: String,
+        scope: Scope,
+        cx: &App,
+    ) -> TabData {
+        let mut data = self.blank_tab(Some(conn_id.clone()), cx);
+        data.diagram = Some((conn_id, schema));
+        data.diagram_state = serde_json::to_value(crate::diagram::tab::DiagramState {
+            scope,
+            ..Default::default()
+        })
+        .ok();
+        data
     }
 
     /// "Show relations" on a table: a diagram centred on it, 1 hop.

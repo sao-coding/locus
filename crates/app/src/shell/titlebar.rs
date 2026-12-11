@@ -8,7 +8,11 @@ impl Locus {
         let s = self.space();
         let col = s.accent(cx);
         let tab = self.active_tab(cx).read(cx).display_title(cx);
-        let title = format!("{} — {}", s.name, tab);
+        let title = if self.viewer {
+            tab
+        } else {
+            format!("{} — {}", s.name, tab)
+        };
         let mut chip_bg = col;
         chip_bg.a = 0.14;
         TitleBar::new()
@@ -22,7 +26,8 @@ impl Locus {
                     .items_center()
                     .min_w_0()
                     .child(crate::shell::icons::mark(16.))
-                    .child(self.space_chip(col, chip_bg, cx))
+                    // A pop-out window shows the table or diagram, not a Space.
+                    .when(!self.viewer, |h| h.child(self.space_chip(col, chip_bg, cx)))
                     .child(
                         div()
                             .min_w_0()
@@ -108,6 +113,10 @@ impl Locus {
     /// Show / hide the sidebar (Ctrl+B). Lives in each page header and stays put, so the
     /// same button that hides the sidebar brings it back.
     pub(crate) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        if self.viewer {
+            // A pop-out window has no sidebar to bring back.
+            return div().id("toggle-sidebar").hidden();
+        }
         let on = self.sidebar != SidebarMode::Hidden;
         ib(
             "toggle-sidebar",

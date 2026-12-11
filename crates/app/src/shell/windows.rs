@@ -116,11 +116,18 @@ fn released(had_spaces_file: bool, cx: &mut App) {
     let Some(s) = shared(cx) else {
         return;
     };
-    let Some((next, _)) = s.alive().into_iter().next() else {
+    // A pop-out viewer never takes spaces.json: its single tab is not the workspace.
+    let alive = s.alive();
+    let Some((next, _)) = alive
+        .iter()
+        .find(|(l, _)| !l.read(cx).viewer)
+        .or(alive.first())
+        .cloned()
+    else {
         return;
     };
     next.update(cx, |l, cx| {
-        if had_spaces_file {
+        if had_spaces_file && !l.viewer {
             l.persist_spaces = true;
             l.schedule_save(cx);
         }
@@ -132,14 +139,16 @@ fn released(had_spaces_file: bool, cx: &mut App) {
 pub(crate) enum Start {
     /// The first window: restore `spaces.json` (or the first-run Space with this SQL).
     Restore(String),
-    /// A further window: exactly these Spaces.
-    Seed(Box<SpacesFile>),
+    /// A further window: exactly these Spaces, with the connection list of the window it came from.
+    Seed(Box<SpacesFile>, Vec<SavedConnection>),
+    /// A pop-out window: one table view or diagram, no sidebar (see `Locus::viewer`).
+    Viewer(Box<SpacesFile>, Vec<SavedConnection>),
 }
 
 impl Locus {
     /// The Spaces of a new window: one Space like the active one (name, look, connections,
     /// folder, sidebar), holding `tab` or a blank query on the active connection.
-    fn window_file(&self, tab: Option<TabData>, cx: &App) -> SpacesFile {
+    fn window_file(&self, tab: Option<TabData>, viewer: bool, cx: &App) -> SpacesFile {
         let s = self.space();
         let tab = tab.unwrap_or_else(|| {
             let conn = self
@@ -150,7 +159,11 @@ impl Locus {
                 .or_else(|| s.connections.first().cloned());
             self.blank_tab(conn, cx)
         });
-        let mut connections = s.connections.clone();
+        let mut connections = if viewer {
+            Vec::new()
+        } else {
+            s.connections.clone()
+        };
         if let Some(c) = &tab.conn_id
             && !connections.contains(c)
         {
@@ -174,13 +187,18 @@ impl Locus {
             groups: Default::default(),
         }];
         file.active_space = 0;
+        if viewer {
+            file.sidebar = SidebarMode::Hidden;
+            file.right_panel = None;
+        }
         file
     }
 
     /// Opens another window, a little down and to the right of this one.
-    fn open_window_with(&self, file: SpacesFile, window: &Window, cx: &mut App) {
+    fn open_window_with(&self, file: SpacesFile, viewer: bool, window: &Window, cx: &mut App) {
         let store = self.store.clone();
         let rt = self.pool.rt().clone();
+        let conns = self.conns.clone();
         // Maximised: the size it would have restored to.
         let mut b = match window.window_bounds() {
             WindowBounds::Windowed(b)
@@ -196,7 +214,13 @@ impl Locus {
         }
         let result = gpui_kit::open_window(opts, cx, move |window, cx| {
             apply_theme(window, cx);
-            cx.new(|cx| Locus::build(store, rt, Start::Seed(Box::new(file)), window, cx))
+            let file = Box::new(file);
+            let start = if viewer {
+                Start::Viewer(file, conns)
+            } else {
+                Start::Seed(file, conns)
+            };
+            cx.new(|cx| Locus::build(store, rt, start, window, cx))
         });
         if let Err(e) = result {
             log::warn!("new window could not be opened: {e}");
@@ -209,8 +233,8 @@ impl Locus {
 
     /// Ctrl+Shift+N: an empty window of its own.
     pub(crate) fn new_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let file = self.window_file(None, cx);
-        self.open_window_with(file, window, cx);
+        let file = self.window_file(None, false, cx);
+        self.open_window_with(file, false, window, cx);
     }
 
     /// Whether a tab can leave for another window: a running query or an open transaction
@@ -239,9 +263,93 @@ impl Locus {
         };
         let mut data = tab.read(cx).data(cx);
         data.pinned = false;
-        let file = self.window_file(Some(data), cx);
-        self.open_window_with(file, window, cx);
+        // A table view or a diagram opens as a pop-out viewer, the rest as a window of its own.
+        let viewer = Self::poppable(&data);
+        let file = self.window_file(Some(data), viewer, cx);
+        self.open_window_with(file, viewer, window, cx);
         self.close_tab_now(id, window, cx);
+    }
+
+    /// A table view or a relationship diagram: what a pop-out viewer shows.
+    pub(crate) fn poppable(data: &TabData) -> bool {
+        data.table_view.is_some() || data.diagram.is_some()
+    }
+
+    /// The pop-out button of the tab in front: its table view or diagram moves to a viewer window.
+    pub(crate) fn pop_out_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.active_tab(cx).read(cx).id.clone();
+        self.move_tab_to_new_window(&id, window, cx);
+    }
+
+    /// "Open in new window" on a table in the schema tree: its table view alone in a viewer
+    /// window (the table view runs when the window first shows it).
+    pub(crate) fn open_table_window(
+        &mut self,
+        conn_id: String,
+        schema: String,
+        table: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut data = self.blank_tab(Some(conn_id), cx);
+        data.table_view = Some(locus_core::query::table_view::TableView::new(schema, table));
+        let file = self.window_file(Some(data), true, cx);
+        self.open_window_with(file, true, window, cx);
+    }
+
+    /// "Show relations in new window": the diagram centred on a table, alone in a viewer window.
+    pub(crate) fn open_relations_window(
+        &mut self,
+        conn_id: String,
+        schema: String,
+        table: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let scope = er_diagram::Scope::Centre {
+            table: format!("{schema}.{table}"),
+            depth: er_diagram::Depth::Hops(1),
+        };
+        let data = self.diagram_tab_data(conn_id, schema, scope, cx);
+        let file = self.window_file(Some(data), true, cx);
+        self.open_window_with(file, true, window, cx);
+    }
+
+    /// A viewer window shows one tab; once there are more (new query, a link followed from
+    /// the table view) it becomes a normal window with its sidebar.
+    pub(crate) fn leave_viewer_if_crowded(&mut self, cx: &mut Context<Self>) {
+        if !self.viewer || self.spaces[0].tabs.len() < 2 {
+            return;
+        }
+        self.viewer = false;
+        self.sidebar = SidebarMode::Full;
+        // Nobody writes spaces.json: this window is a workspace now.
+        let me = cx.entity_id();
+        if others(me, cx).iter().all(|(l, _)| l.read(cx).viewer) {
+            self.persist_spaces = true;
+        }
+        self.schedule_save(cx);
+    }
+
+    /// Whether the header of `tab` offers "Open in new window": a table view or a diagram
+    /// that is not already in a pop-out window.
+    pub(crate) fn can_pop_out(&self, tab: &Entity<QueryTab>, cx: &App) -> bool {
+        let t = tab.read(cx);
+        !self.viewer && (t.table_mode.is_some() || t.diagram.is_some())
+    }
+
+    /// The header button that moves the table view / diagram in front to its own window.
+    pub(crate) fn pop_out_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        ib(
+            "pop-out",
+            crate::shell::icons::icon("external-link"),
+            scale::H_CONTROL,
+            false,
+            cx,
+        )
+        .tooltip(tip(t!("shell.pop_out").into_owned()))
+        .on_click(cx.listener(|this, _, window, cx| this.pop_out_active(window, cx)))
+        .test_support()
     }
 
     /// Whether this window writes `spaces.json`.
@@ -345,6 +453,7 @@ mod tests {
     use super::*;
     use crate::shell::ui_tests::{in_window, locus, sqlite};
     use gpui_kit::TestAppContext;
+    use gpui_kit::test::TestQueryExt as _;
     use locus_core::connection::store::Env;
     // `super::*` brings GPUI's `test` macro; plain `#[test]` must stay Rust's.
     use std::prelude::v1::test;
@@ -486,10 +595,209 @@ mod tests {
             &["d1", "d2"],
             Some("d1"),
         );
-        let file = a.read_with(cx, |l, cx| l.window_file(None, cx));
+        let file = a.read_with(cx, |l, cx| l.window_file(None, false, cx));
         assert_eq!(file.spaces.len(), 1);
         assert_eq!(file.spaces[0].connections, ["d1", "d2"]);
         assert_eq!(file.spaces[0].tabs.len(), 1);
         assert_eq!(file.spaces[0].tabs[0].conn_id.as_deref(), Some("d1"));
+    }
+
+    // ---- pop-out viewer windows ------------------------------------------------------
+
+    use crate::shell::ui_inspect::{assert_clean, assert_v_centers_aligned, bounds, dump_to_file};
+
+    fn has(w: &Window, id: &str) -> bool {
+        w.elements()
+            .iter()
+            .any(|e| e.path().last().is_some_and(|p| p.to_string() == id))
+    }
+
+    fn frames(cx: &mut TestAppContext, h: AnyWindowHandle) {
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+    }
+
+    /// The table view's header has a pop-out button in line with the other header tools;
+    /// pressing it moves the table to a window of its own and leaves the first one intact.
+    #[gpui_kit::test]
+    fn ui_inspect_table_header_pop_out_button_opens_a_viewer(cx: &mut TestAppContext) {
+        // A table view or diagram shown for the first time connects (a driver thread).
+        cx.executor().allow_parking();
+        let (h, a) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| {
+                l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
+            })
+        });
+        frames(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "table-header-pop-out");
+            let pop = bounds(w, "pop-out");
+            let refresh = bounds(w, "table-refresh");
+            assert_v_centers_aligned(&[("pop-out", pop), ("table-refresh", refresh)], 0.5);
+            assert_eq!(
+                f32::from(pop.size.width),
+                crate::shell::scale::H_CONTROL,
+                "{pop:?}"
+            );
+            assert_clean(w, "table header with pop-out");
+        });
+        let tabs = a.read_with(cx, |l, _| l.space().tabs.len());
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| l.pop_out_active(window, cx))
+        });
+        cx.run_until_parked();
+        assert_eq!(window_count(cx), 2);
+        assert_eq!(a.read_with(cx, |l, _| l.space().tabs.len()), tabs - 1);
+        let (b, _) = other_of(cx, &a);
+        assert!(b.read_with(cx, |l, cx| l.viewer
+            && l.active_tab(cx).read(cx).table_mode.is_some()));
+    }
+
+    /// A viewer shows the table and its own header only: no sidebar, rail, right panel,
+    /// sidebar toggle or pop-out button. It never writes spaces.json.
+    #[gpui_kit::test]
+    fn ui_inspect_viewer_window_has_no_sidebar_or_rail(cx: &mut TestAppContext) {
+        // A table view or diagram shown for the first time connects (a driver thread).
+        cx.executor().allow_parking();
+        let (h, a) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| {
+                l.open_table_window("d1".into(), "main".into(), "users".into(), window, cx)
+            })
+        });
+        cx.run_until_parked();
+        assert_eq!(window_count(cx), 2);
+        let (b, bh) = other_of(cx, &a);
+        frames(cx, bh);
+        assert!(b.read_with(cx, |l, _| l.viewer && !l.persist_spaces));
+        in_window(cx, bh, |w, _| {
+            dump_to_file(w, "viewer-table");
+            assert_clean(w, "viewer window");
+            for gone in ["sb-search", "rail", "pop-out", "toggle-sidebar"] {
+                assert!(!has(w, gone), "{gone} should not be in a viewer window");
+            }
+            let pane = bounds(w, "table-pane");
+            assert!(
+                f32::from(pane.left()) < 24.,
+                "the table starts at the window's left padding: {pane:?}"
+            );
+            assert!(
+                f32::from(pane.size.width) > 1200.,
+                "the table takes the whole width: {pane:?}"
+            );
+        });
+        // The first window keeps its own sidebar.
+        frames(cx, h);
+        in_window(cx, h, |w, _| assert!(has(w, "sb-search") && has(w, "rail")));
+    }
+
+    #[gpui_kit::test]
+    fn viewer_becomes_a_normal_window_with_a_second_tab(cx: &mut TestAppContext) {
+        // A table view or diagram shown for the first time connects (a driver thread).
+        cx.executor().allow_parking();
+        let (h, a) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| {
+                l.open_relations_window("d1".into(), "main".into(), "users".into(), window, cx)
+            })
+        });
+        cx.run_until_parked();
+        let (b, bh) = other_of(cx, &a);
+        assert!(b.read_with(cx, |l, cx| l.viewer
+            && l.active_tab(cx).read(cx).diagram.is_some()));
+        in_window(cx, bh, |window, cx| {
+            b.update(cx, |l, cx| l.new_tab(window, cx))
+        });
+        frames(cx, bh);
+        assert!(!b.read_with(cx, |l, _| l.viewer));
+        in_window(cx, bh, |w, _| {
+            assert!(has(w, "sb-search") && has(w, "rail"))
+        });
+    }
+
+    /// Closing the first window never hands spaces.json to a viewer.
+    #[gpui_kit::test]
+    fn a_viewer_never_takes_spaces_json(cx: &mut TestAppContext) {
+        // A table view or diagram shown for the first time connects (a driver thread).
+        cx.executor().allow_parking();
+        let (h, a) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| {
+                l.open_table_window("d1".into(), "main".into(), "users".into(), window, cx)
+            })
+        });
+        cx.run_until_parked();
+        let (b, _) = other_of(cx, &a);
+        in_window(cx, h, |window, _| window.remove_window());
+        drop(a);
+        cx.run_until_parked();
+        assert_eq!(window_count(cx), 1);
+        assert!(!b.read_with(cx, |l, _| l.persist_spaces));
+    }
+
+    /// The diagram header has the pop-out button too, in line with its other tools; the
+    /// viewer it opens has no sidebar or rail. (The sweep is not run on diagrams: the zoom
+    /// placeholder "—" is 1.5 px off-centre there in the main window too, as before.)
+    #[gpui_kit::test]
+    fn ui_inspect_diagram_header_pop_out_button_and_viewer_layout(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let (h, a) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| {
+                l.open_relations("d1".into(), "main".into(), "users".into(), window, cx)
+            })
+        });
+        frames(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "diagram-header-pop-out");
+            let pop = bounds(w, "pop-out");
+            let export = bounds(w, "er-export");
+            assert_v_centers_aligned(&[("pop-out", pop), ("er-export", export)], 0.5);
+            assert_eq!(f32::from(pop.size.width), crate::shell::scale::H_CONTROL);
+        });
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| l.pop_out_active(window, cx))
+        });
+        cx.run_until_parked();
+        let (b, bh) = other_of(cx, &a);
+        assert!(b.read_with(cx, |l, cx| l.viewer
+            && l.active_tab(cx).read(cx).diagram.is_some()));
+        frames(cx, bh);
+        in_window(cx, bh, |w, _| {
+            dump_to_file(w, "viewer-diagram");
+            assert!(!has(w, "pop-out") && !has(w, "rail") && !has(w, "sb-search"));
+        });
     }
 }

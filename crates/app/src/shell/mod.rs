@@ -182,6 +182,9 @@ pub struct Locus {
     pub(crate) close_requested: bool,
     /// Whether this window writes `spaces.json` (see `windows`).
     pub(crate) persist_spaces: bool,
+    /// A pop-out window: one table view or diagram, no sidebar, rail or right panel. It turns
+    /// into a normal window when a second tab appears (`leave_viewer_if_crowded`).
+    pub(crate) viewer: bool,
     pub(crate) form: Option<Entity<ConnForm>>,
     pub(crate) renaming: Option<(Rename, Entity<InputState>, Subscription)>,
     pub(crate) objects: Entity<crate::connections::objects::ObjectTree>,
@@ -270,10 +273,14 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let conns = store.load();
         let first = windows::count(cx) == 0;
+        let viewer = matches!(start, windows::Start::Viewer(..));
+        let mut conns = store.load();
         let file = match start {
-            windows::Start::Seed(file) => *file,
+            windows::Start::Seed(file, from) | windows::Start::Viewer(file, from) => {
+                conns = from;
+                *file
+            }
             windows::Start::Restore(initial_sql) => {
                 let file = if store.persists() {
                     SpacesFile::load()
@@ -406,6 +413,7 @@ impl Locus {
             saved,
             git,
             persist_spaces: first,
+            viewer,
             recent: Vec::new(),
             completions: Default::default(),
             save_task: None,
@@ -587,6 +595,22 @@ impl Locus {
                 schema,
                 table,
             } => this.open_relations(conn_id.clone(), schema.clone(), table.clone(), window, cx),
+            crate::connections::objects::ObjectsEvent::OpenTableWindow {
+                conn_id,
+                schema,
+                table,
+            } => this.open_table_window(conn_id.clone(), schema.clone(), table.clone(), window, cx),
+            crate::connections::objects::ObjectsEvent::ShowRelationsWindow {
+                conn_id,
+                schema,
+                table,
+            } => this.open_relations_window(
+                conn_id.clone(),
+                schema.clone(),
+                table.clone(),
+                window,
+                cx,
+            ),
             crate::connections::objects::ObjectsEvent::Rename(req) => {
                 this.rename_object(req.clone(), window, cx)
             }

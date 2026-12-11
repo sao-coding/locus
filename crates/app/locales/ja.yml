@@ -407,6 +407,7 @@ diagram:
   timeout: "スキーマが %{secs} 秒以内に応答しませんでした。再読み込みでやり直すか、より小さなスキーマの図を開いてください。"
   truncated: スキーマの列数が 1 回の読み取りの上限を超えています。最後のテーブルが図に含まれていません。
   relations: リレーション図を表示
+  relations_window: 新しいウィンドウでリレーション図を表示
   relations_button: リレーション
   relations_title: "リレーション · %{table}"
   core: "中心：%{tables}"
@@ -432,6 +433,7 @@ welcome:
 shell:
   window_failed: "新しいウィンドウを開けませんでした：%{msg}"
   move_window_busy: 実行中のクエリまたは未完了のトランザクションがあるタブは別のウィンドウへ移動できません。
+  pop_out: 新しいウィンドウで開く
   search: 検索…
   search_tip: 検索とコマンド (Ctrl+K)
   toggle_sidebar: サイドバーの表示 / 非表示 (Ctrl+B)
