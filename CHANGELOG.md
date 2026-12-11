@@ -1,4 +1,35 @@
 # Changelog
+## 0.7.0-rc.5 (2026-12-11)
+
+### Features
+
+- The UPDATE / DELETE confirm dialog shows how many rows match before you run it
+- Pick whole rows in the results grid: a row-number column on the left selects a row on click, a run with Shift+click or a drag, and adds or removes one with Ctrl+click. Rows stay picked across pages and filters, and the picked rows can be copied (Ctrl+C), deleted with Delete or from the right-click menu, and restored the same way. The bar above an edited grid now counts edited, deleted and added rows separately, and Apply says how many changes it will run.
+- Import connections from DBeaver: "Import connections from DBeaver…" in the command palette reads DBeaver's `data-sources.json` (every `data-sources*.json` of the workspace) and adds its MySQL / MariaDB, PostgreSQL, SQLite, Oracle, SQL Server and Redis connections to the current Space, with host, port, database, SSH tunnel and environment (DBeaver's Production type becomes a Production connection, so it is locked). User names and passwords DBeaver saved come along into Windows Credential Manager when DBeaver keeps them without a master password. Connections already in Locus are skipped, and the ones Locus cannot open are listed. DBeaver's default folder is found by itself; otherwise Locus asks for the folder.
+- Choose where new tabs open: Settings > General has a new "New tab position" option, Bottom (the default) or Top. With Top, a new tab is added above the existing ones; pinned tabs stay above it, and restoring tabs, closing a tab and dragging tabs work as before.
+- Compare the structure of two schemas, on the same connection or two different ones: right-click a schema in the Schema panel and choose "Set as comparison base", then right-click another and choose "Compare structure with …". The report lists the tables only one side has and, for tables both have, the added and removed columns and the columns whose type, NULL or primary key differ. It can be copied as text. Only catalog reads are run, so it is safe on Production.
+- Open a table as a full-height table view: double-click a table in the Schema panel (a single click expands it). The view has a WHERE box, sorts by clicking a column header (sent to the database as ORDER BY), and its SQL button opens the full query in a normal query tab. Settings gains Spaces and Connections pages, with .env import and exporting connections without passwords. Query results get more of the height by default and the editor keeps the height you drag it to. Opening Settings no longer jumps to another Space, and sorting query results compares numbers by value.
+
+#### Open a table or a relationship diagram in its own window, or open another window with Ctrl+Shift+N
+
+Right-click a table in the schema tree for "Open in new window" or "Show relations diagram in new window", or use the new button in the header of a table view or diagram. The pop-out window shows only that table or diagram (sort, filter, refresh, pan and zoom work as usual). A tab's right-click menu also has "Move to new window". Each window has its own Spaces, tabs and connection list; history, saved queries and settings are shared.
+
+### Fixes
+
+- Cleaner empty state and New connection dialog: the empty state now has a "New connection" button and a real paste-URL field. The New connection dialog uses one background throughout, puts the environment explanation on one line (production shows its read-only/unlock rule in red), aligns host/port and user/password on one grid, keeps the custom colour on the same row as the colour swatches, and uses the same corner radius for every input and button.
+- Connections show their database's logo (MySQL, MariaDB, PostgreSQL, SQLite, Redis) instead of a two-letter badge in the sidebar, the header, History, the command palette and the Production confirm dialog; Oracle and SQL Server keep their text badge. The icon picker on the connection dialog's Appearance page is larger (40 px cells, 20 px icons) and offers the engine logos as icons too.
+- Right-click a column header in the results grid to copy its name: the menu offers Copy column name and Copy all column names.
+- Selected, deleted and new rows in the result grid keep their color while the pointer is over them
+- Add Japanese (日本語) as an interface language and a Japanese README. Locus picks it automatically on a Japanese Windows, or choose it in Settings › General.
+- Right-click and dropdown menus are larger and easier to read: 28 px rows, 13 px labels (submenu rows too), 16 px icons in a muted column, shortcuts in a 12 px monospace column on the right, rounder panels with thin separators, and menus at least 224 px wide. Delete-type rows turn red when highlighted, the keyboard highlight shows a ring, Home / End jump to the first / last row, and Left closes an open submenu. A menu shows a scrollbar only when it does not fit in the window. Long labels are cut off with an ellipsis instead of running out of the menu.
+- One tab right-click menu and one look for every menu: a tab now has the same menu wherever you right-click it (the tab list, the icon rail, a pinned tile, a split group's rows and a pane's header): Close (Ctrl+W), Close others, Close to the right, Close all, Pin / Unpin, Rename, Split, Remove from split, Move to Space and Copy name. Pinned tabs stay open when you close the others. Every other menu (grid cells and headers, schema tree, Redis, Space switcher, ER diagram) uses the same row layout: icon column, label, shortcut on the right, red for destructive rows.
+- PostgreSQL functions and procedures with named arguments open their source and show their DDL again
+- Results from a SQLite connection opened read-only are read-only too: the grid no longer offers cell editing or "Add row" only for the write to be refused when the changes are applied. The lock next to the row filter says why ("The connection is read-only."), and following a foreign key still works.
+- Drag .sql files from Explorer onto the Locus window to open each one in its own editor tab, named after the file and with SQL highlighting. The drop works anywhere on the window, not only on the main card.
+- Editing a connection now reaches query tabs in manual transaction mode: the next run opens a session with the new settings instead of the one pinned before the edit (which could still point at the old SQLite file or host). A transaction that is still open keeps its session until Commit or Rollback.
+- Editing a connection while Apply is still sending grid edits in manual transaction mode no longer leaves the old session pinned: the transaction that Apply began keeps its session until Commit or Rollback, and the next run after that connects with the new settings.
+- Long SQLite paths no longer push the caret, encoding and row limit off the status bar
+
 ## 0.7.0-rc.4 (2026-12-10)
 
 ### Features
