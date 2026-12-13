@@ -42,7 +42,7 @@ locus-mcp = { path = "crates/mcp" }
 locus-paths = { path = "crates/paths" }
 locus-settings = { path = "crates/settings" }
 gpui-kit = { version = "=0.9.1", features = ["tree-sitter-sql", "gpui-fast"] }
-tokio-postgres = { version = "=0.7.18", default-features = false }
+tokio-postgres = { version = "=0.7.19", default-features = false }
 postgres-native-tls = "=0.5.3"
 native-tls = "=0.2.18"
 futures-util = { version = "=0.3.34", default-features = false }
@@ -66,17 +66,17 @@ encoding_rs_io = "=0.1.8"
 chardetng = "=1.0.0"
 calamine = { version = "=0.39.0", default-features = false }
 rust_xlsxwriter = { version = "=0.104.0", features = ["constant_memory"] }
-jiff = "=1.0.3"
+jiff = "=1.1.0"
 semver = "=1.0.28"
 # Checks the minisign signature of an update before it is installed.
 minisign-verify = "=0.3.0"
 # Update check only. native-tls (schannel, like the database drivers) with the Windows root
 # store, and the Windows system proxy as well as the *_PROXY variables.
-ureq = { version = "=3.5.2", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+ureq = { version = "=3.6.0", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
 parking_lot = "=0.13.0"
 uuid = { version = "=1.29.3", features = ["v7"] }
 hex = "=0.4.3"
-sha2 = "=0.11.1"
+sha2 = "=0.11.3"
 # Reads DBeaver's credentials-config.json (AES-128-CBC). The versions russh already pulls in.
 aes = "=0.9.4"
 cbc = "=0.2.1"
