@@ -179,6 +179,11 @@ viewer:
   empty: "（空）"
   title: "%{column} 的内容"
   chars: "%{n} 个字符"
+cellpop:
+  show: 显示完整内容 (Shift+Enter)
+  copy: 复制
+  edit: 编辑
+  copied: 已复制内容。
 edit:
   read_only: "只读：%{why}"
   ro_expression: 有列是表达式，不是表的列。

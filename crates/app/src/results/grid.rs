@@ -25,12 +25,16 @@ mod render;
 mod rowsel;
 mod sortcmp;
 mod stats;
+#[cfg(test)]
+mod ui_inspect_tests;
+mod valuepop;
 mod view;
 
 pub use menu::{MenuEdit, grid_menu, header_menu};
 pub use nav::{FkCtx, GridUp, NavItem};
 pub use rowsel::GUTTER_W;
 use rowsel::{RowId, RowSel};
+use valuepop::{CellEdit, EditInput};
 
 /// Longest prefix of a cell drawn in the grid; the full value stays in the
 /// result set (the value viewer shows all of it).
@@ -120,7 +124,8 @@ pub struct ResultGrid {
     /// Shown in one line above a read-only grid (`None` while undecided).
     pub read_only_reason: Option<String>,
     pub staged: Staged,
-    editing: Option<(usize, usize, Entity<InputState>, Subscription)>,
+    /// The cell being edited, or the popup showing a multi-line value (`valuepop.rs`).
+    editing: Option<CellEdit>,
     /// Text of the source table for "copy as INSERT" when not editable.
     pub insert_table: String,
     /// Range selection (anchor, end) in display rows / columns.
@@ -575,7 +580,15 @@ impl ResultGrid {
             return;
         }
         let value = self.value(r, c).unwrap_or_default();
+        // The one-line editor drops line breaks, so a value with some is edited in the popup's
+        // multi-line editor, where it stays as it is.
+        if valuepop::has_break(&value) {
+            self.start_text_edit(r, c, value, window, cx);
+            return;
+        }
         let input = cx.new(|cx| InputState::new(window, cx).default_value(value));
+        // What the editor holds now: the value as it can be shown. Leaving it unchanged stages nothing.
+        let initial = input.read(cx).value().to_string();
         let sub = cx.subscribe_in(
             &input,
             window,
@@ -592,17 +605,33 @@ impl ResultGrid {
             s.focus(window, cx);
             s.select_all(window, cx);
         });
-        self.editing = Some((r, c, input, sub));
+        self.editing = Some(CellEdit {
+            r,
+            c,
+            input: EditInput::Line(input),
+            initial,
+            width: 0.,
+            icon: Rc::default(),
+            _sub: Some(sub),
+        });
         cx.notify();
     }
 
+    /// Ends the edit. Only text that differs from what the editor started with is staged:
+    /// leaving a cell as it was (Esc, a click elsewhere, Enter without typing) never marks it modified.
     pub fn commit_edit(&mut self, cx: &mut Context<TableState<Self>>) {
-        if let Some((r, c, input, _)) = self.editing.take() {
-            let v = input.read(cx).value().to_string();
-            // Typing into a NULL cell and leaving it empty keeps NULL.
-            let unchanged_null = v.is_empty() && self.value(r, c).is_none();
-            if !unchanged_null {
-                self.stage(r, c, Some(v));
+        if let Some(edit) = self.editing.take() {
+            if let Some(v) = edit.changed(cx) {
+                let (r, c) = (edit.r, edit.c);
+                // Typing into a NULL cell and leaving it empty keeps NULL.
+                let unchanged_null = v.is_empty() && self.value(r, c).is_none();
+                if !unchanged_null {
+                    let v = match self.value(r, c) {
+                        Some(old) => valuepop::keep_line_endings(&old, &v),
+                        None => v,
+                    };
+                    self.stage(r, c, Some(v));
+                }
             }
             cx.emit(TableEvent::ClearSelection);
             cx.notify();
