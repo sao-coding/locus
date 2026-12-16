@@ -7,7 +7,7 @@ use crate::shell::ui_inspect::{bounds, dump_to_file};
 use crate::shell::ui_tests::{frame, in_window, locus, sqlite};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::table::TableState;
-use gpui_kit::test::{ClickOptions, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::{ClickOptions, TestWindowExt as _};
 use gpui_kit::{AnyWindowHandle, Bounds, Entity, Modifiers, Pixels, TestAppContext, point, px};
 use locus_core::connection::db::{BatchBuilder, ColumnMeta};
 use locus_core::connection::store::Env;
