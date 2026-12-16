@@ -73,12 +73,17 @@ pub struct Latest {
 }
 
 impl Latest {
-    /// The notes, trimmed; `None` when blank.
+    /// The notes to show, trimmed; `None` when blank. Release bodies open with a "Download"
+    /// table (the files, checksums, how to verify them) before "What's changed": that part is
+    /// left out, and the "What's changed" heading too (the page has its own title). A body
+    /// without those headings is shown whole.
     pub fn notes(&self) -> Option<&str> {
-        self.body
+        let body = self
+            .body
             .as_deref()
             .map(str::trim)
-            .filter(|b| !b.is_empty())
+            .filter(|b| !b.is_empty())?;
+        Some(changes(body).unwrap_or(body))
     }
 
     /// After a check that came back without notes (the feed has none): the notes of the same
@@ -100,6 +105,49 @@ impl Latest {
             (Ok(a), Ok(b)) if a == b
         )
     }
+}
+
+/// The part of a release body after its "Download" section, trimmed: from the line after
+/// `## What's changed`, else from the first heading of the same or a higher level that
+/// follows a leading `Download` heading. `None` when there is no such part (the body is then
+/// shown whole). Headings inside code fences do not count.
+fn changes(body: &str) -> Option<&str> {
+    // (byte offset of the line, line) of every heading outside a code fence.
+    let mut headings: Vec<(usize, &str)> = Vec::new();
+    let (mut fenced, mut at) = (false, 0);
+    for line in body.split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+        } else if !fenced && t.starts_with('#') {
+            headings.push((at, t));
+        }
+        at += line.len();
+    }
+    let level = |h: &str| h.chars().take_while(|c| *c == '#').count();
+    let title = |h: &str| h.trim_start_matches('#').trim().replace('\u{2019}', "'");
+    let after = |i: usize| {
+        let (off, h) = headings[i];
+        let rest = body[off + h.len()..].trim();
+        (!rest.is_empty()).then_some(rest)
+    };
+    if let Some(i) = headings
+        .iter()
+        .position(|(_, h)| level(h) == 2 && title(h).eq_ignore_ascii_case("what's changed"))
+    {
+        return after(i);
+    }
+    // No "What's changed": drop a leading Download section up to the next heading of its level.
+    let (first_off, first) = *headings.first()?;
+    if first_off != 0 || !title(first).eq_ignore_ascii_case("download") {
+        return None;
+    }
+    let next = headings
+        .iter()
+        .skip(1)
+        .find(|(_, h)| level(h) <= level(first))?;
+    let rest = body[next.0..].trim();
+    (!rest.is_empty()).then_some(rest)
 }
 
 /// What one check learned.
@@ -566,6 +614,73 @@ mod tests {
         assert!(latest.is_current("0.8.0") && !latest.is_current("0.7.0"));
         // Notes belong to the newest release even when this build is already on it.
         assert!(pick(&listed, "0.8.0", false).is_none());
+    }
+
+    /// The shape of a real release body (v0.7.0): a Download table, then What's changed.
+    const REAL_BODY: &str = "## Download\r\n| File | |\r\n|---|---|\r\n| `locus-0.7.0-windows-x64-setup.exe` | Installer. |\r\n| `*.sha256` | SHA-256 checksums |\r\n\r\nVerify: `(Get-FileHash .\\locus.exe).Hash`\r\n\r\n> The exes are not code-signed yet.\r\n\r\n## What's changed\r\n### Features\r\n\r\n- The UPDATE / DELETE confirm dialog shows how many rows match\r\n- Choose where new tabs open\r\n\r\n#### Open a table in its own window\r\n\r\nRight-click a table.\r\n\r\n### Fixes\r\n\r\n- Right-click a column header to copy its name\r\n";
+
+    #[test]
+    fn notes_skip_the_download_section() {
+        let body = parse_api(&format!(
+            r#"[{{"tag_name":"v0.7.0","html_url":"u","body":{}}}]"#,
+            serde_json::to_string(REAL_BODY).unwrap()
+        ))
+        .unwrap()
+        .remove(0)
+        .body;
+        let l = Latest {
+            version: "0.7.0".into(),
+            url: "u".into(),
+            body,
+            date: None,
+        };
+        let n = l.notes().unwrap();
+        assert!(n.starts_with("### Features"), "{n}");
+        assert!(n.ends_with("copy its name"), "{n}");
+        assert!(!n.contains("Download") && !n.contains("sha256") && !n.contains("What's changed"));
+        assert!(n.contains("#### Open a table in its own window") && n.contains("### Fixes"));
+    }
+
+    #[test]
+    fn notes_fall_back_to_the_whole_body() {
+        let notes = |b: &str| {
+            Latest {
+                version: "1.0.0".into(),
+                url: "u".into(),
+                body: Some(b.into()),
+                date: None,
+            }
+            .notes()
+            .map(str::to_string)
+        };
+        // No such headings: whole body.
+        assert_eq!(notes("## Added\n- a\n").as_deref(), Some("## Added\n- a"));
+        assert_eq!(notes("Plain text").as_deref(), Some("Plain text"));
+        assert_eq!(notes("  \n ").as_deref(), None);
+        // Nothing after What's changed, or Download alone: whole body.
+        assert_eq!(
+            notes("## Download\nx\n## What\u{2019}s changed\n").as_deref(),
+            Some("## Download\nx\n## What\u{2019}s changed")
+        );
+        assert_eq!(
+            notes("## Download\n| a | b |").as_deref(),
+            Some("## Download\n| a | b |")
+        );
+        // A curly apostrophe still counts, and the first heading after Download is used
+        // when there is no What's changed. A `#` line in a code fence is not a heading.
+        assert_eq!(
+            notes("## Download\n```\n# comment\n```\n## Changes\n- x").as_deref(),
+            Some("## Changes\n- x")
+        );
+        assert_eq!(
+            notes("## Download\nx\n## What\u{2019}s changed\n- y").as_deref(),
+            Some("- y")
+        );
+        // A body that does not open with Download keeps its own headings.
+        assert_eq!(
+            notes("### Fixes\n- z\n## Download\nx").as_deref(),
+            Some("### Fixes\n- z\n## Download\nx")
+        );
     }
 
     #[test]
