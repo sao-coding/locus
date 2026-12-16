@@ -434,7 +434,7 @@ impl ResultGrid {
 
     /// The statements Apply runs, in order: DELETE, UPDATE, INSERT. Values are
     /// bound parameters, never spliced into the SQL text. A joined result only
-    /// UPDATEs: each changed row of each table gets one statement keyed by that
+    /// sends UPDATE statements: each changed row of each table gets one keyed by that
     /// table's primary key, however many result rows repeat it.
     pub fn statements(&self) -> Vec<Statement> {
         if !self.editable() {

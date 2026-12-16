@@ -327,7 +327,7 @@ impl ResultGrid {
         let theme = cx.theme().clone();
         let tk = crate::shell::theme::tokens(cx);
         let column = self.rs.columns().get(c)?.name.clone();
-        let editable = self.editable() && !self.is_binary(r, c);
+        let editable = self.can_edit(r, c) && !self.is_binary(r, c);
         let mono = theme.mono_font_family.clone();
         let icon = edit.icon.clone();
         let header = h_flex()

@@ -233,11 +233,17 @@ fn ui_inspect_picking_a_row_drops_the_cell_frame(cx: &mut TestAppContext) {
 fn make_editable(cx: &mut TestAppContext, table: &Table, cols: usize) {
     cx.update(|cx| {
         table.update(cx, |t, _| {
-            t.delegate_mut().target = Some(EditTarget {
+            let g = t.delegate_mut();
+            g.targets = vec![EditTarget {
+                schema: "main".into(),
+                table: "t".into(),
+                cols: (0..cols).collect(),
                 key: vec![0],
+                key_names: vec!["column_0".into()],
                 quoted_table: "\"t\"".into(),
                 quoted_columns: (0..cols).map(|c| format!("\"column_{c}\"")).collect(),
-            });
+            }];
+            g.writable = true;
         })
     });
 }
@@ -567,4 +573,62 @@ fn ui_inspect_popup_copy_copies_the_whole_value(cx: &mut TestAppContext) {
     frame(cx, h);
     let copied = cx.update(|cx| cx.read_from_clipboard().and_then(|c| c.text()));
     assert_eq!(copied.as_deref(), edit_cell(1, 1).as_deref());
+}
+
+/// A joined result: column 1 belongs to a table with its key in the result (editable), column 2
+/// does not (read-only). The popup offers Edit, and the multi-line editor opens, only on column 1.
+#[gpui_kit::test]
+fn ui_inspect_joined_result_edits_only_the_columns_with_a_key(cx: &mut TestAppContext) {
+    let (h, _view, table) = popup_grid(cx, false);
+    cx.update(|cx| {
+        table.update(cx, |t, _| {
+            let g = t.delegate_mut();
+            g.targets = vec![EditTarget {
+                schema: "main".into(),
+                table: "t".into(),
+                cols: vec![0, 1],
+                key: vec![0],
+                key_names: vec!["column_0".into()],
+                quoted_table: "\"t\"".into(),
+                quoted_columns: vec!["\"column_0\"".into(), "\"column_1\"".into(), String::new()],
+            }];
+            g.writable = true;
+            g.joined = true;
+            g.col_reasons = vec![None, None, Some("a column is an expression.".into())];
+        })
+    });
+    frame(cx, h);
+    // Editable column: the popup has Edit, and it starts the multi-line editor.
+    in_window(cx, h, |w, cx| w.click(icon_id(0, 1), cx));
+    frame(cx, h);
+    in_window(cx, h, |w, cx| {
+        assert!(
+            w.try_find("vp-edit").is_some(),
+            "Edit on an editable column"
+        );
+        w.click("vp-edit", cx)
+    });
+    frame(cx, h);
+    type_into_popup(cx, h, &table, "changed\ntext");
+    in_window(cx, h, |w, cx| w.click("vp-save", cx));
+    frame(cx, h);
+    assert_eq!(staged(cx, &table), 1);
+    // Read-only column: the popup only views and copies; starting an edit does nothing.
+    in_window(cx, h, |w, cx| w.click(icon_id(0, 2), cx));
+    frame(cx, h);
+    in_window(cx, h, |w, _| {
+        assert!(w.try_find("value-popup").is_some());
+        assert!(w.try_find("vp-copy").is_some());
+        assert!(
+            w.try_find("vp-edit").is_none(),
+            "no Edit on a read-only column"
+        );
+    });
+    start_edit(cx, h, &table, 0, 2);
+    assert!(
+        !cx.update(|cx| table.read(cx).delegate().is_editing()
+            && !table.read(cx).delegate().popup_open(0, 2))
+    );
+    assert_eq!(staged(cx, &table), 1);
+    assert_eq!(value(cx, &table, 0, 2), edit_cell(0, 2));
 }
