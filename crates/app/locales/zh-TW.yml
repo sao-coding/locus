@@ -179,6 +179,11 @@ viewer:
   empty: "（空）"
   title: "%{column} 的內容"
   chars: "%{n} 個字元"
+cellpop:
+  show: 顯示完整內容 (Shift+Enter)
+  copy: 複製
+  edit: 編輯
+  copied: 已複製內容。
 edit:
   read_only: "唯讀：%{why}"
   ro_expression: 有欄位是運算式，不是資料表的欄位。

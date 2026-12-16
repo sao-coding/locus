@@ -194,7 +194,7 @@ impl TableDelegate for ResultGrid {
             .relative()
             .when_some(tint, |d, c| d.child(div().absolute().inset_0().bg(c)))
             .when(deleted, |d| d.line_through())
-            .child(self.render_gutter(r, cx))
+            .child(self.render_gutter(r, cx).test_support())
     }
 
     fn render_td(
@@ -207,7 +207,12 @@ impl TableDelegate for ResultGrid {
         if r >= self.rows_count_all() {
             return div().into_any_element();
         }
-        if let Some((er, ec, input, _)) = &self.editing
+        if let Some(CellEdit {
+            r: er,
+            c: ec,
+            input: EditInput::Line(input),
+            ..
+        }) = &self.editing
             && *er == r
             && *ec == c
         {
@@ -274,6 +279,7 @@ impl TableDelegate for ResultGrid {
                 },
             },
         };
+        let content = self.with_value_popup(content, r, c, cx);
         let edited = staged.is_some() && self.source_row(r).is_some();
         let in_range = self.in_range(r, c);
         let tk = crate::shell::theme::tokens(cx);
@@ -397,6 +403,21 @@ impl TableDelegate for ResultGrid {
             .child(t!("grid.no_rows").to_string())
     }
 
+    /// The vertical scrollbar floats over the right edge. This column is as wide as its track, so
+    /// scrolled fully right the last column ends where the track starts and is never under it.
+    fn render_last_empty_col(
+        &mut self,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+            .id("grid-end-gap")
+            .test_support()
+            .flex_none()
+            .w(gpui_kit::component::scroll::Scrollbar::width())
+            .h_full()
+    }
+
     fn cell_text(&self, r: usize, c: usize, _: &App) -> String {
         self.value(r, c).unwrap_or_default()
     }
@@ -438,7 +459,7 @@ impl ResultGrid {
                 cx.listener(move |t, ev: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     let ctrl = ev.modifiers.control || ev.modifiers.platform;
-                    t.delegate_mut().click_row(r, ev.modifiers.shift, ctrl);
+                    super::rowsel::pick_row(t, r, ev.modifiers.shift, ctrl, cx);
                     // The table takes the keys (Delete, Ctrl+C) after a row pick too.
                     t.focus_handle(cx).focus(window, cx);
                     cx.notify();

@@ -447,6 +447,23 @@ impl QueryTab {
         true
     }
 
+    /// Shift+Enter on a cell whose value has a line break: its popup with the whole value.
+    pub(super) fn grid_show_value(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(table) = self.grid_for_keys(window, cx) else {
+            return false;
+        };
+        let TableSelection::Cell(r, c) = table.read(cx).selection() else {
+            return false;
+        };
+        if !table.read(cx).delegate().cell_has_break(r, c) {
+            return false;
+        }
+        table.update(cx, |t, cx| {
+            t.delegate_mut().toggle_value_popup(r, c, window, cx)
+        });
+        true
+    }
+
     /// The grid's key handlers (context `Grid`, see `shell::keymap`). A key that
     /// does not apply goes on to the table's own bindings.
     pub(super) fn grid_actions(el: Div, cx: &mut Context<Self>) -> Div {
@@ -479,6 +496,10 @@ impl QueryTab {
             }))
             .on_action(cx.listener(|this, _: &act::GridExtendRight, w, cx| {
                 let h = this.grid_extend(0, 1, w, cx);
+                done(h, cx)
+            }))
+            .on_action(cx.listener(|this, _: &act::GridShowValue, w, cx| {
+                let h = this.grid_show_value(w, cx);
                 done(h, cx)
             }))
             .on_action(cx.listener(|this, _: &act::GridEdit, w, cx| {

@@ -179,6 +179,11 @@ viewer:
   empty: "(empty)"
   title: "Value of %{column}"
   chars: "%{n} characters"
+cellpop:
+  show: Show the whole value (Shift+Enter)
+  copy: Copy
+  edit: Edit
+  copied: Value copied.
 edit:
   read_only: "Read-only: %{why}"
   ro_expression: a column is an expression, not a table column.

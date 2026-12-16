@@ -179,6 +179,11 @@ viewer:
   empty: "(空)"
   title: "%{column} の値"
   chars: "%{n} 文字"
+cellpop:
+  show: 値全体を表示 (Shift+Enter)
+  copy: コピー
+  edit: 編集
+  copied: 値をコピーしました。
 edit:
   read_only: "読み取り専用：%{why}"
   ro_expression: 列がテーブルの列ではなく式です。

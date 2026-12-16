@@ -497,6 +497,10 @@ impl QueryTab {
                     menu.read(cx).focus_handle(cx).focus(window, cx);
                     this.show_grid_menu(menu, pos, cx);
                 }
+                TableEvent::SelectCell(r, c) => {
+                    let (r, c) = (*r, *c);
+                    table.update(cx, |t, _| t.delegate_mut().on_cell_selected(r, c));
+                }
                 TableEvent::ColumnWidthsChanged(w) => {
                     table.update(cx, |t, _| t.delegate_mut().set_widths(w))
                 }
