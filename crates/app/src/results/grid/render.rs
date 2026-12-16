@@ -88,6 +88,20 @@ impl TableDelegate for ResultGrid {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let menu = self.header_menu(col_ix, cx);
+        // Joined result: a lock on a column that cannot be edited, the reason in its tooltip.
+        let lock = self.column_reason(col_ix).map(|why| {
+            let tip = why.to_string();
+            div()
+                .id(("th-lock", col_ix))
+                .test_support()
+                .flex_none()
+                .child(
+                    crate::shell::icons::icon("lock")
+                        .size(px(11.))
+                        .text_color(cx.theme().muted_foreground.opacity(0.8)),
+                )
+                .tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx))
+        });
         let theme = cx.theme();
         let (name, ty) = match self.rs.columns().get(col_ix) {
             Some(c) => (c.name.clone(), c.type_name.to_uppercase()),
@@ -144,6 +158,7 @@ impl TableDelegate for ResultGrid {
                             .child(ty),
                     ),
             )
+            .children(lock)
             .children(menu)
     }
 
@@ -279,7 +294,7 @@ impl TableDelegate for ResultGrid {
         let tk = crate::shell::theme::tokens(cx);
         let active = self.range.is_some_and(|(_, e)| e == (r, c));
         // Range selection: press starts it (Shift extends), drag moves its end.
-        let link = self.fk_link_cell(r, c);
+        let link = self.link_cell(r, c);
         div()
             .id(("cell", r * 4096 + c))
             .group("fk-cell")
@@ -337,11 +352,12 @@ impl TableDelegate for ResultGrid {
                 cx.listener(|t, _, _, _| t.delegate_mut().dragging = false),
             )
             .child(content)
-            .when_some(link, |d, sql| {
-                let tip = t!("fk.open_hint").to_string();
+            .when_some(link, |d, link| {
+                let (sql, tip) = (link.sql, link.tip);
                 d.child(
                     div()
                         .id(("fk-link", r * 4096 + c))
+                        .test_support()
                         .absolute()
                         .right(px(2.))
                         .top_0()

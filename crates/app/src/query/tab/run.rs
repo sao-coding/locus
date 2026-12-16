@@ -487,11 +487,17 @@ impl QueryTab {
                     let (r, c) = (*r, *c);
                     let weak = table.downgrade();
                     table.update(cx, |t, _| t.delegate_mut().right_col = c);
-                    let editable = table.read(cx).delegate().editable();
+                    let edit = {
+                        let g = table.read(cx).delegate();
+                        crate::results::grid::MenuEdit {
+                            cell: g.can_edit(r, c),
+                            rows: g.rows_editable(),
+                        }
+                    };
                     let picked = table.read(cx).delegate().menu_picked(r);
                     let nav = table.read(cx).delegate().nav_items(r, c);
                     let menu = PopupMenu::build(window, cx, move |m, _, _| {
-                        crate::results::grid::grid_menu(weak, r, c, editable, picked, nav, m)
+                        crate::results::grid::grid_menu(weak, r, c, edit, picked, nav, m)
                     });
                     let pos = window.mouse_position();
                     menu.read(cx).focus_handle(cx).focus(window, cx);
@@ -506,7 +512,7 @@ impl QueryTab {
                     // of closing the window; the panic hook still logs it to crash.log.
                     let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         table.update(cx, |t, cx| {
-                            if t.delegate().editable() {
+                            if t.delegate().can_edit(r, c) {
                                 t.delegate_mut().start_edit(r, c, window, cx);
                             } else if t.delegate().wants_viewer(r, c) {
                                 open_viewer(t.delegate(), r, c, window, cx);
