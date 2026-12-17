@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::base::ElementExt as _;
 
 impl TableDelegate for ResultGrid {
     fn columns_count(&self, _: &App) -> usize {
@@ -169,14 +170,27 @@ impl TableDelegate for ResultGrid {
     ) -> Stateful<Div> {
         // The table adds the column headers after this: the cell above the row numbers.
         let tk = crate::shell::theme::tokens(cx);
-        div().id("header").child(
-            div()
-                .flex_none()
-                .w(px(GUTTER_W))
-                .h_full()
-                .border_r_1()
-                .border_color(tk.ln),
-        )
+        let table = cx.entity();
+        div()
+            .id("header")
+            // The header is as wide as the table: remember it for `render_last_empty_col`.
+            .on_prepaint(move |bounds, _, cx| {
+                table.update(cx, |t, cx| {
+                    let w = f32::from(bounds.size.width);
+                    if (t.delegate().table_w - w).abs() > 0.5 {
+                        t.delegate_mut().table_w = w;
+                        cx.notify();
+                    }
+                })
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(GUTTER_W))
+                    .h_full()
+                    .border_r_1()
+                    .border_color(tk.ln),
+            )
     }
 
     fn render_tr(
@@ -421,16 +435,26 @@ impl TableDelegate for ResultGrid {
 
     /// The vertical scrollbar floats over the right edge. This column is as wide as its track, so
     /// scrolled fully right the last column ends where the track starts and is never under it.
+    ///
+    /// The horizontal scrollbar's track spans the whole table, the row-number gutter included,
+    /// but the columns scroll in the space right of the gutter. Dragging the thumb to its end
+    /// therefore stops `GUTTER_W` short of the true end and leaves the last column that far
+    /// under the right panel (or the window edge). When there is something to scroll, the
+    /// gutter's width is added here, so the drag reaches the last column too (the wheel then
+    /// leaves a wider empty band after it, which hides nothing).
     fn render_last_empty_col(
         &mut self,
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
+        let track = gpui_kit::component::scroll::Scrollbar::width();
+        let columns: f32 = self.widths.iter().sum();
+        let scrolls = columns + f32::from(track) > self.table_w - GUTTER_W;
         div()
             .id("grid-end-gap")
             .test_support()
             .flex_none()
-            .w(gpui_kit::component::scroll::Scrollbar::width())
+            .w(if scrolls { track + px(GUTTER_W) } else { track })
             .h_full()
     }
 

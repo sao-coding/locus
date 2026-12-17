@@ -109,7 +109,7 @@ fn assert_right_edge_visible(cx: &mut TestAppContext, h: AnyWindowHandle, cols: 
             grid.left()
         );
         assert!(
-            last.right() >= grid.right() - track - px(2.),
+            last.right() >= grid.right() - track - px(super::GUTTER_W + 2.),
             "{what}: scrolled fully right, the last column stops {:?} short of the track",
             grid.right() - track - last.right()
         );
@@ -151,6 +151,158 @@ fn ui_inspect_grid_right_edge_without_sidebar(cx: &mut TestAppContext) {
     }
     scroll_to_the_right_end(cx, h, &table);
     assert_right_edge_visible(cx, h, 30, "sidebar hidden");
+}
+
+/// Scrolls the grid fully right by dragging the horizontal scrollbar's thumb to the end of its
+/// track, as a user does (the wheel is `scroll_to_the_right_end`).
+fn drag_to_the_right_end(cx: &mut TestAppContext, h: AnyWindowHandle, table: &Table) {
+    in_window(cx, h, |_, cx| {
+        table
+            .read(cx)
+            .horizontal_scroll_handle
+            .set_offset(point(px(0.), px(0.)));
+    });
+    frame(cx, h);
+    frame(cx, h);
+    let (from, to) = in_window(cx, h, |w, _| {
+        let g = bounds(w, "table");
+        let y = g.bottom() - Scrollbar::width() / 2.;
+        (point(g.left() + px(20.), y), point(g.right() - px(1.), y))
+    });
+    in_window(cx, h, |w, cx| w.drag(from, to, cx));
+    frame(cx, h);
+    frame(cx, h);
+}
+
+/// The grid and its last column stay left of the right panel (of the rail when none is open):
+/// nothing of the table is drawn under it. With `exact` (scrolled by dragging the scrollbar) the
+/// last column also reaches the scrollbar track: dragging used to stop the row-number gutter's
+/// width short, leaving the end of the last column under the panel.
+fn assert_left_of_the_right_panel(
+    cx: &mut TestAppContext,
+    h: AnyWindowHandle,
+    cols: usize,
+    panel_open: bool,
+    exact: bool,
+    what: &str,
+) {
+    in_window(cx, h, |w, _| {
+        let grid = bounds(w, "table");
+        let last =
+            cell_bounds(w, 0, cols - 1).unwrap_or_else(|| panic!("{what}: last column not drawn"));
+        let edge = if panel_open {
+            bounds(w, "right-panel").left()
+        } else {
+            bounds(w, "rail").left()
+        };
+        assert!(
+            grid.right() <= edge + px(0.5),
+            "{what}: the grid ends at {:?}, under the panel that starts at {edge:?}",
+            grid.right()
+        );
+        assert!(
+            last.right() <= edge - Scrollbar::width() + px(0.5),
+            "{what}: the last column ends at {:?}, the panel (and the scrollbar before it) at {edge:?}",
+            last.right()
+        );
+        assert!(
+            !exact || last.right() >= edge - Scrollbar::width() - px(2.),
+            "{what}: scrolled fully right, the last column stops {:?} short of the scrollbar track",
+            edge - Scrollbar::width() - last.right()
+        );
+    });
+}
+
+/// Scrolls right with the wheel and by dragging, then checks both against the panel.
+fn assert_both_ways_left_of_the_right_panel(
+    cx: &mut TestAppContext,
+    h: AnyWindowHandle,
+    table: &Table,
+    cols: usize,
+    panel_open: bool,
+    what: &str,
+) {
+    scroll_to_the_right_end(cx, h, table);
+    assert_left_of_the_right_panel(cx, h, cols, panel_open, false, &format!("{what}, wheel"));
+    drag_to_the_right_end(cx, h, table);
+    assert_left_of_the_right_panel(cx, h, cols, panel_open, true, &format!("{what}, drag"));
+}
+
+/// The right panel opening, resizing and closing never lets it cover the grid's right edge,
+/// however the grid is scrolled to it.
+#[gpui_kit::test]
+fn ui_inspect_grid_right_edge_stays_left_of_the_right_panel(cx: &mut TestAppContext) {
+    use locus_core::workspace::spaces::RightPanel;
+    // Column widths like a real result (300 px), so the grid has a lot to scroll.
+    let (h, view, table) = open_with(cx, 1300., 30, 40, |r, c| {
+        Some(format!("cell value number {c} in row {r}"))
+    });
+    let set_panel = |cx: &mut TestAppContext, p: Option<RightPanel>, width: f32| {
+        in_window(cx, h, |_, cx| {
+            view.update(cx, |l, cx| {
+                l.right_width = width;
+                l.set_right_panel(p, cx)
+            })
+        });
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+    };
+    set_panel(cx, None, 300.);
+    assert_both_ways_left_of_the_right_panel(cx, h, &table, 30, false, "rail only");
+    for p in [RightPanel::Schema, RightPanel::Git] {
+        for width in [320., 200., 640.] {
+            set_panel(cx, Some(p), width);
+            in_window(cx, h, |w, _| {
+                dump_to_file(w, "grid-right-panel");
+            });
+            let what = format!("{p:?} panel, {width} px");
+            assert_both_ways_left_of_the_right_panel(cx, h, &table, 30, true, &what);
+        }
+        set_panel(cx, None, 300.);
+        let what = format!("{p:?} closed again");
+        assert_both_ways_left_of_the_right_panel(cx, h, &table, 30, false, &what);
+    }
+    // A narrow window with the panel open.
+    set_panel(cx, Some(RightPanel::Schema), 320.);
+    cx.simulate_window_resize(h, gpui_kit::size(px(900.), px(800.)));
+    frame(cx, h);
+    frame(cx, h);
+    assert_both_ways_left_of_the_right_panel(cx, h, &table, 30, true, "900 px window");
+}
+
+/// Few columns: the grid ends at the panel, and a result
+/// that fits gets no sideways scrolling with or without the panel.
+#[gpui_kit::test]
+fn ui_inspect_grid_fills_only_the_space_left_of_the_right_panel(cx: &mut TestAppContext) {
+    use locus_core::workspace::spaces::RightPanel;
+    for cols in [3usize, 8, 14] {
+        let (h, view, table) = open_grid(cx, 1300., cols, 10);
+        for (p, width) in [
+            (Some(RightPanel::Schema), 300.),
+            (Some(RightPanel::Git), 500.),
+            (None, 300.),
+        ] {
+            in_window(cx, h, |_, cx| {
+                view.update(cx, |l, cx| {
+                    l.right_width = width;
+                    l.set_right_panel(p, cx)
+                })
+            });
+            for _ in 0..3 {
+                frame(cx, h);
+            }
+            let what = format!("{cols} columns, {p:?}");
+            scroll_to_the_right_end(cx, h, &table);
+            assert_left_of_the_right_panel(cx, h, cols, p.is_some(), false, &what);
+            if cols == 3 && width <= 300. {
+                let max = in_window(cx, h, |_, cx| {
+                    table.read(cx).horizontal_scroll_handle.max_offset().x
+                });
+                assert_eq!(max, px(0.), "{what}: fits, yet the grid scrolls sideways");
+            }
+        }
+    }
 }
 
 fn picked(cx: &mut TestAppContext, table: &Table, rows: usize) -> Vec<usize> {

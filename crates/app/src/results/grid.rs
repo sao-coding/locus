@@ -102,6 +102,8 @@ pub struct ResultGrid {
     pub rs: ResultSet,
     widths: Vec<f32>,
     widths_from_data: bool,
+    /// Width of the table, the row-number gutter included, as last painted (0 before the first frame).
+    table_w: f32,
     /// Row order after a sort; `None` = arrival order.
     order: Option<Vec<u32>>,
     sort: Option<(usize, ColumnSort)>,
@@ -178,6 +180,7 @@ impl ResultGrid {
             rs: ResultSet::new(Vec::new()),
             widths: Vec::new(),
             widths_from_data: false,
+            table_w: 0.,
             order: None,
             sort: None,
             sortable: false,
