@@ -15,7 +15,7 @@ parking_lot.workspace = true
 er-diagram.workspace = true
 locus-git.workspace = true
 # Debounced watch of the Git work tree.
-notify = { version = "=8.2.2", default-features = false }
+notify = { version = "=9.0.0", default-features = false }
 locus-core.workspace = true
 locus-log.workspace = true
 locus-mcp.workspace = true
