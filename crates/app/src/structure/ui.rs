@@ -785,14 +785,16 @@ impl Locus {
             .child({
                 let tab = tab.clone();
                 btn::ghost("st-add-column")
+                    .icon(crate::shell::icons::icon("plus"))
                     .label(t!("add_column.button").to_string())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_add_column(tab.clone(), window, cx)
                     }))
             })
             .child(
-                btn::ghost("st-refresh")
-                    .label(t!("structure.refresh").to_string())
+                btn::icon("st-refresh", crate::shell::icons::icon("refresh"))
+                    .tooltip(t!("structure.refresh").to_string())
+                    .accessibility_label(t!("structure.refresh").to_string())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.load_structure(tab2.clone(), true, window, cx)
                     })),
