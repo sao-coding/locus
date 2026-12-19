@@ -782,7 +782,14 @@ impl Locus {
             .text_size(px(TX_SM))
             .child(self.sidebar_toggle(cx))
             .child(crumb)
-            // ALTER would sit here, left of Refresh.
+            .child({
+                let tab = tab.clone();
+                btn::ghost("st-add-column")
+                    .label(t!("add_column.button").to_string())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_add_column(tab.clone(), window, cx)
+                    }))
+            })
             .child(
                 btn::ghost("st-refresh")
                     .label(t!("structure.refresh").to_string())
@@ -833,8 +840,6 @@ impl Locus {
             .text_color(t.tx3)
             .whitespace_nowrap()
             .child(left)
-            .child(div().flex_1())
-            .child(t!("structure.read_only").into_owned())
             .into_any_element()
     }
 }
