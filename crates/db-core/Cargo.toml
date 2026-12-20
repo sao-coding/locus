@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-tokio = { version = "=1.54.1", features = ["sync"] }
+tokio = { version = "=1.54.2", features = ["sync"] }
 
 [dev-dependencies]
 futures.workspace = true

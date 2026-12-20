@@ -30,4 +30,4 @@ getrandom = "=0.3.4"
 workspace = true
 
 [dev-dependencies]
-tokio = { version = "=1.54.1", features = ["test-util"] }
+tokio = { version = "=1.54.2", features = ["test-util"] }
