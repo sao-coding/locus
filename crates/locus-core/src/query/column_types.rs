@@ -114,7 +114,7 @@ pub fn default_type(d: Dialect) -> &'static str {
 /// PostgreSQL query for user-defined enum (`'e'`) and domain (`'d'`) types
 /// outside the system catalogs.
 pub fn pg_user_types_sql() -> &'static str {
-    "SELECT n.nspname, t.typname \
+    "SELECT n.nspname::text, t.typname::text \
      FROM pg_type t \
      JOIN pg_namespace n ON n.oid = t.typnamespace \
      WHERE t.typtype IN ('e', 'd') \
@@ -134,21 +134,128 @@ fn is_plain_pg_ident(s: &str) -> bool {
     bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
-/// Formats a PostgreSQL user-defined type for SQL `ADD COLUMN`, qualifying it
-/// with `quote(schema)` when `schema` differs from `table_schema`.
+fn is_pg_reserved_keyword(s: &str) -> bool {
+    matches!(
+        s,
+        "all"
+            | "analyse"
+            | "analyze"
+            | "and"
+            | "any"
+            | "array"
+            | "as"
+            | "asc"
+            | "asymmetric"
+            | "authorization"
+            | "binary"
+            | "both"
+            | "case"
+            | "cast"
+            | "check"
+            | "collate"
+            | "collation"
+            | "column"
+            | "concurrently"
+            | "constraint"
+            | "create"
+            | "cross"
+            | "current_catalog"
+            | "current_date"
+            | "current_role"
+            | "current_schema"
+            | "current_time"
+            | "current_timestamp"
+            | "current_user"
+            | "default"
+            | "deferrable"
+            | "desc"
+            | "distinct"
+            | "do"
+            | "else"
+            | "end"
+            | "except"
+            | "false"
+            | "fetch"
+            | "for"
+            | "foreign"
+            | "freeze"
+            | "from"
+            | "full"
+            | "grant"
+            | "group"
+            | "having"
+            | "ilike"
+            | "in"
+            | "initially"
+            | "inner"
+            | "intersect"
+            | "into"
+            | "is"
+            | "isnull"
+            | "join"
+            | "lateral"
+            | "leading"
+            | "left"
+            | "like"
+            | "limit"
+            | "localtime"
+            | "localtimestamp"
+            | "natural"
+            | "not"
+            | "notnull"
+            | "null"
+            | "offset"
+            | "on"
+            | "only"
+            | "or"
+            | "order"
+            | "outer"
+            | "overlaps"
+            | "placing"
+            | "primary"
+            | "references"
+            | "returning"
+            | "right"
+            | "select"
+            | "session_user"
+            | "similar"
+            | "some"
+            | "symmetric"
+            | "system_user"
+            | "table"
+            | "then"
+            | "to"
+            | "trailing"
+            | "true"
+            | "union"
+            | "unique"
+            | "user"
+            | "using"
+            | "variadic"
+            | "verbose"
+            | "when"
+            | "where"
+            | "window"
+            | "with"
+    )
+}
+
+/// Formats a PostgreSQL user-defined type for SQL `ADD COLUMN`.
+///
+/// Only types in `public` or `pg_catalog` with plain, non-reserved lowercase
+/// names are left unquoted/unqualified (independent of session `search_path`);
+/// everything else uses `quote(schema).quote(name)` (or `quote(name)` in
+/// `public` / `pg_catalog`).
 pub fn format_pg_user_type(
     schema: &str,
     name: &str,
-    table_schema: &str,
     quote: &dyn Fn(&str) -> String,
 ) -> String {
-    let ty = if is_plain_pg_ident(name) {
+    let in_default_path = matches!(schema, "public" | "pg_catalog");
+    if in_default_path && is_plain_pg_ident(name) && !is_pg_reserved_keyword(name) {
         name.to_string()
-    } else {
+    } else if in_default_path {
         quote(name)
-    };
-    if schema.is_empty() || schema == table_schema {
-        ty
     } else {
         format!("{}.{}", quote(schema), quote(name))
     }
@@ -204,6 +311,8 @@ mod tests {
     fn pg_user_types_query_targets_enums_and_domains() {
         let sql = pg_user_types_sql();
         let lower = sql.to_ascii_lowercase();
+        assert!(lower.contains("n.nspname::text"));
+        assert!(lower.contains("t.typname::text"));
         assert!(lower.contains("pg_type"));
         assert!(lower.contains("pg_namespace"));
         assert!(lower.contains("typtype in ('e', 'd')"));
@@ -214,24 +323,41 @@ mod tests {
 
     #[test]
     fn pg_user_type_qualification() {
+        assert_eq!(format_pg_user_type("public", "mood", &dquote), "mood");
         assert_eq!(
-            format_pg_user_type("public", "mood", "public", &dquote),
-            "mood"
+            format_pg_user_type("pg_catalog", "int4", &dquote),
+            "int4"
         );
         assert_eq!(
-            format_pg_user_type("public", "MyEnum", "public", &dquote),
+            format_pg_user_type("public", "MyEnum", &dquote),
             r#""MyEnum""#
         );
         assert_eq!(
-            format_pg_user_type("billing", "currency", "public", &dquote),
+            format_pg_user_type("public", "user", &dquote),
+            r#""user""#
+        );
+        assert_eq!(
+            format_pg_user_type("public", "order", &dquote),
+            r#""order""#
+        );
+        assert_eq!(
+            format_pg_user_type("public", "group", &dquote),
+            r#""group""#
+        );
+        assert_eq!(
+            format_pg_user_type("sales", "mood", &dquote),
+            r#""sales"."mood""#
+        );
+        assert_eq!(
+            format_pg_user_type("billing", "currency", &dquote),
             r#""billing"."currency""#
         );
         assert_eq!(
-            format_pg_user_type("billing", "Currency", "public", &dquote),
+            format_pg_user_type("billing", "Currency", &dquote),
             r#""billing"."Currency""#
         );
         assert_eq!(
-            format_pg_user_type("custom", "status", "", &dquote),
+            format_pg_user_type("custom", "status", &dquote),
             r#""custom"."status""#
         );
     }

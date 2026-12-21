@@ -6,8 +6,10 @@ pub use db_core::structure::{
 pub use db_core::{
     Batch, BatchBuilder, Canceller, Cell, ColumnMeta, ColumnOrigin, ConnectOptions, DbError,
     Driver, ErrorKind, Outcome, Param, QueryControl, QueryEvent, QueryHandle, QueryOptions,
-    ResultSet, channel, finished,
+    ResultSet,
 };
+// Re-exported for driver stubs in app tests.
+pub use db_core::{channel, finished};
 pub use db_core::{
     Catalog, ColumnInfo, DbObjectKind, ForeignKey, InfoItem, ObjectEntry, ObjectKind, Principal,
     SchemaColumns, SchemaObject, read_schema_columns,

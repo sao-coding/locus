@@ -192,9 +192,16 @@ impl ListDelegate for TypeListDelegate {
     }
 }
 
+fn cell_text(cell: Cell<'_>) -> Option<std::borrow::Cow<'_, str>> {
+    match cell {
+        Cell::Null => None,
+        Cell::Text(s) => Some(std::borrow::Cow::Borrowed(s)),
+        Cell::Bytes(b) => Some(String::from_utf8_lossy(b)),
+    }
+}
+
 async fn fetch_pg_user_types(
     driver: &locus_core::connection::driver::DriverHandle,
-    table_schema: &str,
 ) -> Vec<String> {
     let mut h = driver.query(
         column_types::pg_user_types_sql().to_string(),
@@ -208,14 +215,16 @@ async fn fetch_pg_user_types(
                     continue;
                 }
                 for row in 0..b.rows() {
-                    let (Cell::Text(schema), Cell::Text(name)) = (b.cell(row, 0), b.cell(row, 1))
+                    let (Some(schema), Some(name)) =
+                        (cell_text(b.cell(row, 0)), cell_text(b.cell(row, 1)))
                     else {
                         continue;
                     };
-                    let formatted =
-                        column_types::format_pg_user_type(schema, name, table_schema, &|n| {
-                            driver.quote_identifier(n)
-                        });
+                    let formatted = column_types::format_pg_user_type(
+                        schema.as_ref(),
+                        name.as_ref(),
+                        &|n| driver.quote_identifier(n),
+                    );
                     if !out.contains(&formatted) {
                         out.push(formatted);
                     }
@@ -313,10 +322,9 @@ impl Locus {
         }));
         if dialect == Dialect::Postgres {
             let weak_list = type_list.downgrade();
-            let schema = r.schema.clone();
             let driver = driver.clone();
             cx.spawn_in(window, async move |_, cx| {
-                let udts = fetch_pg_user_types(&driver, &schema).await;
+                let udts = fetch_pg_user_types(&driver).await;
                 if udts.is_empty() {
                     return;
                 }
@@ -677,8 +685,16 @@ mod tests {
     }
 
     enum StubReply {
-        Rows(Vec<(&'static str, &'static str)>),
+        Rows(Vec<(&'static [u8], &'static [u8])>),
         Fail(&'static str),
+    }
+
+    fn text_rows(rows: Vec<(&'static str, &'static str)>) -> StubReply {
+        StubReply::Rows(
+            rows.into_iter()
+                .map(|(s, n)| (s.as_bytes(), n.as_bytes()))
+                .collect(),
+        )
     }
 
     struct StubDriver {
@@ -727,8 +743,8 @@ mod tests {
                     ];
                     let mut b = BatchBuilder::new(2);
                     for (schema, name) in rows {
-                        b.push(Some(schema.as_bytes()));
-                        b.push(Some(name.as_bytes()));
+                        b.push(Some(schema));
+                        b.push(Some(name));
                         b.end_row();
                     }
                     let count = rows.len() as u64;
@@ -774,22 +790,33 @@ mod tests {
     }
 
     #[test]
-    fn fetch_pg_user_types_qualifies_other_schemas_and_keeps_same_schema_plain() {
+    fn fetch_pg_user_types_qualifies_non_public_schemas_quotes_reserved_and_decodes_bytes() {
         let driver = DriverHandle::from_driver(
             DbKind::Postgres,
             StubDriver {
                 kind: DbKind::Postgres,
                 reply: StubReply::Rows(vec![
-                    ("public", "mood"),
-                    ("public", "MyEnum"),
-                    ("billing", "currency"),
+                    (b"public", b"mood"),
+                    (b"public", b"user"),
+                    (b"public", b"MyEnum"),
+                    (b"sales", b"mood"),
+                    (b"billing", b"currency"),
+                    // Non-UTF-8 bytes cause Batch::cell to yield Cell::Bytes.
+                    (b"public", b"raw\xfftype"),
                 ]),
             },
         );
-        let got = block_on(fetch_pg_user_types(&driver, "public"));
+        let got = block_on(fetch_pg_user_types(&driver));
         assert_eq!(
             got,
-            vec!["mood", r#""MyEnum""#, r#""billing"."currency""#]
+            vec![
+                "mood",
+                r#""user""#,
+                r#""MyEnum""#,
+                r#""sales"."mood""#,
+                r#""billing"."currency""#,
+                "\"raw\u{FFFD}type\"",
+            ]
         );
     }
 
@@ -802,7 +829,7 @@ mod tests {
                 reply: StubReply::Fail("permission denied"),
             },
         );
-        let got = block_on(fetch_pg_user_types(&driver, "public"));
+        let got = block_on(fetch_pg_user_types(&driver));
         assert!(got.is_empty());
     }
 
@@ -821,7 +848,7 @@ mod tests {
                     DbKind::Mysql,
                     StubDriver {
                         kind: DbKind::Mysql,
-                        reply: StubReply::Rows(vec![]),
+                        reply: text_rows(vec![]),
                     },
                 )));
                 l.open_structure("m1".into(), "shop".into(), "items".into(), window, cx);
@@ -937,13 +964,14 @@ mod tests {
                     DbKind::Postgres,
                     StubDriver {
                         kind: DbKind::Postgres,
-                        reply: StubReply::Rows(vec![
+                        reply: text_rows(vec![
                             ("public", "mood"),
+                            ("sales", "status"),
                             ("billing", "currency"),
                         ]),
                     },
                 )));
-                l.open_structure("p1".into(), "public".into(), "orders".into(), window, cx);
+                l.open_structure("p1".into(), "sales".into(), "orders".into(), window, cx);
                 let tab = l.active_tab(cx).clone();
                 l.open_add_column(tab, window, cx);
             });
@@ -974,7 +1002,7 @@ mod tests {
             assert!(
                 !text_named(
                     w,
-                    r#"ALTER TABLE "public"."orders" ADD COLUMN "cur" "billing"."currency";"#
+                    r#"ALTER TABLE "sales"."orders" ADD COLUMN "cur" "billing"."currency";"#
                 )
                 .is_empty(),
                 "preview uses schema-qualified Postgres user-defined type"
