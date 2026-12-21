@@ -1584,14 +1584,74 @@ mod tests {
         });
     }
 
-    /// Structure tab with the Add column dialog open (#157): sweep, the header
-    /// button sits on Refresh's line, the dialog's fields and SQL preview share a left edge.
+    /// Structure tab with the Add column dialog open (#157): sweep, the dialog's
+    /// name/type fields, dropdown button, preview and open type menu all pass layout checks.
     #[gpui_kit::test]
     fn sweep_add_column_dialog(cx: &mut TestAppContext) {
-        sweep_after(cx, "sweep-add-column", |l, window, cx| {
-            l.open_structure("d1".into(), "main".into(), "users".into(), window, cx);
-            let tab = l.active_tab(cx).clone();
-            l.open_add_column(tab, window, cx);
+        use locus_core::connection::db::{Driver, Outcome, QueryHandle, QueryOptions};
+        use locus_core::connection::driver::DriverHandle;
+        use locus_core::connection::store::DbKind;
+        use std::sync::Arc;
+
+        struct StubDriver;
+        impl Driver for StubDriver {
+            fn kind(&self) -> &'static str {
+                "sqlite"
+            }
+            fn query(&self, _: String, _: QueryOptions) -> QueryHandle {
+                locus_core::connection::db::finished(Outcome::Done { rows: 0 })
+            }
+            fn kill_session(&self, _: u64) -> QueryHandle {
+                locus_core::connection::db::finished(Outcome::Done { rows: 0 })
+            }
+        }
+
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                *l.pool.slot("d1").try_lock().unwrap() =
+                    Some(Arc::new(DriverHandle::from_driver(DbKind::Sqlite, StubDriver)));
+                l.open_structure("d1".into(), "main".into(), "users".into(), window, cx);
+                let tab = l.active_tab(cx).clone();
+                l.open_add_column(tab, window, cx);
+            });
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, cx| {
+            dump_to_file(w, "sweep-add-column");
+            assert_clean(w, "sweep-add-column");
+
+            let row = bounds(w, "ac-row-name");
+            let picker = bounds(w, "ac-type-picker");
+            let drop = bounds(w, "ac-type-drop");
+            let preview = bounds(w, "ac-preview");
+            let ok = bounds(w, "ac-ok");
+            assert_right_aligned(&[("row", row), ("picker", picker), ("preview", preview), ("ok", ok)], 0.5);
+            assert_v_centers_aligned(&[("picker", picker), ("drop", drop)], 0.5);
+            assert_eq!(f32::from(drop.size.height), 28.);
+            assert_eq!(f32::from(drop.size.width), 28.);
+
+            w.click("ac-type-drop", cx);
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "sweep-add-column-type-menu");
+            assert_buttons_clean(w, "sweep-add-column-type-menu");
+            let picker = bounds(w, "ac-type-picker");
+            let menu = bounds(w, "ac-type-menu");
+            assert!(menu.top() >= picker.bottom(), "menu opens below picker");
+            assert_right_aligned(&[("picker", picker), ("menu", menu)], 1.0);
+            assert_left_aligned(&[("picker", picker), ("menu", menu)], 1.5);
         });
     }
 

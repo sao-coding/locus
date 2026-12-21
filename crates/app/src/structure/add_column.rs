@@ -5,12 +5,18 @@ use super::StructureRef;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg_fill};
 use crate::shell::*;
+use gpui_kit::base::{ElementExt as _, TestTextExt as _};
+use gpui_kit::component::IndexPath;
+use gpui_kit::component::ThemeStyled as _;
+use gpui_kit::component::list::{List, ListDelegate, ListEvent, ListItem, ListState};
+use gpui_kit::component::popover::Popover;
 use locus_core::connection::db::{
-    DbError, Driver as _, ErrorKind, Outcome, QueryEvent, QueryOptions,
+    Cell, DbError, Driver as _, ErrorKind, Outcome, QueryEvent, QueryOptions,
 };
 use locus_core::query::add_column::{self as ac, NewColumn, Position};
+use locus_core::query::column_types;
 use locus_core::util::copyfmt::Dialect;
-use std::cell::Cell;
+use std::cell::Cell as StdCell;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,6 +24,210 @@ enum Pos {
     End,
     First,
     After,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TypeEntry {
+    label: String,
+    is_udt: bool,
+}
+
+struct TypeListDelegate {
+    all: Vec<TypeEntry>,
+    filtered: Vec<TypeEntry>,
+    query: String,
+    selected_index: Option<IndexPath>,
+    current_value: String,
+}
+
+impl TypeListDelegate {
+    fn new(common: &[&str], current_value: String) -> Self {
+        let all: Vec<TypeEntry> = common
+            .iter()
+            .map(|&s| TypeEntry {
+                label: s.to_string(),
+                is_udt: false,
+            })
+            .collect();
+        let filtered = all.clone();
+        Self {
+            all,
+            filtered,
+            query: String::new(),
+            selected_index: None,
+            current_value,
+        }
+    }
+
+    fn set_user_types(&mut self, udts: Vec<String>) {
+        self.all.retain(|e| !e.is_udt);
+        for u in udts {
+            if !self.all.iter().any(|e| e.label == u) {
+                self.all.push(TypeEntry {
+                    label: u,
+                    is_udt: true,
+                });
+            }
+        }
+        self.apply_filter();
+    }
+
+    fn set_current_value(&mut self, value: String) {
+        self.current_value = value;
+    }
+
+    fn apply_filter(&mut self) {
+        if self.query.is_empty() {
+            self.filtered = self.all.clone();
+        } else {
+            let q = &self.query;
+            self.filtered = self
+                .all
+                .iter()
+                .filter(|e| e.label.to_ascii_lowercase().contains(q))
+                .cloned()
+                .collect();
+        }
+    }
+
+    fn item(&self, ix: IndexPath) -> Option<&TypeEntry> {
+        self.filtered.get(ix.row)
+    }
+
+    fn position_of_value(&self, value: &str) -> Option<IndexPath> {
+        let needle = value.trim();
+        if needle.is_empty() {
+            return None;
+        }
+        self.filtered
+            .iter()
+            .position(|e| e.label.eq_ignore_ascii_case(needle))
+            .map(|row| IndexPath::default().row(row))
+    }
+}
+
+impl ListDelegate for TypeListDelegate {
+    type Item = ListItem;
+
+    fn perform_search(
+        &mut self,
+        query: &str,
+        _window: &mut Window,
+        _cx: &mut Context<ListState<Self>>,
+    ) -> Task<()> {
+        self.query = query.trim().to_ascii_lowercase();
+        self.apply_filter();
+        Task::ready(())
+    }
+
+    fn items_count(&self, section: usize, _cx: &App) -> usize {
+        if section == 0 {
+            self.filtered.len()
+        } else {
+            0
+        }
+    }
+
+    fn render_item(
+        &mut self,
+        ix: IndexPath,
+        _window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<Self::Item> {
+        let entry = self.filtered.get(ix.row)?;
+        let is_current = entry.label.eq_ignore_ascii_case(self.current_value.trim());
+        let t = crate::shell::theme::tokens(cx);
+        let mono = cx.theme().mono_font_family.clone();
+        let tag_color = t.tx3;
+        Some(
+            ListItem::new(("ac-type-item", ix.row))
+                .accessibility_label(entry.label.clone())
+                .check_icon(IconName::Check)
+                .confirmed(is_current)
+                .rounded(px(R_SM))
+                .py(px(S2))
+                .px(px(S4))
+                .child(
+                    div()
+                        .font_family(mono)
+                        .text_size(px(TX_SM))
+                        .truncate()
+                        .child(entry.label.clone()),
+                )
+                .when(entry.is_udt, |item| {
+                    item.suffix(move |_, _| {
+                        div()
+                            .text_size(px(TX_XS))
+                            .text_color(tag_color)
+                            .child(t!("add_column.udt_tag").to_string())
+                    })
+                }),
+        )
+    }
+
+    fn render_empty(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> impl IntoElement {
+        let t = crate::shell::theme::tokens(cx);
+        div()
+            .w_full()
+            .py(px(S6))
+            .px(px(S4))
+            .text_size(px(TX_SM))
+            .text_color(t.tx3)
+            .text_center()
+            .child(t!("add_column.type_empty").to_string())
+            .into_any_element()
+    }
+
+    fn set_selected_index(
+        &mut self,
+        ix: Option<IndexPath>,
+        _window: &mut Window,
+        _cx: &mut Context<ListState<Self>>,
+    ) {
+        self.selected_index = ix;
+    }
+}
+
+async fn fetch_pg_user_types(
+    driver: &locus_core::connection::driver::DriverHandle,
+    table_schema: &str,
+) -> Vec<String> {
+    let mut h = driver.query(
+        column_types::pg_user_types_sql().to_string(),
+        QueryOptions::default(),
+    );
+    let mut out = Vec::new();
+    while let Some(ev) = h.next().await {
+        match ev {
+            QueryEvent::Batch(b) => {
+                if b.columns() < 2 {
+                    continue;
+                }
+                for row in 0..b.rows() {
+                    let (Cell::Text(schema), Cell::Text(name)) = (b.cell(row, 0), b.cell(row, 1))
+                    else {
+                        continue;
+                    };
+                    let formatted =
+                        column_types::format_pg_user_type(schema, name, table_schema, &|n| {
+                            driver.quote_identifier(n)
+                        });
+                    if !out.contains(&formatted) {
+                        out.push(formatted);
+                    }
+                }
+            }
+            QueryEvent::Finished(Outcome::Failed(_))
+            | QueryEvent::Finished(Outcome::Cancelled) => return Vec::new(),
+            QueryEvent::Finished(Outcome::Done { .. }) => break,
+            _ => {}
+        }
+    }
+    out
 }
 
 async fn run_all(
@@ -67,25 +277,68 @@ impl Locus {
             Rc::new(move |n| d.quote_identifier(n))
         };
         let name_in = cx.new(|cx| InputState::new(window, cx).placeholder("new_column"));
-        let type_in = cx.new(|cx| {
-            InputState::new(window, cx).default_value(match dialect {
-                Dialect::Mysql => "varchar(255)",
-                Dialect::Oracle => "VARCHAR2(255)",
-                Dialect::Sqlite => "TEXT",
-                _ => "varchar(255)",
-            })
+        let default_ty = column_types::default_type(dialect);
+        let type_in = cx.new(|cx| InputState::new(window, cx).default_value(default_ty));
+        let type_list = cx.new(|cx| {
+            ListState::new(
+                TypeListDelegate::new(
+                    column_types::common_types(dialect),
+                    default_ty.to_string(),
+                ),
+                window,
+                cx,
+            )
+            .searchable(true)
         });
+        let pop_open = Rc::new(StdCell::new(false));
+        let picker_w = Rc::new(StdCell::new(px(258.)));
+        let list_sub = Rc::new(window.subscribe(&type_list, cx, {
+            let type_in = type_in.clone();
+            let pop_open = pop_open.clone();
+            move |list, ev: &ListEvent, window, cx| {
+                if let ListEvent::Confirm(ix) = ev {
+                    let chosen = list
+                        .read(cx)
+                        .delegate()
+                        .item(*ix)
+                        .map(|e| e.label.clone());
+                    if let Some(ty) = chosen {
+                        type_in.update(cx, |s, cx| s.set_value(ty, window, cx));
+                        pop_open.set(false);
+                        type_in.read(cx).focus_handle(cx).focus(window, cx);
+                        cx.refresh_windows();
+                    }
+                }
+            }
+        }));
+        if dialect == Dialect::Postgres {
+            let weak_list = type_list.downgrade();
+            let schema = r.schema.clone();
+            let driver = driver.clone();
+            cx.spawn_in(window, async move |_, cx| {
+                let udts = fetch_pg_user_types(&driver, &schema).await;
+                if udts.is_empty() {
+                    return;
+                }
+                let _ = weak_list.update(cx, |list, cx| {
+                    list.delegate_mut().set_user_types(udts);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         let default_in = cx.new(|cx| {
             InputState::new(window, cx).placeholder(t!("add_column.default_ph").to_string())
         });
         let comment_in = cx.new(|cx| InputState::new(window, cx));
         let last = cols.last().cloned().unwrap_or_default();
         let after_in = cx.new(|cx| InputState::new(window, cx).default_value(last));
-        let nullable = Rc::new(Cell::new(true));
-        let pos = Rc::new(Cell::new(Pos::End));
-        let first = Cell::new(true);
+        let nullable = Rc::new(StdCell::new(true));
+        let pos = Rc::new(StdCell::new(Pos::End));
+        let first = StdCell::new(true);
         let me = cx.entity().downgrade();
         window.open_pop_dialog(cx, move |dialog, window, cx| {
+            let _keep = &list_sub;
             let t = crate::shell::theme::tokens(cx);
             if first.replace(false) {
                 name_in.read(cx).focus_handle(cx).focus(window, cx);
@@ -123,6 +376,98 @@ impl Locus {
                     .child(label(l))
                     .child(Input::new(st).id(id).px(px(S5)))
             };
+            let type_field = v_flex()
+                .gap(px(S3))
+                .flex_1()
+                .min_w_0()
+                .child(label(t!("add_column.type").into_owned()))
+                .child(
+                    h_flex()
+                        .id("ac-type-picker")
+                        .test_support()
+                        .gap(px(S2))
+                        .items_center()
+                        .on_prepaint({
+                            let picker_w = picker_w.clone();
+                            move |bounds, _, _| picker_w.set(bounds.size.width)
+                        })
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(Input::new(&type_in).id("ac-type").px(px(S5))),
+                        )
+                        .child(
+                            Popover::new("ac-type-pop")
+                                .anchor(Anchor::TopRight)
+                                .offset(px(S1))
+                                .appearance(false)
+                                .open(pop_open.get())
+                                .track_focus(&type_list.focus_handle(cx))
+                                .on_open_change({
+                                    let pop_open = pop_open.clone();
+                                    let type_list = type_list.clone();
+                                    let type_in = type_in.clone();
+                                    move |next, window, cx| {
+                                        pop_open.set(*next);
+                                        if *next {
+                                            let cur = type_in.read(cx).value().to_string();
+                                            type_list.update(cx, |list, cx| {
+                                                list.delegate_mut().set_current_value(cur.clone());
+                                                if !list.delegate().query.is_empty() {
+                                                    list.set_query("", window, cx);
+                                                }
+                                                let match_ix = list
+                                                    .delegate()
+                                                    .position_of_value(&cur)
+                                                    .or_else(|| {
+                                                        (!list.delegate().filtered.is_empty())
+                                                            .then(IndexPath::default)
+                                                    });
+                                                list.set_selected_index(match_ix, window, cx);
+                                                if let Some(ix) = match_ix {
+                                                    list.scroll_to_item(
+                                                        ix,
+                                                        ScrollStrategy::Center,
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }
+                                            });
+                                        }
+                                        cx.refresh_windows();
+                                    }
+                                })
+                                .trigger(
+                                    btn::icon(
+                                        "ac-type-drop",
+                                        crate::shell::icons::icon("caret-down"),
+                                    )
+                                    .secondary()
+                                    .tooltip(t!("add_column.type_pick").to_string())
+                                    .accessibility_label(t!("add_column.type_pick").to_string()),
+                                )
+                                .content({
+                                    let type_list = type_list.clone();
+                                    let w = picker_w.get().max(px(220.));
+                                    move |_, _, cx| {
+                                        v_flex()
+                                            .id("ac-type-menu")
+                                            .test_support()
+                                            .w(w)
+                                            .popover_style(cx)
+                                            .child(
+                                                List::new(&type_list)
+                                                    .search_placeholder(
+                                                        t!("add_column.type_search").to_string(),
+                                                    )
+                                                    .max_h(px(240.))
+                                                    .paddings(Edges::all(px(S2))),
+                                            )
+                                    }
+                                }),
+                        ),
+                );
             let mut body = v_flex()
                 .gap(px(S5))
                 .child(
@@ -133,9 +478,7 @@ impl Locus {
                         .child(
                             field(t!("add_column.name").into_owned(), "ac-name", &name_in).flex_1(),
                         )
-                        .child(
-                            field(t!("add_column.type").into_owned(), "ac-type", &type_in).flex_1(),
-                        ),
+                        .child(type_field),
                 )
                 .child(field(
                     t!("add_column.default").into_owned(),
@@ -207,7 +550,7 @@ impl Locus {
                         .font_family(cx.theme().mono_font_family.clone())
                         .text_color(if built.is_ok() { t.tx1 } else { t.tx4 })
                         .whitespace_normal()
-                        .child(preview),
+                        .child(div().child(preview.clone()).test_text(preview)),
                 ),
             );
             let go = built.ok();
@@ -302,5 +645,340 @@ impl Locus {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::ui_tests::{frame, in_window, locus, text_named};
+    use gpui_kit::TestAppContext;
+    use gpui_kit::base::test_support::texts;
+    use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
+    use locus_core::connection::db::{
+        BatchBuilder, ColumnMeta, Driver, ErrorKind, Outcome, QueryControl, QueryEvent, QueryHandle,
+        QueryOptions, channel, finished,
+    };
+    use locus_core::connection::driver::DriverHandle;
+    use locus_core::connection::store::{DbKind, Env, SavedConnection};
+    use std::prelude::v1::test;
+    use std::sync::Arc;
+
+    fn block_on<F: std::future::Future>(fut: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("tokio runtime")
+            .block_on(fut)
+    }
+
+    struct NoopCtrl;
+    impl QueryControl for NoopCtrl {
+        fn cancel(&self) {}
+    }
+
+    enum StubReply {
+        Rows(Vec<(&'static str, &'static str)>),
+        Fail(&'static str),
+    }
+
+    struct StubDriver {
+        kind: DbKind,
+        reply: StubReply,
+    }
+
+    impl Driver for StubDriver {
+        fn kind(&self) -> &'static str {
+            match self.kind {
+                DbKind::Mysql => "mysql",
+                DbKind::Postgres => "postgres",
+                DbKind::Sqlite => "sqlite",
+                _ => "stub",
+            }
+        }
+
+        fn quote_identifier(&self, name: &str) -> String {
+            match self.kind {
+                DbKind::Mysql => format!("`{}`", name.replace('`', "``")),
+                _ => format!("\"{}\"", name.replace('"', "\"\"")),
+            }
+        }
+
+        fn query(&self, _: String, _: QueryOptions) -> QueryHandle {
+            match &self.reply {
+                StubReply::Fail(msg) => finished(Outcome::Failed(DbError::new(
+                    ErrorKind::Query,
+                    (*msg).to_string(),
+                ))),
+                StubReply::Rows(rows) => {
+                    let (sink, handle) = channel(8, Arc::new(NoopCtrl));
+                    let cols = vec![
+                        ColumnMeta {
+                            name: "nspname".into(),
+                            type_name: "name".into(),
+                            nullable: Some(false),
+                            origin: None,
+                        },
+                        ColumnMeta {
+                            name: "typname".into(),
+                            type_name: "name".into(),
+                            nullable: Some(false),
+                            origin: None,
+                        },
+                    ];
+                    let mut b = BatchBuilder::new(2);
+                    for (schema, name) in rows {
+                        b.push(Some(schema.as_bytes()));
+                        b.push(Some(name.as_bytes()));
+                        b.end_row();
+                    }
+                    let count = rows.len() as u64;
+                    let batch = b.finish();
+                    std::thread::spawn(move || {
+                        let _ = sink.blocking_send(QueryEvent::Started { session_id: 1 });
+                        let _ = sink.blocking_send(QueryEvent::Columns(cols));
+                        let _ = sink.blocking_send(QueryEvent::Batch(batch));
+                        let _ = sink.blocking_send(QueryEvent::Finished(Outcome::Done {
+                            rows: count,
+                        }));
+                    })
+                    .join()
+                    .unwrap();
+                    handle
+                }
+            }
+        }
+
+        fn kill_session(&self, _: u64) -> QueryHandle {
+            finished(Outcome::Done { rows: 0 })
+        }
+    }
+
+    fn conn(id: &str, kind: DbKind) -> SavedConnection {
+        SavedConnection {
+            kind,
+            id: id.into(),
+            name: id.into(),
+            host: "127.0.0.1".into(),
+            port: 3306,
+            user: "u".into(),
+            database: Some("db".into()),
+            tls: Default::default(),
+            allow_legacy_certs: false,
+            color: None,
+            icon: None,
+            env: Env::Dev,
+            read_only: false,
+            ssh: None,
+            mcp: None,
+        }
+    }
+
+    #[test]
+    fn fetch_pg_user_types_qualifies_other_schemas_and_keeps_same_schema_plain() {
+        let driver = DriverHandle::from_driver(
+            DbKind::Postgres,
+            StubDriver {
+                kind: DbKind::Postgres,
+                reply: StubReply::Rows(vec![
+                    ("public", "mood"),
+                    ("public", "MyEnum"),
+                    ("billing", "currency"),
+                ]),
+            },
+        );
+        let got = block_on(fetch_pg_user_types(&driver, "public"));
+        assert_eq!(
+            got,
+            vec!["mood", r#""MyEnum""#, r#""billing"."currency""#]
+        );
+    }
+
+    #[test]
+    fn fetch_pg_user_types_returns_empty_on_query_error() {
+        let driver = DriverHandle::from_driver(
+            DbKind::Postgres,
+            StubDriver {
+                kind: DbKind::Postgres,
+                reply: StubReply::Fail("permission denied"),
+            },
+        );
+        let got = block_on(fetch_pg_user_types(&driver, "public"));
+        assert!(got.is_empty());
+    }
+
+    #[gpui_kit::test]
+    fn type_picker_filters_selects_and_allows_custom_text(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![conn("m1", DbKind::Mysql)],
+            &["m1"],
+            Some("m1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                *l.pool.slot("m1").try_lock().unwrap() = Some(Arc::new(DriverHandle::from_driver(
+                    DbKind::Mysql,
+                    StubDriver {
+                        kind: DbKind::Mysql,
+                        reply: StubReply::Rows(vec![]),
+                    },
+                )));
+                l.open_structure("m1".into(), "shop".into(), "items".into(), window, cx);
+                let tab = l.active_tab(cx).clone();
+                l.open_add_column(tab, window, cx);
+            });
+        });
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+
+        // Default type is prefilled; OK disabled until column name is entered.
+        in_window(cx, h, |w, cx| {
+            assert_eq!(w.find("ac-type").value(), Some("VARCHAR(255)"));
+            assert_eq!(w.find("ac-ok").disabled(), Some(true));
+            w.input("price", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert_ne!(w.find("ac-ok").disabled(), Some(true));
+            assert!(
+                !text_named(w, "ALTER TABLE `shop`.`items` ADD COLUMN `price` VARCHAR(255) NULL;")
+                    .is_empty(),
+                "preview shows default MySQL statement"
+            );
+            // Open filterable type dropdown, type "dec", and press Enter to pick DECIMAL(10,2).
+            w.click("ac-type-drop", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(w.try_find("ac-type-menu").is_some(), "dropdown opened");
+            w.input("dec", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            w.press("enter", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(
+                w.try_find("ac-type-menu").is_none(),
+                "dropdown closed after picking"
+            );
+            assert_eq!(w.find("ac-type").value(), Some("DECIMAL(10,2)"));
+            assert!(
+                !text_named(w, "ALTER TABLE `shop`.`items` ADD COLUMN `price` DECIMAL(10,2) NULL;")
+                    .is_empty(),
+                "preview updated from picked type"
+            );
+
+            // Free text: edit the type directly to numeric(12,4).
+            let ty = w.find("ac-type").bounds().center();
+            w.pointer_down(ty, MouseButton::Left, cx);
+            w.pointer_up(ty, MouseButton::Left, cx);
+            w.press("ctrl-a", cx);
+            w.input("numeric(12,4)", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert_eq!(w.find("ac-type").value(), Some("numeric(12,4)"));
+            assert_ne!(w.find("ac-ok").disabled(), Some(true));
+            assert!(
+                !text_named(w, "ALTER TABLE `shop`.`items` ADD COLUMN `price` numeric(12,4) NULL;")
+                    .is_empty(),
+                "preview accepts custom free-text type"
+            );
+
+            // Pressing Escape while the dropdown is open closes only the dropdown,
+            // keeping the dialog and custom text intact.
+            w.click("ac-type-drop", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(w.try_find("ac-type-menu").is_some());
+            w.press("escape", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(w.try_find("ac-type-menu").is_none(), "dropdown closed");
+            assert!(w.try_find("ac-ok").is_some(), "dialog stays open");
+            assert_eq!(w.find("ac-type").value(), Some("numeric(12,4)"));
+
+            // Clearing the type disables OK.
+            let ty = w.find("ac-type").bounds().center();
+            w.pointer_down(ty, MouseButton::Left, cx);
+            w.pointer_up(ty, MouseButton::Left, cx);
+            w.press("ctrl-a", cx);
+            w.press("backspace", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, _| {
+            assert_eq!(w.find("ac-ok").disabled(), Some(true));
+            let need_ty = t!("add_column.need_type");
+            assert!(
+                texts(w).iter().any(|t| t.visible() && t.text() == need_ty.as_ref()),
+                "preview shows need_type validation"
+            );
+        });
+    }
+
+    #[gpui_kit::test]
+    fn postgres_dialog_loads_user_defined_types_async(cx: &mut TestAppContext) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![conn("p1", DbKind::Postgres)],
+            &["p1"],
+            Some("p1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                *l.pool.slot("p1").try_lock().unwrap() = Some(Arc::new(DriverHandle::from_driver(
+                    DbKind::Postgres,
+                    StubDriver {
+                        kind: DbKind::Postgres,
+                        reply: StubReply::Rows(vec![
+                            ("public", "mood"),
+                            ("billing", "currency"),
+                        ]),
+                    },
+                )));
+                l.open_structure("p1".into(), "public".into(), "orders".into(), window, cx);
+                let tab = l.active_tab(cx).clone();
+                l.open_add_column(tab, window, cx);
+            });
+        });
+        for _ in 0..4 {
+            frame(cx, h);
+        }
+        in_window(cx, h, |w, cx| {
+            assert_eq!(w.find("ac-type").value(), Some("varchar(255)"));
+            w.input("cur", cx);
+            w.click("ac-type-drop", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(w.try_find("ac-type-menu").is_some());
+            w.input("currency", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            w.press("enter", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, _| {
+            assert_eq!(
+                w.find("ac-type").value(),
+                Some(r#""billing"."currency""#)
+            );
+            assert!(
+                !text_named(
+                    w,
+                    r#"ALTER TABLE "public"."orders" ADD COLUMN "cur" "billing"."currency";"#
+                )
+                .is_empty(),
+                "preview uses schema-qualified Postgres user-defined type"
+            );
+        });
     }
 }

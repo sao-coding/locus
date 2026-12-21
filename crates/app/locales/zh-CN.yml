@@ -1682,6 +1682,10 @@ add_column:
   title: "添加字段到 %{table}"
   name: 名称
   type: 类型
+  type_pick: 选择数据类型
+  type_search: 筛选类型…
+  type_empty: 没有匹配的类型
+  udt_tag: 自定义
   default: 默认值
   default_ph: "选填，SQL 表达式，例如 0 或 CURRENT_TIMESTAMP"
   nullable: 允许 NULL
