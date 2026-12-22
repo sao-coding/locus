@@ -20,10 +20,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-mod columns_editor;
+pub(crate) mod columns_editor;
 #[cfg(test)]
 mod tests;
-mod type_picker;
+pub(crate) mod type_picker;
 mod ui;
 
 /// Rows the catalog may return per section.

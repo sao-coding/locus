@@ -1020,7 +1020,9 @@ structure:
   ddl_failed: "DDL がありません：%{msg}"
   copy_ddl: コピー
   copied: DDL をコピーしました。
-  udt_tag: カスタム
+  type_sec_common: よく使う型
+  type_sec_extensions: 拡張機能
+  type_sec_database: このデータベース
   type_pick: データ型を選択
   type_search: 型を絞り込む…
   type_empty: 一致する型がありません

@@ -64,7 +64,7 @@ pub(crate) struct ColumnsEditor {
     pub(crate) orig: Option<Arc<TableStructure>>,
     pub(crate) rows: Vec<EditRow>,
     pub(crate) next_row_id: u64,
-    pub(crate) cached_udts: Option<Vec<String>>,
+    pub(crate) cached_udts: Option<Vec<super::type_picker::PickerEntry>>,
     pub(crate) udt_loading: bool,
     pub(crate) focused_cell: Option<(u64, ColField)>,
     pub(crate) editing: Option<ActiveCellEdit>,
@@ -711,5 +711,31 @@ mod tests {
             p_84.statements,
             vec!["ALTER TABLE `s`.`t` RENAME COLUMN `token` TO `token_v2`"]
         );
+    }
+
+    #[test]
+    fn postgres_short_names_and_equivalence_in_editor() {
+        let table = st(vec![
+            col("name", "character varying(255)"),
+            col("created_at", "timestamp(6) with time zone"),
+            col("mood", r#""sales"."mood""#),
+            col("mixed", r#""Mood""#),
+        ]);
+        let mut ed = ColumnsEditor::default();
+        ed.reseed(Dialect::Postgres, &table);
+        assert_eq!(ed.rows[0].col.type_sql, "varchar(255)");
+        assert_eq!(ed.rows[1].col.type_sql, "timestamptz(6)");
+        assert!(!ed.has_changes());
+
+        // Switching back to the long spelling or unquoted `sales.mood` stays a no-op.
+        ed.rows[0].col.type_sql = "character varying(255)".into();
+        ed.rows[1].col.type_sql = "timestamp(6) with time zone".into();
+        ed.rows[2].col.type_sql = "sales.mood".into();
+        assert!(!ed.has_changes());
+
+        // Changing `"Mood"` to `mood` is a real change.
+        ed.rows[3].col.type_sql = "mood".into();
+        assert!(ed.has_changes());
+        assert_eq!(ed.summary_counts(&ed.diff()), (0, 1, 0));
     }
 }

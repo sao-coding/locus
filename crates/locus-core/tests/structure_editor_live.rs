@@ -751,3 +751,132 @@ async fn postgres_17_structure_editor_live() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn postgres_17_extension_and_user_types_live() {
+    let Some((d, schema)) = connect_pg().await else {
+        return;
+    };
+    let quote = |n: &str| d.quote_identifier(n);
+    let table = "wb_test_se_ext_types";
+    let qtable = format!("{}.{}", quote(&schema), quote(table));
+
+    // Record which extensions already exist so cleanup only drops extensions this test created.
+    let pre_exts: std::collections::HashSet<String> =
+        query_rows(&*d, "SELECT extname::text FROM pg_extension")
+            .await
+            .into_iter()
+            .filter_map(|r| r.into_iter().next().flatten())
+            .collect();
+
+    let exts = ["citext", "hstore", "pg_trgm", "btree_gist"];
+    for ext in exts {
+        exec_all(
+            &*d,
+            &[format!("CREATE EXTENSION IF NOT EXISTS {}", quote(ext))],
+        )
+        .await;
+    }
+
+    exec_all(
+        &*d,
+        &[
+            format!("DROP TABLE IF EXISTS {qtable}"),
+            format!("DROP TYPE IF EXISTS {}.wb_se_ext_enum", quote(&schema)),
+            format!("DROP DOMAIN IF EXISTS {}.wb_se_ext_dom", quote(&schema)),
+            format!("DROP TYPE IF EXISTS {}.wb_se_ext_comp", quote(&schema)),
+            format!("DROP TYPE IF EXISTS {}.wb_se_ext_rng", quote(&schema)),
+            format!(
+                "CREATE TYPE {}.wb_se_ext_enum AS ENUM ('a', 'b')",
+                quote(&schema)
+            ),
+            format!(
+                "CREATE DOMAIN {}.wb_se_ext_dom AS text CHECK (char_length(VALUE) > 0)",
+                quote(&schema)
+            ),
+            format!(
+                "CREATE TYPE {}.wb_se_ext_comp AS (k text, v integer)",
+                quote(&schema)
+            ),
+            format!(
+                "CREATE TYPE {}.wb_se_ext_rng AS RANGE (SUBTYPE = int4)",
+                quote(&schema)
+            ),
+            format!("CREATE TABLE {qtable} (id integer PRIMARY KEY)"),
+        ],
+    )
+    .await;
+
+    let rows = query_rows(&*d, column_types::pg_user_types_sql()).await;
+    println!("[PG ext/udt] rows={rows:?}");
+
+    // Ensure index-internal opclass storage types are excluded.
+    let names: Vec<&str> = rows.iter().filter_map(|r| r.get(1)?.as_deref()).collect();
+    for internal in ["gtrgm", "ghstore", "ltree_gist", "intbig_gkey"] {
+        assert!(
+            !names.contains(&internal),
+            "unexpected internal type {internal} in {names:?}"
+        );
+    }
+    assert!(
+        !names.iter().any(|n| n.starts_with("gbtreekey")),
+        "unexpected gbtreekey* type in {names:?}"
+    );
+
+    // Check every expected extension and user-defined type is returned with the right kind/ext.
+    let expected = [
+        ("citext", "b", Some("citext")),
+        ("hstore", "b", Some("hstore")),
+        ("wb_se_ext_enum", "e", None),
+        ("wb_se_ext_dom", "d", None),
+        ("wb_se_ext_comp", "c", None),
+        ("wb_se_ext_rng", "r", None),
+    ];
+    for (i, (want_name, want_kind, want_ext)) in expected.iter().enumerate() {
+        let hit = rows
+            .iter()
+            .find(|r| r.get(1).and_then(|c| c.as_deref()) == Some(*want_name))
+            .unwrap_or_else(|| panic!("missing {want_name} in {rows:?}"));
+        let sch = hit[0].as_deref().unwrap();
+        let kind = hit[2].as_deref().unwrap();
+        let ext = hit[3].as_deref();
+        assert_eq!(kind, *want_kind, "{want_name} kind");
+        assert_eq!(ext, *want_ext, "{want_name} ext");
+
+        let ty_sql = column_types::format_pg_user_type(sch, want_name, &quote);
+        let stmts = locus_core::query::add_column::statements(
+            Dialect::Postgres,
+            &schema,
+            table,
+            &locus_core::query::add_column::NewColumn {
+                name: format!("col_{i}"),
+                type_sql: ty_sql,
+                nullable: true,
+                default_sql: String::new(),
+                comment: String::new(),
+                position: locus_core::query::add_column::Position::End,
+            },
+            &quote,
+        )
+        .unwrap();
+        exec_all(&*d, &stmts).await;
+    }
+
+    // Cleanup only what this test created.
+    exec_all(
+        &*d,
+        &[
+            format!("DROP TABLE IF EXISTS {qtable}"),
+            format!("DROP TYPE IF EXISTS {}.wb_se_ext_enum", quote(&schema)),
+            format!("DROP DOMAIN IF EXISTS {}.wb_se_ext_dom", quote(&schema)),
+            format!("DROP TYPE IF EXISTS {}.wb_se_ext_comp", quote(&schema)),
+            format!("DROP TYPE IF EXISTS {}.wb_se_ext_rng", quote(&schema)),
+        ],
+    )
+    .await;
+    for ext in exts.into_iter().rev() {
+        if !pre_exts.contains(ext) {
+            exec_all(&*d, &[format!("DROP EXTENSION IF EXISTS {}", quote(ext))]).await;
+        }
+    }
+}

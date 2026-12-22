@@ -1,39 +1,122 @@
 //! Reusable filterable data-type picker (`Input` + caret `Popover` `List`)
-//! with PostgreSQL user-defined types (enums & domains) loaded asynchronously.
+//! with PostgreSQL extension and user-defined types loaded asynchronously.
 
 use crate::shell::scale::*;
 use crate::shell::*;
-use gpui_kit::base::ElementExt as _;
+use gpui_kit::base::{ElementExt as _, TestTextExt as _};
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::ThemeStyled as _;
 use gpui_kit::component::list::{List, ListDelegate, ListEvent, ListItem, ListState};
 use gpui_kit::component::popover::Popover;
 use locus_core::connection::db::{Cell, Driver as _, Outcome, QueryEvent, QueryOptions};
 use locus_core::connection::driver::DriverHandle;
-use locus_core::query::column_types;
+use locus_core::query::{alter_columns, column_types};
 use locus_core::util::copyfmt::Dialect;
 use std::cell::Cell as StdCell;
 use std::rc::Rc;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PgTypeKind {
+    Base,
+    Composite,
+    Domain,
+    Enum,
+    Range,
+}
+
+impl PgTypeKind {
+    pub(crate) fn from_typtype(s: &str) -> Option<Self> {
+        match s.trim() {
+            "b" => Some(Self::Base),
+            "c" => Some(Self::Composite),
+            "d" => Some(Self::Domain),
+            "e" => Some(Self::Enum),
+            "r" => Some(Self::Range),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn tag(self) -> &'static str {
+        match self {
+            Self::Base => "base",
+            Self::Composite => "composite",
+            Self::Domain => "domain",
+            Self::Enum => "enum",
+            Self::Range => "range",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TypeSource {
+    Common,
+    Extension(String),
+    User(PgTypeKind),
+}
+
+impl TypeSource {
+    pub(crate) fn tag(&self) -> Option<String> {
+        match self {
+            Self::Common => None,
+            Self::Extension(name) => Some(name.clone()),
+            Self::User(kind) => Some(kind.tag().to_string()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PickerEntry {
     pub(crate) label: String,
-    pub(crate) is_udt: bool,
+    pub(crate) source: TypeSource,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PickerSection {
+    Common,
+    Extensions,
+    Database,
+}
+
+impl PickerSection {
+    fn header_key(self) -> &'static str {
+        match self {
+            Self::Common => "structure.type_sec_common",
+            Self::Extensions => "structure.type_sec_extensions",
+            Self::Database => "structure.type_sec_database",
+        }
+    }
+
+    fn slug(self) -> &'static str {
+        match self {
+            Self::Common => "common",
+            Self::Extensions => "extensions",
+            Self::Database => "database",
+        }
+    }
+
+    fn matches(self, source: &TypeSource) -> bool {
+        match self {
+            Self::Common => matches!(source, TypeSource::Common),
+            Self::Extensions => matches!(source, TypeSource::Extension(_)),
+            Self::Database => matches!(source, TypeSource::User(_)),
+        }
+    }
 }
 
 pub(crate) struct PickerListDelegate {
+    dialect: Dialect,
     all: Vec<PickerEntry>,
-    filtered: Vec<PickerEntry>,
+    filtered_sections: Vec<(PickerSection, Vec<PickerEntry>)>,
     pub(crate) query: String,
     selected_index: Option<IndexPath>,
     current_value: String,
     item_id: &'static str,
     empty_key: &'static str,
-    udt_tag_key: &'static str,
 }
 
 impl PickerListDelegate {
     pub(crate) fn new(
+        dialect: Dialect,
         items: impl IntoIterator<Item = impl Into<String>>,
         current_value: String,
         item_id: &'static str,
@@ -43,30 +126,28 @@ impl PickerListDelegate {
             .into_iter()
             .map(|s| PickerEntry {
                 label: s.into(),
-                is_udt: false,
+                source: TypeSource::Common,
             })
             .collect();
-        let filtered = all.clone();
-        Self {
+        let mut del = Self {
+            dialect,
             all,
-            filtered,
+            filtered_sections: Vec::new(),
             query: String::new(),
             selected_index: None,
             current_value,
             item_id,
             empty_key,
-            udt_tag_key: "structure.udt_tag",
-        }
+        };
+        del.apply_filter();
+        del
     }
 
-    pub(crate) fn set_user_types(&mut self, udts: Vec<String>) {
-        self.all.retain(|e| !e.is_udt);
+    pub(crate) fn set_user_types(&mut self, udts: Vec<PickerEntry>) {
+        self.all.retain(|e| matches!(e.source, TypeSource::Common));
         for u in udts {
-            if !self.all.iter().any(|e| e.label == u) {
-                self.all.push(PickerEntry {
-                    label: u,
-                    is_udt: true,
-                });
+            if !self.all.iter().any(|e| e.label == u.label) {
+                self.all.push(u);
             }
         }
         self.apply_filter();
@@ -76,22 +157,52 @@ impl PickerListDelegate {
         self.current_value = value;
     }
 
+    pub(crate) fn has_non_common(&self) -> bool {
+        self.all
+            .iter()
+            .any(|e| !matches!(e.source, TypeSource::Common))
+    }
+
     fn apply_filter(&mut self) {
-        if self.query.is_empty() {
-            self.filtered = self.all.clone();
-        } else {
-            let q = &self.query;
-            self.filtered = self
+        self.filtered_sections.clear();
+        let q = &self.query;
+        for sec in [
+            PickerSection::Common,
+            PickerSection::Extensions,
+            PickerSection::Database,
+        ] {
+            let items: Vec<PickerEntry> = self
                 .all
                 .iter()
-                .filter(|e| e.label.to_ascii_lowercase().contains(q))
+                .filter(|e| sec.matches(&e.source))
+                .filter(|e| q.is_empty() || e.label.to_ascii_lowercase().contains(q))
                 .cloned()
                 .collect();
+            if !items.is_empty() {
+                self.filtered_sections.push((sec, items));
+            }
         }
     }
 
     pub(crate) fn item(&self, ix: IndexPath) -> Option<&PickerEntry> {
-        self.filtered.get(ix.row)
+        self.filtered_sections
+            .get(ix.section)
+            .and_then(|(_, items)| items.get(ix.row))
+    }
+
+    pub(crate) fn first_index(&self) -> Option<IndexPath> {
+        self.filtered_sections
+            .first()
+            .filter(|(_, items)| !items.is_empty())
+            .map(|_| IndexPath::default())
+    }
+
+    fn is_entry_current(&self, entry: &PickerEntry, needle: &str) -> bool {
+        let trimmed = needle.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        alter_columns::same_column_type(self.dialect, &entry.label, trimmed)
     }
 
     fn position_of_value(&self, value: &str) -> Option<IndexPath> {
@@ -99,10 +210,12 @@ impl PickerListDelegate {
         if needle.is_empty() {
             return None;
         }
-        self.filtered
-            .iter()
-            .position(|e| e.label.eq_ignore_ascii_case(needle))
-            .map(|row| IndexPath::default().row(row))
+        for (section, (_, items)) in self.filtered_sections.iter().enumerate() {
+            if let Some(row) = items.iter().position(|e| self.is_entry_current(e, needle)) {
+                return Some(IndexPath::default().section(section).row(row));
+            }
+        }
+        None
     }
 }
 
@@ -120,8 +233,47 @@ impl ListDelegate for PickerListDelegate {
         Task::ready(())
     }
 
+    fn sections_count(&self, _cx: &App) -> usize {
+        self.filtered_sections.len().max(1)
+    }
+
     fn items_count(&self, section: usize, _cx: &App) -> usize {
-        if section == 0 { self.filtered.len() } else { 0 }
+        self.filtered_sections
+            .get(section)
+            .map_or(0, |(_, items)| items.len())
+    }
+
+    fn render_section_header(
+        &mut self,
+        section: usize,
+        _window: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<impl IntoElement> {
+        if !self.has_non_common() {
+            return None;
+        }
+        let (sec, _) = self.filtered_sections.get(section)?;
+        let t = crate::shell::theme::tokens(cx);
+        let title = t!(sec.header_key()).to_string();
+        Some(
+            div()
+                .id(SharedString::from(format!("st-type-sec-{}", sec.slug())))
+                .test_support()
+                .w_full()
+                .h(px(24.))
+                .px(px(S4))
+                .flex()
+                .items_center()
+                .text_size(px(TX_XS))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(t.tx3)
+                .child(
+                    div()
+                        .whitespace_nowrap()
+                        .child(title.clone())
+                        .test_text(title),
+                ),
+        )
     }
 
     fn render_item(
@@ -130,35 +282,73 @@ impl ListDelegate for PickerListDelegate {
         _window: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<Self::Item> {
-        let entry = self.filtered.get(ix.row)?;
-        let is_current = entry.label.eq_ignore_ascii_case(self.current_value.trim());
+        let entry = self
+            .filtered_sections
+            .get(ix.section)
+            .and_then(|(_, items)| items.get(ix.row))?;
+        let is_current = self.is_entry_current(entry, &self.current_value);
         let t = crate::shell::theme::tokens(cx);
         let mono = cx.theme().mono_font_family.clone();
         let tag_color = t.tx3;
-        let tag_key = self.udt_tag_key;
+        let tag_text = entry.source.tag();
+        let item_id = SharedString::from(format!("{}-{}-{}", self.item_id, ix.section, ix.row));
+        let tag_id = SharedString::from(format!("{}-tag-{}-{}", self.item_id, ix.section, ix.row));
+        let label_id =
+            SharedString::from(format!("{}-label-{}-{}", self.item_id, ix.section, ix.row));
         Some(
-            ListItem::new((self.item_id, ix.row))
+            ListItem::new(item_id)
                 .accessibility_label(entry.label.clone())
-                .check_icon(IconName::Check)
                 .confirmed(is_current)
                 .rounded(px(R_SM))
                 .py(px(S2))
                 .px(px(S4))
                 .child(
-                    div()
-                        .font_family(mono)
-                        .text_size(px(TX_SM))
-                        .truncate()
-                        .child(entry.label.clone()),
-                )
-                .when(entry.is_udt, |item| {
-                    item.suffix(move |_, _| {
-                        div()
-                            .text_size(px(TX_XS))
-                            .text_color(tag_color)
-                            .child(t!(tag_key).to_string())
-                    })
-                }),
+                    h_flex()
+                        .w_full()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .items_center()
+                        .gap(px(S2))
+                        .child(
+                            div()
+                                .id(label_id)
+                                .test_support()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .font_family(mono)
+                                .text_size(px(TX_SM))
+                                .truncate()
+                                .child(entry.label.clone())
+                                .test_text(entry.label.clone()),
+                        )
+                        .when_some(tag_text, |row, tag| {
+                            row.child(
+                                div()
+                                    .id(tag_id)
+                                    .test_support()
+                                    .flex_none()
+                                    .text_size(px(TX_XS))
+                                    .text_color(tag_color)
+                                    .child(tag.clone())
+                                    .test_text(tag),
+                            )
+                        })
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(14.))
+                                .h(px(14.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(is_current, |slot| {
+                                    slot.child(
+                                        Icon::new(IconName::Check).size(px(12.)).text_color(t.tx3),
+                                    )
+                                }),
+                        ),
+                ),
         )
     }
 
@@ -203,7 +393,7 @@ pub(crate) fn sync_picker_list(
         let match_ix = list
             .delegate()
             .position_of_value(current)
-            .or_else(|| (!list.delegate().filtered.is_empty()).then(IndexPath::default));
+            .or_else(|| list.delegate().first_index());
         list.set_selected_index(match_ix, window, cx);
         if let Some(ix) = match_ix {
             list.scroll_to_item(ix, ScrollStrategy::Center, window, cx);
@@ -219,31 +409,45 @@ fn cell_text(cell: Cell<'_>) -> Option<std::borrow::Cow<'_, str>> {
     }
 }
 
-/// Queries PostgreSQL user-defined enum/domain types once (best effort).
-pub(crate) async fn fetch_pg_user_types(driver: &DriverHandle) -> Vec<String> {
+/// Queries PostgreSQL extension and user-defined types once (best effort).
+pub(crate) async fn fetch_pg_user_types(driver: &DriverHandle) -> Vec<PickerEntry> {
     let mut h = driver.query(
         column_types::pg_user_types_sql().to_string(),
         QueryOptions::default(),
     );
-    let mut out = Vec::new();
+    let mut out: Vec<PickerEntry> = Vec::new();
     while let Some(ev) = h.next().await {
         match ev {
             QueryEvent::Batch(b) => {
-                if b.columns() < 2 {
+                if b.columns() < 4 {
                     continue;
                 }
                 for row in 0..b.rows() {
-                    let (Some(schema), Some(name)) =
-                        (cell_text(b.cell(row, 0)), cell_text(b.cell(row, 1)))
-                    else {
+                    let (Some(schema), Some(name), Some(typtype)) = (
+                        cell_text(b.cell(row, 0)),
+                        cell_text(b.cell(row, 1)),
+                        cell_text(b.cell(row, 2)),
+                    ) else {
                         continue;
+                    };
+                    let kind =
+                        PgTypeKind::from_typtype(typtype.as_ref()).unwrap_or(PgTypeKind::Base);
+                    let ext = cell_text(b.cell(row, 3))
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty());
+                    let source = match ext {
+                        Some(extname) => TypeSource::Extension(extname),
+                        None => TypeSource::User(kind),
                     };
                     let formatted =
                         column_types::format_pg_user_type(schema.as_ref(), name.as_ref(), &|n| {
                             driver.quote_identifier(n)
                         });
-                    if !out.contains(&formatted) {
-                        out.push(formatted);
+                    if !out.iter().any(|e| e.label == formatted) {
+                        out.push(PickerEntry {
+                            label: formatted,
+                            source,
+                        });
                     }
                 }
             }
@@ -270,7 +474,7 @@ impl TypePickerState {
     pub(crate) fn new(
         dialect: Dialect,
         initial: &str,
-        cached_udts: Option<&[String]>,
+        cached_udts: Option<&[PickerEntry]>,
         item_id: &'static str,
         empty_key: &'static str,
         on_pick: Option<Rc<dyn Fn(&str, &mut Window, &mut App)>>,
@@ -281,6 +485,7 @@ impl TypePickerState {
         let input = cx.new(|cx| InputState::new(window, cx).default_value(initial_owned.clone()));
         let list = cx.new(|cx| {
             let mut del = PickerListDelegate::new(
+                dialect,
                 column_types::common_types(dialect).iter().copied(),
                 initial_owned,
                 item_id,
@@ -449,7 +654,14 @@ mod tests {
     }
 
     enum StubReply {
-        Rows(Vec<(&'static [u8], &'static [u8])>),
+        Rows(
+            Vec<(
+                &'static [u8],
+                &'static [u8],
+                &'static [u8],
+                Option<&'static [u8]>,
+            )>,
+        ),
         Fail(&'static str),
     }
 
@@ -487,11 +699,25 @@ mod tests {
                             nullable: Some(false),
                             origin: None,
                         },
+                        ColumnMeta {
+                            name: "typtype".into(),
+                            type_name: "char".into(),
+                            nullable: Some(false),
+                            origin: None,
+                        },
+                        ColumnMeta {
+                            name: "extname".into(),
+                            type_name: "name".into(),
+                            nullable: Some(true),
+                            origin: None,
+                        },
                     ];
-                    let mut b = BatchBuilder::new(2);
-                    for (schema, name) in rows {
+                    let mut b = BatchBuilder::new(4);
+                    for (schema, name, typtype, ext) in rows {
                         b.push(Some(schema));
                         b.push(Some(name));
+                        b.push(Some(typtype));
+                        b.push(*ext);
                         b.end_row();
                     }
                     let count = rows.len() as u64;
@@ -516,17 +742,19 @@ mod tests {
     }
 
     #[test]
-    fn fetch_pg_user_types_qualifies_non_public_schemas_quotes_reserved_and_decodes_bytes() {
+    fn fetch_pg_user_types_qualifies_decodes_tags_extensions_and_user_kinds() {
         let driver = DriverHandle::from_driver(
             DbKind::Postgres,
             StubDriver {
                 reply: StubReply::Rows(vec![
-                    (b"public", b"mood"),
-                    (b"public", b"user"),
-                    (b"public", b"MyEnum"),
-                    (b"sales", b"mood"),
-                    (b"billing", b"currency"),
-                    (b"public", b"raw\xfftype"),
+                    (b"public", b"citext", b"b", Some(b"citext")),
+                    (b"public", b"hstore", b"b", Some(b"hstore")),
+                    (b"public", b"mood", b"e", None),
+                    (b"public", b"user", b"d", None),
+                    (b"public", b"MyEnum", b"e", None),
+                    (b"sales", b"mood", b"c", None),
+                    (b"billing", b"currency", b"r", None),
+                    (b"public", b"raw\xfftype", b"b", None),
                 ]),
             },
         );
@@ -534,12 +762,38 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                "mood",
-                r#""user""#,
-                r#""MyEnum""#,
-                r#""sales"."mood""#,
-                r#""billing"."currency""#,
-                "\"raw\u{FFFD}type\"",
+                PickerEntry {
+                    label: "citext".into(),
+                    source: TypeSource::Extension("citext".into()),
+                },
+                PickerEntry {
+                    label: "hstore".into(),
+                    source: TypeSource::Extension("hstore".into()),
+                },
+                PickerEntry {
+                    label: "mood".into(),
+                    source: TypeSource::User(PgTypeKind::Enum),
+                },
+                PickerEntry {
+                    label: r#""user""#.into(),
+                    source: TypeSource::User(PgTypeKind::Domain),
+                },
+                PickerEntry {
+                    label: r#""MyEnum""#.into(),
+                    source: TypeSource::User(PgTypeKind::Enum),
+                },
+                PickerEntry {
+                    label: r#""sales"."mood""#.into(),
+                    source: TypeSource::User(PgTypeKind::Composite),
+                },
+                PickerEntry {
+                    label: r#""billing"."currency""#.into(),
+                    source: TypeSource::User(PgTypeKind::Range),
+                },
+                PickerEntry {
+                    label: "\"raw\u{FFFD}type\"".into(),
+                    source: TypeSource::User(PgTypeKind::Base),
+                },
             ]
         );
     }
@@ -554,5 +808,84 @@ mod tests {
         );
         let got = block_on(fetch_pg_user_types(&driver));
         assert!(got.is_empty());
+    }
+
+    #[test]
+    fn delegate_groups_filters_hides_empty_sections_and_matches_pg_equivalences() {
+        let mut del = PickerListDelegate::new(
+            Dialect::Postgres,
+            ["varchar(255)", "text", "timestamptz"],
+            "character varying(255)".into(),
+            "it",
+            "structure.type_empty",
+        );
+        assert!(!del.has_non_common());
+        assert_eq!(del.filtered_sections.len(), 1);
+        assert_eq!(del.filtered_sections[0].0, PickerSection::Common);
+
+        del.set_user_types(vec![
+            PickerEntry {
+                label: "citext".into(),
+                source: TypeSource::Extension("citext".into()),
+            },
+            PickerEntry {
+                label: "mood".into(),
+                source: TypeSource::User(PgTypeKind::Enum),
+            },
+            PickerEntry {
+                label: r#""sales"."mood""#.into(),
+                source: TypeSource::User(PgTypeKind::Composite),
+            },
+            PickerEntry {
+                label: r#""Mood""#.into(),
+                source: TypeSource::User(PgTypeKind::Domain),
+            },
+        ]);
+        assert!(del.has_non_common());
+        assert_eq!(del.filtered_sections.len(), 3);
+        assert_eq!(del.filtered_sections[0].0, PickerSection::Common);
+        assert_eq!(del.filtered_sections[1].0, PickerSection::Extensions);
+        assert_eq!(del.filtered_sections[2].0, PickerSection::Database);
+
+        // Tags
+        assert_eq!(TypeSource::Common.tag(), None);
+        assert_eq!(
+            TypeSource::Extension("citext".into()).tag().as_deref(),
+            Some("citext")
+        );
+        assert_eq!(
+            TypeSource::User(PgTypeKind::Composite).tag().as_deref(),
+            Some("composite")
+        );
+
+        // Check/scroll matching treats long PG spelling and redundant quotes as equal.
+        assert_eq!(
+            del.position_of_value("character varying(255)"),
+            Some(IndexPath::default().section(0).row(0))
+        );
+        assert_eq!(
+            del.position_of_value("sales.mood"),
+            Some(IndexPath::default().section(2).row(1))
+        );
+        // `"Mood"` stays distinct from unquoted `mood`.
+        assert_eq!(
+            del.position_of_value(r#""Mood""#),
+            Some(IndexPath::default().section(2).row(2))
+        );
+        assert_eq!(
+            del.position_of_value("mood"),
+            Some(IndexPath::default().section(2).row(0))
+        );
+
+        // Filtering hides empty sections (`Common` and `Database` hidden when filtering `"citext"`).
+        del.query = "citext".into();
+        del.apply_filter();
+        assert_eq!(del.filtered_sections.len(), 1);
+        assert_eq!(del.filtered_sections[0].0, PickerSection::Extensions);
+
+        // Empty query shows all 3 sections again.
+        del.query.clear();
+        del.apply_filter();
+        assert_eq!(del.filtered_sections.len(), 3);
     }
 }

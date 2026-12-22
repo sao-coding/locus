@@ -1021,7 +1021,9 @@ structure:
   ddl_failed: "沒有 DDL：%{msg}"
   copy_ddl: 複製
   copied: 已複製 DDL。
-  udt_tag: 自訂
+  type_sec_common: 常用型別
+  type_sec_extensions: 擴充功能
+  type_sec_database: 此資料庫
   type_pick: 選擇資料型別
   type_search: 篩選型別…
   type_empty: 沒有符合的型別

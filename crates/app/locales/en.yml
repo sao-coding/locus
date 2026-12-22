@@ -1020,7 +1020,9 @@ structure:
   ddl_failed: "No DDL: %{msg}"
   copy_ddl: Copy
   copied: DDL copied.
-  udt_tag: custom
+  type_sec_common: Common
+  type_sec_extensions: Extensions
+  type_sec_database: This database
   type_pick: Choose a data type
   type_search: Filter types…
   type_empty: No matching types

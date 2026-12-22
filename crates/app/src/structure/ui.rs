@@ -489,7 +489,7 @@ impl QueryTab {
         true
     }
 
-    fn start_structure_cell_edit(
+    pub(crate) fn start_structure_cell_edit(
         &mut self,
         row_id: u64,
         field: ColField,

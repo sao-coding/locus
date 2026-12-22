@@ -116,7 +116,7 @@ pub fn from_original(d: Dialect, flavor: MysqlFlavor, cols: &[StructColumn]) -> 
         .map(|c| EditColumn {
             origin: Some(c.name.clone()),
             name: c.name.clone(),
-            type_sql: c.type_name.clone(),
+            type_sql: display_type_for_dialect(d, &c.type_name),
             nullable: c.nullable,
             default_sql: seed_default(
                 d,
@@ -129,6 +129,23 @@ pub fn from_original(d: Dialect, flavor: MysqlFlavor, cols: &[StructColumn]) -> 
             deleted: false,
         })
         .collect()
+}
+
+fn display_type_for_dialect(d: Dialect, ty: &str) -> String {
+    if d == Dialect::Postgres {
+        super::column_types::shorten_pg_type(ty)
+    } else {
+        ty.to_string()
+    }
+}
+
+/// Compares two column type expressions under dialect `d`'s equivalence rules.
+pub fn same_column_type(d: Dialect, a: &str, b: &str) -> bool {
+    if d == Dialect::Postgres {
+        super::column_types::same_pg_type(a, b)
+    } else {
+        same_sql(a, b)
+    }
 }
 
 /// Validation failure on edited columns before generating SQL.
@@ -737,8 +754,12 @@ impl ColumnDelta {
         let rename_from = (new_name != orig.name).then(|| orig.name.clone());
 
         let new_ty = edit.type_sql.trim();
-        let type_change = (!same_sql(&orig.type_name, new_ty))
-            .then(|| (orig.type_name.clone(), new_ty.to_string()));
+        let type_change = (!same_column_type(d, &orig.type_name, new_ty)).then(|| {
+            (
+                display_type_for_dialect(d, &orig.type_name),
+                new_ty.to_string(),
+            )
+        });
 
         let nullable_change = (edit.nullable != orig.nullable).then_some(edit.nullable);
 
@@ -3536,6 +3557,75 @@ mod tests {
         assert_eq!(
             p_move.statements,
             vec!["ALTER TABLE `s`.`t` CHANGE COLUMN `b` `b2` varchar(50) NULL FIRST"]
+        );
+    }
+
+    #[test]
+    fn postgres_short_names_and_equivalence_diff_and_plan() {
+        let cols = vec![
+            StructColumn {
+                default: Some("'hi'::character varying".into()),
+                ..orig("vc", "character varying(255)")
+            },
+            orig("ts", "timestamp(6) with time zone"),
+            orig("ch", "character(4)"),
+            orig("bare", "character"),
+            orig("vb", "bit varying(8)[]"),
+            orig("m", r#""sales"."mood""#),
+            orig("qm", r#""Mood""#),
+        ];
+
+        let mut e = from_original(Dialect::Postgres, MysqlFlavor::Mysql, &cols);
+        assert_eq!(e[0].type_sql, "varchar(255)");
+        assert_eq!(e[0].default_sql.as_deref(), Some("'hi'::character varying"));
+        assert_eq!(e[1].type_sql, "timestamptz(6)");
+        assert_eq!(e[2].type_sql, "char(4)");
+        assert_eq!(e[3].type_sql, "character");
+        assert_eq!(e[4].type_sql, "varbit(8)[]");
+        assert_eq!(e[5].type_sql, r#""sales"."mood""#);
+        assert_eq!(e[6].type_sql, r#""Mood""#);
+
+        // Unmodified seeded rows produce no diff or plan.
+        assert!(diff(Dialect::Postgres, MysqlFlavor::Mysql, &cols, &e).is_empty());
+
+        // Switching to long spellings or redundant-quote removal is also a no-op.
+        e[0].type_sql = "character varying(255)".into();
+        e[1].type_sql = "TIMESTAMP(6) WITH TIME ZONE".into();
+        e[2].type_sql = "character(4)".into();
+        e[4].type_sql = "bit varying(8)[]".into();
+        e[5].type_sql = "sales.mood".into();
+        let p_noop = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
+        assert!(p_noop.statements.is_empty(), "{:?}", p_noop.statements);
+
+        // Quoted mixed-case `"Mood"` vs unquoted `mood` IS a real type change.
+        e[6].type_sql = "mood".into();
+        // Real type change using a long spelling keeps what the user typed.
+        e[3].type_sql = "character varying(120)".into();
+        let p_real = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
+        assert_eq!(
+            p_real.statements,
+            vec![
+                r#"ALTER TABLE "public"."t" ALTER COLUMN "bare" TYPE character varying(120)"#,
+                r#"ALTER TABLE "public"."t" ALTER COLUMN "qm" TYPE mood"#,
+            ]
         );
     }
 }
