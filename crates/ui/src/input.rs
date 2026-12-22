@@ -219,8 +219,7 @@ mod tests {
         }
         let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut found = Vec::new();
-        let drawn_by = ["app"];
-        for name in drawn_by {
+        for name in ["app", "er-diagram"] {
             let mut files = 0;
             scan(&crates.join(name).join("src"), &mut files, &mut found);
             assert!(files > 0, "no source files in {name}");
