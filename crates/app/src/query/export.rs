@@ -7,8 +7,9 @@ use crate::query::tab::QueryTab;
 use crate::results::ui::dialect_of;
 use crate::shell::PopDialog;
 use crate::shell::scale::*;
+use crate::ui::input;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -286,7 +287,7 @@ impl ExportForm {
                                         .text_color(t.tx2)
                                         .child(t!("exp2.table_name").into_owned()),
                                 )
-                                .child(Input::new(&self.table)),
+                                .child(input::field(&self.table)),
                         )
                         .child(
                             v_flex()
@@ -298,7 +299,7 @@ impl ExportForm {
                                         .text_color(t.tx2)
                                         .child(t!("exp2.batch_rows").into_owned()),
                                 )
-                                .child(Input::new(&self.batch)),
+                                .child(input::field(&self.batch)),
                         ),
                 );
             }

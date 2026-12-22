@@ -46,7 +46,7 @@ pub(crate) use crate::query::tab::{QueryTab, RunMode, TabEvent};
 pub(crate) use crate::ui::menu::{
     ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem,
 };
-pub(crate) use gpui_kit::component::input::{Input, InputEvent, InputState};
+pub(crate) use gpui_kit::component::input::{InputEvent, InputState};
 pub(crate) use gpui_kit::component::resizable::{
     ResizableState, h_resizable, resizable_panel, v_resizable,
 };
