@@ -903,6 +903,7 @@ routines:
   open_error: "Could not read the source: %{msg}"
   empty: "Nothing to save: the editor is empty."
   no_errors: "No compile errors. Compile sends the whole text as one CREATE OR REPLACE."
+  invalid_hint: "This object is INVALID on the server. Compile it to see the errors."
   save_hint: "Save to database sends the whole text as one statement."
   errors_title: "%{n} compile messages (click one to go to its line)"
   compiled_ok: "Compiled: VALID"

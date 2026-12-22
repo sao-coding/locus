@@ -218,6 +218,7 @@ mod tests {
                 let p = parts(&sql);
                 assert_eq!(p.len(), if two { 2 } else { 1 }, "{db:?} {kind:?}: {p:#?}");
                 for s in &p {
+                    assert!(!s.contains("DELIMITER"), "{db:?} {kind:?}: {s}");
                     assert!(s.starts_with("CREATE "), "{db:?} {kind:?}: {s}");
                     assert!(s.contains("app"), "in the schema: {s}");
                 }

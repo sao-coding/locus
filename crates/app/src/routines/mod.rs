@@ -409,7 +409,11 @@ impl QueryTab {
                         .into_any_element(),
                 );
             }
-            let text = if src.dialect_is_oracle() {
+            let invalid = src.status.get(&src.part).is_some_and(|s| s != "VALID");
+            let text = if invalid {
+                // Broken before this tab compiled it: its errors were not read.
+                t!("routines.invalid_hint")
+            } else if src.dialect_is_oracle() {
                 t!("routines.no_errors")
             } else {
                 t!("routines.save_hint")

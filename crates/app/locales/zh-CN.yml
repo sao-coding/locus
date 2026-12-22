@@ -904,6 +904,7 @@ routines:
   open_error: "无法读取源码：%{msg}"
   empty: "没有可保存的内容：编辑器是空的。"
   no_errors: "没有编译错误。编译会把整段文字当作一条 CREATE OR REPLACE 发送。"
+  invalid_hint: "此对象在服务器上的状态为 INVALID。编译后可查看错误。"
   save_hint: "保存到数据库会把整段文字当作一条语句发送。"
   errors_title: "%{n} 条编译消息（点一下跳到该行）"
   compiled_ok: "已编译：VALID"

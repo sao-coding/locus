@@ -903,6 +903,7 @@ routines:
   open_error: "ソースを読み取れませんでした：%{msg}"
   empty: "保存するものがありません：エディターが空です。"
   no_errors: "コンパイルエラーはありません。コンパイルは、テキスト全体を 1 つの CREATE OR REPLACE として送信します。"
+  invalid_hint: "このオブジェクトはサーバー上で INVALID です。コンパイルするとエラーが表示されます。"
   save_hint: "データベースに保存は、テキスト全体を 1 つの文として送信します。"
   errors_title: "コンパイルメッセージ %{n} 件（クリックで該当行へ移動）"
   compiled_ok: "コンパイル完了：VALID"
