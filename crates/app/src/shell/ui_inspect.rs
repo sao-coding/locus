@@ -1615,8 +1615,10 @@ mod tests {
         );
         in_window(cx, h, |window, cx| {
             view.update(cx, |l, cx| {
-                *l.pool.slot("d1").try_lock().unwrap() =
-                    Some(Arc::new(DriverHandle::from_driver(DbKind::Sqlite, StubDriver)));
+                *l.pool.slot("d1").try_lock().unwrap() = Some(Arc::new(DriverHandle::from_driver(
+                    DbKind::Sqlite,
+                    StubDriver,
+                )));
                 l.open_structure("d1".into(), "main".into(), "users".into(), window, cx);
                 let tab = l.active_tab(cx).clone();
                 l.open_add_column(tab, window, cx);
@@ -1634,7 +1636,15 @@ mod tests {
             let drop = bounds(w, "ac-type-drop");
             let preview = bounds(w, "ac-preview");
             let ok = bounds(w, "ac-ok");
-            assert_right_aligned(&[("row", row), ("picker", picker), ("preview", preview), ("ok", ok)], 0.5);
+            assert_right_aligned(
+                &[
+                    ("row", row),
+                    ("picker", picker),
+                    ("preview", preview),
+                    ("ok", ok),
+                ],
+                0.5,
+            );
             assert_v_centers_aligned(&[("picker", picker), ("drop", drop)], 0.5);
             assert_eq!(f32::from(drop.size.height), 28.);
             assert_eq!(f32::from(drop.size.width), 28.);
@@ -1698,8 +1708,10 @@ mod tests {
         let (h, view) = locus(cx, 1300., vec![mysql], &["m1"], Some("m1"));
         in_window(cx, h, |window, cx| {
             view.update(cx, |l, cx| {
-                *l.pool.slot("m1").try_lock().unwrap() =
-                    Some(Arc::new(DriverHandle::from_driver(DbKind::Mysql, MysqlStub)));
+                *l.pool.slot("m1").try_lock().unwrap() = Some(Arc::new(DriverHandle::from_driver(
+                    DbKind::Mysql,
+                    MysqlStub,
+                )));
                 l.open_structure("m1".into(), "shop".into(), "items".into(), window, cx);
                 let tab = l.active_tab(cx).clone();
                 tab.update(cx, |t, _| {
@@ -1764,7 +1776,10 @@ mod tests {
             assert_buttons_clean(w, "sweep-add-column-after-menu");
             let after = bounds(w, "ac-after");
             let menu = bounds(w, "ac-after-menu");
-            assert!(menu.top() >= after.bottom(), "after menu opens below trigger");
+            assert!(
+                menu.top() >= after.bottom(),
+                "after menu opens below trigger"
+            );
             assert_left_aligned(&[("after", after), ("menu", menu)], 1.0);
             assert_right_aligned(&[("after", after), ("menu", menu)], 1.0);
         });

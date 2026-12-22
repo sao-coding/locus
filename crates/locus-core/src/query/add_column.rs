@@ -226,7 +226,9 @@ mod tests {
         };
         assert_eq!(
             statements(Dialect::Mysql, "shop", "items", &c, &backtick).unwrap(),
-            vec!["ALTER TABLE `shop`.`items` ADD COLUMN `note` text NULL COMMENT 'line 1\nit''s line 2'"]
+            vec![
+                "ALTER TABLE `shop`.`items` ADD COLUMN `note` text NULL COMMENT 'line 1\nit''s line 2'"
+            ]
         );
         assert_eq!(
             statements(Dialect::Postgres, "public", "t", &c, &dquote).unwrap(),

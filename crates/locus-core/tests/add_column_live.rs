@@ -182,16 +182,26 @@ async fn mysql_statements_and_structure() {
         server_version(&d, "SELECT VERSION()").await
     );
     let table = "live_ac_stmt_t";
-    let qual = format!("{}.{}", d.quote_identifier(&schema), d.quote_identifier(table));
+    let qual = format!(
+        "{}.{}",
+        d.quote_identifier(&schema),
+        d.quote_identifier(table)
+    );
     let quote = |n: &str| d.quote_identifier(n);
 
     exec_ok(&d, &format!("DROP TABLE IF EXISTS {qual}")).await;
     exec_ok(
         &d,
-        &format!("CREATE TABLE {qual} (id INT PRIMARY KEY, name VARCHAR(64) NOT NULL) ENGINE=InnoDB"),
+        &format!(
+            "CREATE TABLE {qual} (id INT PRIMARY KEY, name VARCHAR(64) NOT NULL) ENGINE=InnoDB"
+        ),
     )
     .await;
-    exec_ok(&d, &format!("INSERT INTO {qual} (id, name) VALUES (1, 'row1'), (2, 'row2')")).await;
+    exec_ok(
+        &d,
+        &format!("INSERT INTO {qual} (id, name) VALUES (1, 'row1'), (2, 'row2')"),
+    )
+    .await;
 
     // 1. NOT NULL with DEFAULT on table with existing rows
     let stmts = ac::statements(
@@ -306,7 +316,9 @@ async fn mysql_statements_and_structure() {
     let names: Vec<&str> = st.columns.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(
         names,
-        ["head_col", "id", "order", "user", "name", "status", "notes", "meta"]
+        [
+            "head_col", "id", "order", "user", "name", "status", "notes", "meta"
+        ]
     );
 
     let c_status = col(&st, "status");
@@ -348,7 +360,11 @@ async fn mysql_common_types_all_accepted() {
     let ver = server_version(&d, "SELECT VERSION()").await;
     println!("[mysql_common_types_all_accepted] version={ver}");
     let table = "live_ac_types_t";
-    let qual = format!("{}.{}", d.quote_identifier(&schema), d.quote_identifier(table));
+    let qual = format!(
+        "{}.{}",
+        d.quote_identifier(&schema),
+        d.quote_identifier(table)
+    );
     let quote = |n: &str| d.quote_identifier(n);
 
     exec_ok(&d, &format!("DROP TABLE IF EXISTS {qual}")).await;
@@ -409,7 +425,11 @@ async fn mysql_bare_word_default_behavior() {
     };
     let ver = server_version(&d, "SELECT VERSION()").await;
     let table = "live_ac_default_t";
-    let qual = format!("{}.{}", d.quote_identifier(&schema), d.quote_identifier(table));
+    let qual = format!(
+        "{}.{}",
+        d.quote_identifier(&schema),
+        d.quote_identifier(table)
+    );
     let quote = |n: &str| d.quote_identifier(n);
 
     exec_ok(&d, &format!("DROP TABLE IF EXISTS {qual}")).await;
@@ -435,7 +455,10 @@ async fn mysql_bare_word_default_behavior() {
     )
     .unwrap();
     let res = exec_sql(&d, &stmts[0]).await;
-    println!("[mysql_bare_word_default_behavior] ({ver}) sql=`{}` -> {res:?}", stmts[0]);
+    println!(
+        "[mysql_bare_word_default_behavior] ({ver}) sql=`{}` -> {res:?}",
+        stmts[0]
+    );
     assert!(
         res.is_err(),
         "expected bare-word DEFAULT abc to be rejected on MySQL/MariaDB ({ver})"
@@ -454,17 +477,29 @@ async fn postgres_statements_and_structure() {
     );
     let schema = "live_ac_sch";
     let table = "live_ac_stmt_t";
-    let qual = format!("{}.{}", d.quote_identifier(schema), d.quote_identifier(table));
+    let qual = format!(
+        "{}.{}",
+        d.quote_identifier(schema),
+        d.quote_identifier(table)
+    );
     let quote = |n: &str| d.quote_identifier(n);
 
-    exec_ok(&d, &format!("CREATE SCHEMA IF NOT EXISTS {}", d.quote_identifier(schema))).await;
+    exec_ok(
+        &d,
+        &format!("CREATE SCHEMA IF NOT EXISTS {}", d.quote_identifier(schema)),
+    )
+    .await;
     exec_ok(&d, &format!("DROP TABLE IF EXISTS {qual}")).await;
     exec_ok(
         &d,
         &format!("CREATE TABLE {qual} (id integer PRIMARY KEY, name text NOT NULL)"),
     )
     .await;
-    exec_ok(&d, &format!("INSERT INTO {qual} (id, name) VALUES (1, 'row1'), (2, 'row2')")).await;
+    exec_ok(
+        &d,
+        &format!("INSERT INTO {qual} (id, name) VALUES (1, 'row1'), (2, 'row2')"),
+    )
+    .await;
 
     // 1. NOT NULL with DEFAULT on table with existing rows
     let stmts = ac::statements(
@@ -544,7 +579,10 @@ async fn postgres_statements_and_structure() {
 
     let st = read_structure(&d, schema, table).await;
     let names: Vec<&str> = st.columns.iter().map(|c| c.name.as_str()).collect();
-    assert_eq!(names, ["id", "name", "status", "notes", "meta", "order", "user"]);
+    assert_eq!(
+        names,
+        ["id", "name", "status", "notes", "meta", "order", "user"]
+    );
 
     let c_status = col(&st, "status");
     assert!(!c_status.nullable);
@@ -574,7 +612,11 @@ async fn postgres_statements_and_structure() {
     );
 
     exec_ok(&d, &format!("DROP TABLE IF EXISTS {qual}")).await;
-    let _ = exec_sql(&d, &format!("DROP SCHEMA IF EXISTS {}", d.quote_identifier(schema))).await;
+    let _ = exec_sql(
+        &d,
+        &format!("DROP SCHEMA IF EXISTS {}", d.quote_identifier(schema)),
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -586,7 +628,11 @@ async fn postgres_common_types_all_accepted() {
     println!("[postgres_common_types_all_accepted] version={ver}");
     let schema = "public";
     let table = "live_ac_types_t";
-    let qual = format!("{}.{}", d.quote_identifier(schema), d.quote_identifier(table));
+    let qual = format!(
+        "{}.{}",
+        d.quote_identifier(schema),
+        d.quote_identifier(table)
+    );
     let quote = |n: &str| d.quote_identifier(n);
 
     exec_ok(&d, &format!("DROP TABLE IF EXISTS {qual}")).await;
@@ -723,14 +769,16 @@ async fn postgres_udt_query_format_and_add_column() {
             _ => {}
         }
     }
-    println!(
-        "[postgres_udt] saw_text={saw_text}, saw_bytes={saw_bytes}, rows={raw_pairs:?}"
-    );
+    println!("[postgres_udt] saw_text={saw_text}, saw_bytes={saw_bytes}, rows={raw_pairs:?}");
 
     let expected = [
         ("public", "live_ac_mood", "live_ac_mood"),
         ("public", "live_ac_pos_int", "live_ac_pos_int"),
-        ("billing", "live_ac_currency", "\"billing\".\"live_ac_currency\""),
+        (
+            "billing",
+            "live_ac_currency",
+            "\"billing\".\"live_ac_currency\"",
+        ),
         ("public", "user", "\"user\""),
         ("public", "LiveAcMixed", "\"LiveAcMixed\""),
     ];
@@ -743,9 +791,10 @@ async fn postgres_udt_query_format_and_add_column() {
         let fmt = format_pg_user_type(sch, nm, &quote);
         assert_eq!(fmt, want_fmt, "format_pg_user_type({sch}, {nm})");
 
-        for (target_schema, target_table) in
-            [("public", "live_ac_udt_pub"), ("sales", "live_ac_udt_sales")]
-        {
+        for (target_schema, target_table) in [
+            ("public", "live_ac_udt_pub"),
+            ("sales", "live_ac_udt_sales"),
+        ] {
             let col_name = format!("col_{sch}_{nm}");
             let stmts = ac::statements(
                 Dialect::Postgres,
@@ -766,9 +815,10 @@ async fn postgres_udt_query_format_and_add_column() {
         }
     }
 
-    for (target_schema, target_table) in
-        [("public", "live_ac_udt_pub"), ("sales", "live_ac_udt_sales")]
-    {
+    for (target_schema, target_table) in [
+        ("public", "live_ac_udt_pub"),
+        ("sales", "live_ac_udt_sales"),
+    ] {
         let st = read_structure(&d, target_schema, target_table).await;
         assert_eq!(
             st.columns.len(),
@@ -805,7 +855,11 @@ async fn postgres_bare_word_default_behavior() {
     let ver = server_version(&d, "SELECT current_setting('server_version')").await;
     let schema = "public";
     let table = "live_ac_default_t";
-    let qual = format!("{}.{}", d.quote_identifier(schema), d.quote_identifier(table));
+    let qual = format!(
+        "{}.{}",
+        d.quote_identifier(schema),
+        d.quote_identifier(table)
+    );
     let quote = |n: &str| d.quote_identifier(n);
 
     exec_ok(&d, &format!("DROP TABLE IF EXISTS {qual}")).await;
@@ -827,7 +881,10 @@ async fn postgres_bare_word_default_behavior() {
     )
     .unwrap();
     let res = exec_sql(&d, &stmts[0]).await;
-    println!("[postgres_bare_word_default_behavior] ({ver}) sql=`{}` -> {res:?}", stmts[0]);
+    println!(
+        "[postgres_bare_word_default_behavior] ({ver}) sql=`{}` -> {res:?}",
+        stmts[0]
+    );
     assert!(
         res.is_err(),
         "expected bare-word DEFAULT abc to be rejected on PostgreSQL ({ver})"

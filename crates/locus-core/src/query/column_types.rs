@@ -246,11 +246,7 @@ fn is_pg_reserved_keyword(s: &str) -> bool {
 /// names are left unquoted/unqualified (independent of session `search_path`);
 /// everything else uses `quote(schema).quote(name)` (or `quote(name)` in
 /// `public` / `pg_catalog`).
-pub fn format_pg_user_type(
-    schema: &str,
-    name: &str,
-    quote: &dyn Fn(&str) -> String,
-) -> String {
+pub fn format_pg_user_type(schema: &str, name: &str, quote: &dyn Fn(&str) -> String) -> String {
     let in_default_path = matches!(schema, "public" | "pg_catalog");
     if in_default_path && is_plain_pg_ident(name) && !is_pg_reserved_keyword(name) {
         name.to_string()
@@ -324,18 +320,12 @@ mod tests {
     #[test]
     fn pg_user_type_qualification() {
         assert_eq!(format_pg_user_type("public", "mood", &dquote), "mood");
-        assert_eq!(
-            format_pg_user_type("pg_catalog", "int4", &dquote),
-            "int4"
-        );
+        assert_eq!(format_pg_user_type("pg_catalog", "int4", &dquote), "int4");
         assert_eq!(
             format_pg_user_type("public", "MyEnum", &dquote),
             r#""MyEnum""#
         );
-        assert_eq!(
-            format_pg_user_type("public", "user", &dquote),
-            r#""user""#
-        );
+        assert_eq!(format_pg_user_type("public", "user", &dquote), r#""user""#);
         assert_eq!(
             format_pg_user_type("public", "order", &dquote),
             r#""order""#

@@ -133,11 +133,7 @@ impl ListDelegate for PickerListDelegate {
     }
 
     fn items_count(&self, section: usize, _cx: &App) -> usize {
-        if section == 0 {
-            self.filtered.len()
-        } else {
-            0
-        }
+        if section == 0 { self.filtered.len() } else { 0 }
     }
 
     fn render_item(
@@ -235,9 +231,7 @@ fn cell_text(cell: Cell<'_>) -> Option<std::borrow::Cow<'_, str>> {
     }
 }
 
-async fn fetch_pg_user_types(
-    driver: &locus_core::connection::driver::DriverHandle,
-) -> Vec<String> {
+async fn fetch_pg_user_types(driver: &locus_core::connection::driver::DriverHandle) -> Vec<String> {
     let mut h = driver.query(
         column_types::pg_user_types_sql().to_string(),
         QueryOptions::default(),
@@ -255,18 +249,18 @@ async fn fetch_pg_user_types(
                     else {
                         continue;
                     };
-                    let formatted = column_types::format_pg_user_type(
-                        schema.as_ref(),
-                        name.as_ref(),
-                        &|n| driver.quote_identifier(n),
-                    );
+                    let formatted =
+                        column_types::format_pg_user_type(schema.as_ref(), name.as_ref(), &|n| {
+                            driver.quote_identifier(n)
+                        });
                     if !out.contains(&formatted) {
                         out.push(formatted);
                     }
                 }
             }
-            QueryEvent::Finished(Outcome::Failed(_))
-            | QueryEvent::Finished(Outcome::Cancelled) => return Vec::new(),
+            QueryEvent::Finished(Outcome::Failed(_)) | QueryEvent::Finished(Outcome::Cancelled) => {
+                return Vec::new();
+            }
             QueryEvent::Finished(Outcome::Done { .. }) => break,
             _ => {}
         }
@@ -343,11 +337,7 @@ impl Locus {
             let pop_open = pop_open.clone();
             move |list, ev: &ListEvent, window, cx| {
                 if let ListEvent::Confirm(ix) = ev {
-                    let chosen = list
-                        .read(cx)
-                        .delegate()
-                        .item(*ix)
-                        .map(|e| e.label.clone());
+                    let chosen = list.read(cx).delegate().item(*ix).map(|e| e.label.clone());
                     if let Some(ty) = chosen {
                         type_in.update(cx, |s, cx| s.set_value(ty, window, cx));
                         pop_open.set(false);
@@ -398,11 +388,7 @@ impl Locus {
             let after_open = after_open.clone();
             move |list, ev: &ListEvent, _window, cx| {
                 if let ListEvent::Confirm(ix) = ev {
-                    let chosen = list
-                        .read(cx)
-                        .delegate()
-                        .item(*ix)
-                        .map(|e| e.label.clone());
+                    let chosen = list.read(cx).delegate().item(*ix).map(|e| e.label.clone());
                     if let Some(col) = chosen {
                         *after_col.borrow_mut() = Some(col);
                         after_open.set(false);
@@ -628,10 +614,8 @@ impl Locus {
                                             }
                                             after_open.set(*next);
                                             if *next {
-                                                let cur = after_col
-                                                    .borrow()
-                                                    .clone()
-                                                    .unwrap_or_default();
+                                                let cur =
+                                                    after_col.borrow().clone().unwrap_or_default();
                                                 sync_picker_list(&after_list, &cur, window, cx);
                                             }
                                             cx.refresh_windows();
@@ -797,8 +781,8 @@ mod tests {
     use gpui_kit::base::test_support::texts;
     use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
     use locus_core::connection::db::{
-        BatchBuilder, ColumnMeta, Driver, ErrorKind, Outcome, QueryControl, QueryEvent, QueryHandle,
-        QueryOptions, channel, finished,
+        BatchBuilder, ColumnMeta, Driver, ErrorKind, Outcome, QueryControl, QueryEvent,
+        QueryHandle, QueryOptions, channel, finished,
     };
     use locus_core::connection::driver::DriverHandle;
     use locus_core::connection::store::{DbKind, Env, SavedConnection};
@@ -886,9 +870,8 @@ mod tests {
                         let _ = sink.blocking_send(QueryEvent::Started { session_id: 1 });
                         let _ = sink.blocking_send(QueryEvent::Columns(cols));
                         let _ = sink.blocking_send(QueryEvent::Batch(batch));
-                        let _ = sink.blocking_send(QueryEvent::Finished(Outcome::Done {
-                            rows: count,
-                        }));
+                        let _ =
+                            sink.blocking_send(QueryEvent::Finished(Outcome::Done { rows: count }));
                     })
                     .join()
                     .unwrap();
@@ -1003,8 +986,11 @@ mod tests {
         in_window(cx, h, |w, cx| {
             assert_ne!(w.find("ac-ok").disabled(), Some(true));
             assert!(
-                !text_named(w, "ALTER TABLE `shop`.`items` ADD COLUMN `price` VARCHAR(255) NULL;")
-                    .is_empty(),
+                !text_named(
+                    w,
+                    "ALTER TABLE `shop`.`items` ADD COLUMN `price` VARCHAR(255) NULL;"
+                )
+                .is_empty(),
                 "preview shows default MySQL statement"
             );
             // Open filterable type dropdown, type "dec", and press Enter to pick DECIMAL(10,2).
@@ -1027,8 +1013,11 @@ mod tests {
             );
             assert_eq!(w.find("ac-type").value(), Some("DECIMAL(10,2)"));
             assert!(
-                !text_named(w, "ALTER TABLE `shop`.`items` ADD COLUMN `price` DECIMAL(10,2) NULL;")
-                    .is_empty(),
+                !text_named(
+                    w,
+                    "ALTER TABLE `shop`.`items` ADD COLUMN `price` DECIMAL(10,2) NULL;"
+                )
+                .is_empty(),
                 "preview updated from picked type"
             );
 
@@ -1044,8 +1033,11 @@ mod tests {
             assert_eq!(w.find("ac-type").value(), Some("numeric(12,4)"));
             assert_ne!(w.find("ac-ok").disabled(), Some(true));
             assert!(
-                !text_named(w, "ALTER TABLE `shop`.`items` ADD COLUMN `price` numeric(12,4) NULL;")
-                    .is_empty(),
+                !text_named(
+                    w,
+                    "ALTER TABLE `shop`.`items` ADD COLUMN `price` numeric(12,4) NULL;"
+                )
+                .is_empty(),
                 "preview accepts custom free-text type"
             );
 
@@ -1076,7 +1068,9 @@ mod tests {
             assert_eq!(w.find("ac-ok").disabled(), Some(true));
             let need_ty = t!("add_column.need_type");
             assert!(
-                texts(w).iter().any(|t| t.visible() && t.text() == need_ty.as_ref()),
+                texts(w)
+                    .iter()
+                    .any(|t| t.visible() && t.text() == need_ty.as_ref()),
                 "preview shows need_type validation"
             );
         });
@@ -1246,10 +1240,7 @@ mod tests {
         });
         frame(cx, h);
         in_window(cx, h, |w, _| {
-            assert_eq!(
-                w.find("ac-type").value(),
-                Some(r#""billing"."currency""#)
-            );
+            assert_eq!(w.find("ac-type").value(), Some(r#""billing"."currency""#));
             assert!(
                 !text_named(
                     w,
