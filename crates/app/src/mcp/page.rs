@@ -4,6 +4,7 @@ use super::{Mcp, Status};
 use crate::settings::page::{SettingsPage, SettingsPageEvent, matches_query};
 use crate::shell::scale::*;
 use crate::shell::*;
+use crate::ui::input;
 use gpui_kit::component::switch::Switch;
 use locus_core::connection::store::McpAccess;
 
@@ -124,7 +125,7 @@ impl SettingsPage {
             let ctl = h_flex()
                 .gap(px(S3))
                 .items_center()
-                .child(div().w(px(96.)).child(Input::new(&input).px(px(S5))))
+                .child(div().w(px(96.)).child(input::field(&input).id("mcp-port")))
                 .child(
                     btn::secondary("mcp-port-apply")
                         .label(t!("mcp.apply").into_owned())

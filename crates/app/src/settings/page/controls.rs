@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl SettingsPage {
     fn choice(id: String, label: String, on: bool, f: impl Fn(&mut Settings) + 'static) -> Choice {
@@ -546,7 +547,7 @@ impl SettingsPage {
         if ctl == Ctl::GitPath {
             return div()
                 .w(px(200.))
-                .child(Input::new(&self.git_path).px(px(S5)))
+                .child(input::field(&self.git_path))
                 .into_any_element();
         }
         if ctl.is_toggle() {

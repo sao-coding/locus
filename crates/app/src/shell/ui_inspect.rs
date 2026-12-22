@@ -1521,6 +1521,82 @@ mod tests {
         });
     }
 
+    /// Opens a screen with `act` and checks that each (field, button beside it) pair is a
+    /// 28 px field centred on its button.
+    fn assert_fields_beside_buttons(
+        cx: &mut TestAppContext,
+        name: &str,
+        pairs: &[(&'static str, &'static str)],
+        act: impl FnOnce(
+            &mut crate::shell::Locus,
+            &mut Window,
+            &mut gpui_kit::Context<crate::shell::Locus>,
+        ),
+    ) {
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| act(l, window, cx))
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, name);
+            for &(field_id, button_id) in pairs {
+                let field = bounds(w, field_id);
+                let button = bounds(w, button_id);
+                let height = f32::from(field.size.height);
+                assert!(
+                    (height - crate::shell::scale::H_CONTROL).abs() <= 0.5,
+                    "{field_id} is {height} px high"
+                );
+                assert_v_centers_aligned(&[(field_id, field), (button_id, button)], 0.5);
+            }
+        });
+    }
+
+    #[gpui_kit::test]
+    fn saved_search_field_lines_up_with_its_buttons(cx: &mut TestAppContext) {
+        assert_fields_beside_buttons(
+            cx,
+            "field-saved",
+            &[("sq-search", "sq-import")],
+            |l, w, cx| l.open_saved(w, cx),
+        );
+    }
+
+    #[gpui_kit::test]
+    fn find_fields_line_up_with_their_buttons(cx: &mut TestAppContext) {
+        assert_fields_beside_buttons(
+            cx,
+            "field-find",
+            &[
+                ("find-input", "find-close"),
+                ("replace-input", "replace-all"),
+            ],
+            |l, window, cx| {
+                let tab = l.active_tab(cx).clone();
+                tab.update(cx, |t, cx| t.open_find(true, window, cx));
+            },
+        );
+    }
+
+    #[gpui_kit::test]
+    fn mcp_port_field_lines_up_with_apply(cx: &mut TestAppContext) {
+        assert_fields_beside_buttons(
+            cx,
+            "field-mcp-port",
+            &[("mcp-port", "mcp-port-apply")],
+            |l, w, cx| l.open_settings_mcp(w, cx),
+        );
+    }
+
     /// Automatic sweep: the main window with a query tab.
     #[gpui_kit::test]
     fn sweep_main_window(cx: &mut TestAppContext) {

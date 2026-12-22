@@ -3,6 +3,7 @@
 use super::*;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg_fill};
+use crate::ui::input;
 use gpui_kit::component::checkbox::Checkbox;
 use locus_git::status::Entry;
 use std::rc::Rc;
@@ -392,7 +393,7 @@ impl GitPanel {
                             this.commit(window, cx);
                         }
                     }))
-                    .child(gpui_kit::component::input::Textarea::new(&self.msg).h(px(72.))),
+                    .child(input::area(&self.msg).h(px(72.))),
             )
             .child(
                 h_flex()

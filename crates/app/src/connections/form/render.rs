@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 
 impl Render for ConnForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -234,7 +235,7 @@ impl ConnForm {
         };
         let url = v_flex()
             .gap(px(S3))
-            .child(conn_input(&self.url, "conn-url", cx).cleanable(true))
+            .child(input::field(&self.url).id("conn-url").cleanable(true))
             .when_some(self.url_note.clone(), |v, n| {
                 v.child(div().text_size(px(TX_SM)).text_color(t.tx3).child(n))
             });

@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::input;
 use std::ops::Range;
 
 /// `text` with the matched characters coloured.
@@ -77,11 +78,7 @@ impl Render for Palette {
                             .size(px(16.))
                             .text_color(t.tx3),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .child(Input::new(&self.input).appearance(false).bordered(false)),
-                    )
+                    .child(div().flex_1().pl(px(S4)).child(input::bare(&self.input)))
                     .child(
                         div()
                             .flex_none()
