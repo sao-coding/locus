@@ -634,7 +634,7 @@ async fn postgres_17_structure_editor_live() {
         .find(|u| u.contains("wb_se_status"))
         .expect("wb_se_status in pg_user_types_sql")
         .clone();
-    assert_eq!(ns_enum_ty, format!("\"{udt_ns}\".\"wb_se_status\""));
+    assert_eq!(ns_enum_ty, format!("{udt_ns}.wb_se_status"));
 
     // 3. Plan edits: rename+type+nullable+default+comment, drop, rename swap, add UDT columns.
     let mut e = alter_columns::from_original(Dialect::Postgres, MysqlFlavor::Mysql, &st.columns);

@@ -612,7 +612,13 @@ pub(crate) fn render_type_picker(
                 )
                 .content({
                     let list = list.clone();
-                    let w = state.picker_w.get().max(px(220.));
+                    // Extension and database types carry a schema and a source tag.
+                    let min_w = if list.read(cx).delegate().has_non_common() {
+                        340.
+                    } else {
+                        220.
+                    };
+                    let w = state.picker_w.get().max(px(min_w));
                     move |_, _, cx| {
                         v_flex()
                             .id(ids.menu)
@@ -783,11 +789,11 @@ mod tests {
                     source: TypeSource::User(PgTypeKind::Enum),
                 },
                 PickerEntry {
-                    label: r#""sales"."mood""#.into(),
+                    label: "sales.mood".into(),
                     source: TypeSource::User(PgTypeKind::Composite),
                 },
                 PickerEntry {
-                    label: r#""billing"."currency""#.into(),
+                    label: "billing.currency".into(),
                     source: TypeSource::User(PgTypeKind::Range),
                 },
                 PickerEntry {

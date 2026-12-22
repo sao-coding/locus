@@ -251,49 +251,101 @@ fn is_pg_reserved_keyword(s: &str) -> bool {
     )
 }
 
-/// Formats a PostgreSQL user-defined type for SQL `ADD COLUMN`.
+/// Formats a PostgreSQL user-defined type for SQL, quoting only the parts that
+/// need it so long names stay readable in the type picker.
 ///
-/// Only types in `public` or `pg_catalog` with plain, non-reserved lowercase
-/// names are left unquoted/unqualified (independent of session `search_path`);
-/// everything else uses `quote(schema).quote(name)` (or `quote(name)` in
-/// `public` / `pg_catalog`).
+/// Types in `public` / `pg_catalog` are left unqualified, except names shared
+/// with a built-in type keyword: those would resolve to the built-in type.
 pub fn format_pg_user_type(schema: &str, name: &str, quote: &dyn Fn(&str) -> String) -> String {
-    let in_default_path = matches!(schema, "public" | "pg_catalog");
-    if in_default_path && is_plain_pg_ident(name) && !is_pg_reserved_keyword(name) {
-        name.to_string()
-    } else if in_default_path {
-        quote(name)
+    let part = |s: &str| {
+        if is_bare_pg_name(s) {
+            s.to_string()
+        } else {
+            quote(s)
+        }
+    };
+    if matches!(schema, "public" | "pg_catalog") && !is_pg_col_name_keyword(name) {
+        part(name)
     } else {
-        format!("{}.{}", quote(schema), quote(name))
+        format!("{}.{}", part(schema), part(name))
     }
 }
 
-/// Type names the PostgreSQL grammar resolves itself, so quoting changes the
-/// meaning: `"char"` is the internal one-byte type while `char` is `char(1)`.
-fn is_pg_type_keyword(s: &str) -> bool {
+/// PostgreSQL keywords that cannot name a type unquoted, plus `double`. Quoting
+/// them changes the meaning: `"char"` is the internal one-byte type while
+/// `char` is `char(1)`.
+fn is_pg_col_name_keyword(s: &str) -> bool {
     matches!(
         s,
-        "bigint"
+        "between"
+            | "bigint"
             | "bit"
             | "boolean"
             | "char"
             | "character"
+            | "coalesce"
             | "dec"
             | "decimal"
             | "double"
+            | "exists"
+            | "extract"
             | "float"
+            | "greatest"
+            | "grouping"
+            | "inout"
             | "int"
             | "integer"
             | "interval"
+            | "json_array"
+            | "json_arrayagg"
+            | "json_exists"
+            | "json_object"
+            | "json_objectagg"
+            | "json_query"
+            | "json_scalar"
+            | "json_serialize"
+            | "json_table"
+            | "json_value"
+            | "least"
+            | "merge_action"
             | "national"
             | "nchar"
+            | "none"
+            | "normalize"
+            | "nullif"
             | "numeric"
+            | "out"
+            | "overlay"
+            | "position"
+            | "precision"
             | "real"
+            | "row"
+            | "setof"
             | "smallint"
+            | "substring"
             | "time"
             | "timestamp"
+            | "treat"
+            | "trim"
+            | "values"
             | "varchar"
+            | "xmlattributes"
+            | "xmlconcat"
+            | "xmlelement"
+            | "xmlexists"
+            | "xmlforest"
+            | "xmlnamespaces"
+            | "xmlparse"
+            | "xmlpi"
+            | "xmlroot"
+            | "xmlserialize"
+            | "xmltable"
     )
+}
+
+/// Whether `s` means the same type or schema name with and without quotes.
+fn is_bare_pg_name(s: &str) -> bool {
+    is_plain_pg_ident(s) && !is_pg_reserved_keyword(s) && !is_pg_col_name_keyword(s)
 }
 
 fn collapse_ws(s: &str) -> String {
@@ -405,10 +457,7 @@ pub fn canonical_pg_type(ty: &str) -> String {
                 out.push(' ');
             }
             pending_space = false;
-            if is_plain_pg_ident(&ident)
-                && !is_pg_reserved_keyword(&ident)
-                && !is_pg_type_keyword(&ident)
-            {
+            if is_bare_pg_name(&ident) {
                 out.push_str(&ident);
             } else {
                 out.push('"');
@@ -600,21 +649,26 @@ mod tests {
             format_pg_user_type("public", "group", &dquote),
             r#""group""#
         );
-        assert_eq!(
-            format_pg_user_type("sales", "mood", &dquote),
-            r#""sales"."mood""#
-        );
+        assert_eq!(format_pg_user_type("sales", "mood", &dquote), "sales.mood");
         assert_eq!(
             format_pg_user_type("billing", "currency", &dquote),
-            r#""billing"."currency""#
+            "billing.currency"
         );
         assert_eq!(
             format_pg_user_type("billing", "Currency", &dquote),
-            r#""billing"."Currency""#
+            r#"billing."Currency""#
         );
         assert_eq!(
             format_pg_user_type("custom", "status", &dquote),
-            r#""custom"."status""#
+            "custom.status"
+        );
+        assert_eq!(
+            format_pg_user_type("public", "time", &dquote),
+            r#"public."time""#
+        );
+        assert_eq!(
+            format_pg_user_type("values", "mood", &dquote),
+            r#""values".mood"#
         );
     }
 }
