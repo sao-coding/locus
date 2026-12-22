@@ -181,12 +181,6 @@ impl Locus {
                     window.close_dialog(cx);
                     cx.notify();
                 }
-                ConnFormEvent::Deleted(id) => {
-                    this.delete_connection(id, cx);
-                    this.form = None;
-                    window.close_dialog(cx);
-                    cx.notify();
-                }
                 ConnFormEvent::UseExisting(id) => {
                     this.add_conn_to_space(id, cx);
                     let tab = this.active_tab(cx);
@@ -423,7 +417,6 @@ impl Locus {
 
 pub(crate) fn log_error(msg: &str) {
     locus_log::warn!(LOG => "{msg}");
-    eprintln!("{msg}");
 }
 
 impl Locus {
