@@ -44,7 +44,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | `import/` | `mod.rs` | Import wizard dialog (file, columns, options, run) |
 | `activity/` | `mod.rs`, `ops.rs` | Server activity page tab: sessions (auto-refresh, kill), variables, status |
 | `redis/` | `mod.rs`, `browser.rs`, `key.rs`, `console.rs`, `info.rs`, `ops.rs` | Redis page tabs: key browser, key tab per type, console, server info; Production lock through `Ctx::locked` |
-| `routines/` | `mod.rs` | Source tabs of stored code: read source, Spec / Body, Compile / Save through the Production gate, compile errors |
+| `routines/` | `mod.rs`, `ops.rs`, `parts.rs`, `mysql_save.rs` | Source tabs of stored code: read source, Compile / Save through the Production gate, compile errors; Spec / Body with their unsaved edits and restore; MySQL DROP + CREATE that puts the original back |
 | `structure/` | `mod.rs`, `ui.rs` | Structure tabs: read-only columns, indexes, foreign keys, triggers, checks, DDL of a table |
 | `prod/` | `mod.rs` | Production protection UI: unlock state, the gate every SQL-sending path goes through, dialogs, chip and bar |
 | `dev/` | `bench.rs` | Bench mode for the local regression harness (`locus.exe <scene> [fixtures-dir]`) |

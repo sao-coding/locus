@@ -910,10 +910,15 @@ routines:
   compiled_errors: "編譯有錯誤：INVALID"
   saved_ok: "已儲存到資料庫"
   save_failed: "未儲存：%{msg}"
+  save_restored: "未儲存：%{msg}。已在伺服器上重新建立原本的定義；你的文字仍留在編輯器中。"
+  save_lost: "未儲存：%{msg}。原本的定義也無法重新建立（%{err}），伺服器上可能已沒有 %{name}。你的文字仍留在編輯器中；原本的定義已在分頁「%{tab}」中開啟。"
+  save_not_restorable: "未儲存，也沒有變更任何內容：若你的版本失敗，伺服器不會接受重新建立原本的定義（%{msg}）。"
+  save_unreadable: "未儲存，也沒有變更任何內容：無法讀取目前的定義（%{msg}），若你的版本失敗就無法還原。"
+  original_tab: "%{name}（原本的定義）"
   conflict_title: "伺服器上已被修改"
   conflict_body: "自從你開啟後，有人在伺服器上修改了這個物件。重新載入會失去你的修改；覆寫會用你的版本取代對方的版本。"
   drop_create_title: "以 DROP + CREATE 儲存？"
-  drop_create_body: "MySQL 無法直接取代常式：會先刪除舊的，再建立你的版本。這不是原子操作：若 CREATE 失敗，物件就會消失（你的文字仍留在編輯器中）。"
+  drop_create_body: "MySQL 無法直接取代這個物件：會先刪除舊的，再建立你的版本。若伺服器拒絕你的版本，Locus 會重新建立原本的定義。期間物件會短暫不存在，且只授予這個常式的 EXECUTE 權限會遺失。"
 
 # Grid selection statistics and foreign-key navigation
 selstats:
