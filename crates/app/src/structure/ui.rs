@@ -5,8 +5,7 @@ use super::type_picker::{self, TypePickerIds, TypePickerState, render_type_picke
 use super::*;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
-use gpui_kit::component::Disableable as _;
-use gpui_kit::component::checkbox::Checkbox;
+use crate::ui::toggle;
 use gpui_kit::component::input::Editor;
 use locus_core::connection::db::{StructForeignKey, TableStructure};
 use locus_core::query::alter_columns::UnsupportedReason;
@@ -1065,10 +1064,10 @@ impl QueryTab {
                     d.tooltip(crate::shell::style::tip(reason))
                 })
                 .child(
-                    Checkbox::new(SharedString::from(format!("st-col-null-{row_id}")))
+                    toggle::checkbox(SharedString::from(format!("st-col-null-{row_id}")))
                         .checked(row.col.nullable)
                         .disabled(null_disabled)
-                        .on_click(cx.listener(move |tab, _: &bool, _, cx| {
+                        .on_change(cx.listener(move |tab, _: &bool, _, cx| {
                             if null_disabled {
                                 return;
                             }

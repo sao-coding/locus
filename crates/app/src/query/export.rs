@@ -7,9 +7,8 @@ use crate::query::tab::QueryTab;
 use crate::results::ui::dialect_of;
 use crate::shell::PopDialog;
 use crate::shell::scale::*;
-use gpui_kit::component::checkbox::Checkbox;
+use crate::ui::toggle;
 use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -127,10 +126,10 @@ impl Render for ExportForm {
             .child(source)
             .child(options)
             .child(
-                Checkbox::new("exp-open")
+                toggle::checkbox("exp-open")
                     .label(t!("exp2.open_folder").to_string())
                     .checked(self.open_folder)
-                    .on_click(cx.listener(|this, c: &bool, _, cx| {
+                    .on_change(cx.listener(|this, c: &bool, _, cx| {
                         this.open_folder = *c;
                         cx.notify();
                     })),
@@ -219,19 +218,19 @@ impl ExportForm {
                 None => t!("exp2.src_loaded_none").into_owned(),
             };
             source = source.child(
-                RadioGroup::vertical("exp-src")
-                    .selected_index(Some(if self.full { 1 } else { 0 }))
-                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                toggle::radio_group("exp-src")
+                    .selected(Some(if self.full { 1 } else { 0 }))
+                    .on_change(cx.listener(|this, ix: &usize, _, cx| {
                         this.full = *ix == 1;
                         cx.notify();
                     }))
                     .child(
-                        Radio::new("exp-src-loaded")
+                        toggle::radio("exp-src-loaded")
                             .label(loaded_label)
                             .disabled(loaded_n.is_none()),
                     )
                     .child(
-                        Radio::new("exp-src-full")
+                        toggle::radio("exp-src-full")
                             .label(t!("exp2.src_full").to_string())
                             .disabled(!full_ok),
                     ),
@@ -304,10 +303,10 @@ impl ExportForm {
             }
             Format::Csv | Format::CsvExcel | Format::Tsv => {
                 options = options.child(
-                    Checkbox::new("exp-header")
+                    toggle::checkbox("exp-header")
                         .label(t!("exp2.header").to_string())
                         .checked(self.header)
-                        .on_click(cx.listener(|this, c: &bool, _, cx| {
+                        .on_change(cx.listener(|this, c: &bool, _, cx| {
                             this.header = *c;
                             cx.notify();
                         })),

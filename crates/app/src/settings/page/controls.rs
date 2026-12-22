@@ -584,9 +584,8 @@ impl SettingsPage {
         };
         let (set_on, set_off) = (on.apply, off.apply);
         let me = cx.entity().downgrade();
-        Switch::new(SharedString::from(format!("sw-{ctl:?}")))
+        toggle::switch(SharedString::from(format!("sw-{ctl:?}")))
             .checked(on.on)
-            .color(crate::shell::theme::tokens(cx).acc)
             .on_change(move |next, _, cx| {
                 let apply = if *next { &set_on } else { &set_off }.clone();
                 let _ = me.update(cx, |this, cx| {

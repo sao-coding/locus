@@ -4,7 +4,7 @@ use super::{Mcp, Status};
 use crate::settings::page::{SettingsPage, SettingsPageEvent, matches_query};
 use crate::shell::scale::*;
 use crate::shell::*;
-use gpui_kit::component::switch::Switch;
+use crate::ui::toggle;
 use locus_core::connection::store::McpAccess;
 
 /// Monospace chip used for the URL, the token and the snippets.
@@ -70,9 +70,8 @@ impl SettingsPage {
         if shows(&format!("{l} {d} {cat}")) {
             let on = crate::settings::get(cx).mcp_enabled;
             let me = cx.entity().downgrade();
-            let sw = Switch::new("sw-mcp")
+            let sw = toggle::switch("sw-mcp")
                 .checked(on)
-                .color(t.acc)
                 .on_change(move |next, _, cx| {
                     let next = *next;
                     let _ = me.update(cx, |this, cx| {
