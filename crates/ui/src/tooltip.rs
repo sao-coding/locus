@@ -1,6 +1,6 @@
 //! Tooltips that stay away while a menu is open, so one never lies on top of a menu:
 //! [`tip`] and [`Tip`] wrap gpui-component's tooltip; [`watch_menus`] counts the open menus.
-use crate::ui::menu::PopupMenu;
+use crate::menu::PopupMenu;
 use gpui_kit::{
     AnyView, App, AppContext as _, Context, IntoElement, Render, SharedString, Window, div,
 };
@@ -10,7 +10,7 @@ static OPEN_MENUS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsi
 
 /// Counts open menus (Locus's own and the kit's, e.g. a text input's) so that tooltips can
 /// stay away while one is open.
-pub(crate) fn watch_menus(cx: &mut App) {
+pub fn watch_menus(cx: &mut App) {
     use std::sync::atomic::Ordering::Relaxed;
     cx.observe_new(|_: &mut PopupMenu, _, cx| {
         OPEN_MENUS.fetch_add(1, Relaxed);
@@ -43,7 +43,8 @@ impl Render for Quiet {
     }
 }
 
-pub(crate) fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+/// A tooltip builder for `Element::tooltip`.
+pub fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {
         let inner = gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx);
         cx.new(|_| Quiet(inner)).into()
@@ -52,14 +53,16 @@ pub(crate) fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + '
 
 /// Drop-in for the kit's `Tooltip::new(text).build(window, cx)` that stays quiet while a menu
 /// is open.
-pub(crate) struct Tip(SharedString);
+pub struct Tip(SharedString);
 
 impl Tip {
-    pub(crate) fn new(text: impl Into<SharedString>) -> Self {
+    /// A tooltip with this text.
+    pub fn new(text: impl Into<SharedString>) -> Self {
         Tip(text.into())
     }
 
-    pub(crate) fn build(self, window: &mut Window, cx: &mut App) -> AnyView {
+    /// The tooltip view.
+    pub fn build(self, window: &mut Window, cx: &mut App) -> AnyView {
         let inner = gpui_kit::component::tooltip::Tooltip::new(self.0).build(window, cx);
         cx.new(|_| Quiet(inner)).into()
     }

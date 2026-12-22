@@ -253,6 +253,7 @@ dependencies = [
  "locus-mcp",
  "locus-paths",
  "locus-settings",
+ "locus-ui",
  "log",
  "lsp-types",
  "notify",
@@ -4902,6 +4903,13 @@ dependencies = [
  "serde",
  "serde_json",
  "sys-locale",
+]
+
+[[package]]
+name = "locus-ui"
+version = "0.8.0-rc.1"
+dependencies = [
+ "gpui-kit",
 ]
 
 [[package]]

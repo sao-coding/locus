@@ -9,7 +9,7 @@ fn marked(text: &str, hits: &[usize], t: &crate::shell::theme::Tokens) -> AnyEle
     }
     let mut ranges: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
     let hl = HighlightStyle {
-        color: Some(t.acc_hit()),
+        color: Some(acc_hit(t)),
         font_weight: Some(FontWeight::SEMIBOLD),
         ..Default::default()
     };
@@ -23,15 +23,9 @@ fn marked(text: &str, hits: &[usize], t: &crate::shell::theme::Tokens) -> AnyEle
         .into_any_element()
 }
 
-impl crate::shell::theme::Tokens {
-    /// Colour of matched characters in the palette (`mark` in the mockup).
-    fn acc_hit(&self) -> Hsla {
-        if self.dark {
-            Hsla::from(rgb(0xf0a36c))
-        } else {
-            Hsla::from(rgb(0xb4561a))
-        }
-    }
+/// Colour of matched characters in the palette (`mark` in the mockup).
+fn acc_hit(t: &crate::shell::theme::Tokens) -> Hsla {
+    Hsla::from(rgb(if t.dark { 0xf0a36c } else { 0xb4561a }))
 }
 
 impl Render for Palette {

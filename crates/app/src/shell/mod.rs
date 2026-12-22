@@ -2,7 +2,6 @@
 //! list, Space switcher) and the work area (one or more split panes, each a
 //! query tab with its own editor, results and status bar).
 
-pub(crate) mod bartext;
 pub(crate) mod dnd;
 pub(crate) mod files;
 pub(crate) mod groups;
@@ -16,7 +15,6 @@ pub(crate) mod pages;
 pub(crate) mod persist;
 pub(crate) mod rail;
 mod render;
-pub(crate) mod scale;
 pub(crate) mod shortcuts;
 pub(crate) mod sidebar;
 pub(crate) mod space_ops;
@@ -29,6 +27,8 @@ pub(crate) mod tabs;
 pub(crate) mod theme;
 pub(crate) mod titlebar;
 #[cfg(test)]
+mod toggle_tests;
+#[cfg(test)]
 pub(crate) mod ui_inspect;
 #[cfg(test)]
 pub(crate) mod ui_tests;
@@ -40,9 +40,7 @@ pub(crate) mod windows;
 
 pub(crate) use crate::connections::form::{ConnForm, ConnFormEvent};
 pub(crate) use crate::query::tab::{QueryTab, RunMode, TabEvent};
-pub(crate) use crate::ui::menu::{
-    ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem,
-};
+pub(crate) use crate::ui::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu};
 pub(crate) use crate::ui::{btn, seg, toast};
 pub(crate) use gpui_kit::component::input::{InputEvent, InputState};
 pub(crate) use gpui_kit::component::resizable::{
@@ -71,6 +69,7 @@ pub(crate) use bartext::{bar_mono, bar_text};
 pub(crate) use dnd::DropZone;
 pub(crate) use layout::Layout;
 pub(crate) use locus_core::workspace::groups::Groups;
+pub(crate) use locus_ui::{bartext, scale};
 pub(crate) use shortcuts::Shortcut;
 pub(crate) use space_popover::SpacePopover;
 pub(crate) use style::PopDialog;

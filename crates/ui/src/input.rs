@@ -9,9 +9,9 @@
 //! - [`area`]: the multi-line box with the same frame; the caller sets its height.
 //!
 //! `Styled` calls on any of them (width, height, padding, text size, font) win over the look.
-use crate::shell::icons::icon;
-use crate::shell::scale::{H_COMPACT, H_CONTROL, R_SM, S4, TX_SM};
-use crate::shell::theme;
+use crate::icons::icon;
+use crate::scale::{H_COMPACT, H_CONTROL, R_SM, S4, TX_SM};
+use crate::theme;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -20,7 +20,7 @@ use gpui_kit::{
 };
 
 /// The boxed one-line field.
-pub(crate) fn field(state: &Entity<InputState>) -> Field {
+pub fn field(state: &Entity<InputState>) -> Field {
     Field {
         input: Input::new(state),
         style: StyleRefinement::default(),
@@ -31,7 +31,7 @@ pub(crate) fn field(state: &Entity<InputState>) -> Field {
 }
 
 /// A [`field`] with the search icon in front.
-pub(crate) fn search(state: &Entity<InputState>) -> Field {
+pub fn search(state: &Entity<InputState>) -> Field {
     Field {
         search: true,
         ..field(state)
@@ -39,7 +39,7 @@ pub(crate) fn search(state: &Entity<InputState>) -> Field {
 }
 
 /// A field without a frame or padding, as high as its text and as wide as its parent.
-pub(crate) fn bare(state: &Entity<InputState>) -> Field {
+pub fn bare(state: &Entity<InputState>) -> Field {
     Field {
         frame: Frame::Bare,
         ..field(state)
@@ -47,7 +47,7 @@ pub(crate) fn bare(state: &Entity<InputState>) -> Field {
 }
 
 /// The boxed multi-line field.
-pub(crate) fn area(state: &Entity<TextareaState>) -> Area {
+pub fn area(state: &Entity<TextareaState>) -> Area {
     Area(Textarea::new(state))
 }
 
@@ -58,8 +58,9 @@ enum Frame {
     Bare,
 }
 
+/// A one-line field; made by [`field`], [`search`] or [`bare`].
 #[derive(IntoElement)]
-pub(crate) struct Field {
+pub struct Field {
     input: Input,
     style: StyleRefinement,
     frame: Frame,
@@ -68,35 +69,38 @@ pub(crate) struct Field {
 }
 
 impl Field {
-    pub(crate) fn id(mut self, id: impl Into<ElementId>) -> Self {
+    /// The element id.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.input = self.input.id(id);
         self
     }
 
     /// The 24 px box with small text, for a field inside a row.
-    pub(crate) fn compact(mut self) -> Self {
+    pub fn compact(mut self) -> Self {
         self.frame = Frame::Compact;
         self
     }
 
-    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
+    /// Dimmed and not editable.
+    pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
     /// Show a clear button while there is text.
-    pub(crate) fn cleanable(mut self, cleanable: bool) -> Self {
+    pub fn cleanable(mut self, cleanable: bool) -> Self {
         self.input = self.input.cleanable(cleanable);
         self
     }
 
-    pub(crate) fn prefix(mut self, prefix: impl IntoElement) -> Self {
+    /// An element in front of the text.
+    pub fn prefix(mut self, prefix: impl IntoElement) -> Self {
         self.input = self.input.prefix(prefix);
         self
     }
 
     /// Show the button that reveals a masked (password) value.
-    pub(crate) fn mask_toggle(mut self) -> Self {
+    pub fn mask_toggle(mut self) -> Self {
         self.input = self.input.mask_toggle();
         self
     }
@@ -152,11 +156,13 @@ impl RenderOnce for Field {
     }
 }
 
+/// A multi-line field; made by [`area`].
 #[derive(IntoElement)]
-pub(crate) struct Area(Textarea);
+pub struct Area(Textarea);
 
 impl Area {
-    pub(crate) fn readonly(mut self, readonly: bool) -> Self {
+    /// Text that can be selected but not changed.
+    pub fn readonly(mut self, readonly: bool) -> Self {
         self.0 = self.0.readonly(readonly);
         self
     }
@@ -180,29 +186,48 @@ impl RenderOnce for Area {
 mod tests {
     use std::path::Path;
 
-    /// Text fields are built here, so that they all look the same.
+    /// The kit's controls that have a Locus one.
+    const KIT: [&str; 7] = [
+        "Input::new(",
+        "Textarea::new(",
+        "Checkbox::new(",
+        "Radio::new(",
+        "RadioGroup::new(",
+        "Switch::new(",
+        "Button::new(",
+    ];
+
+    /// Text fields, toggles and buttons are built in this crate, so that they all look
+    /// the same: the crates that draw the interface must not build the kit's.
     #[test]
     fn kit_text_fields_are_only_built_in_ui() {
-        fn scan(dir: &Path, ui: &Path, found: &mut Vec<String>) {
+        fn scan(dir: &Path, files: &mut usize, found: &mut Vec<String>) {
             for entry in std::fs::read_dir(dir).expect("read source folder") {
                 let path = entry.expect("read source entry").path();
                 if path.is_dir() {
-                    if path != ui {
-                        scan(&path, ui, found);
-                    }
+                    scan(&path, files, found);
                 } else if path.extension().is_some_and(|e| e == "rs") {
+                    *files += 1;
                     let text = std::fs::read_to_string(&path).expect("read source file");
                     for (n, line) in text.lines().enumerate() {
-                        if line.contains("Input::new(") || line.contains("Textarea::new(") {
+                        if KIT.iter().any(|k| line.contains(k)) {
                             found.push(format!("{}:{}", path.display(), n + 1));
                         }
                     }
                 }
             }
         }
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut found = Vec::new();
-        scan(&src, &src.join("ui"), &mut found);
-        assert!(found.is_empty(), "use crate::ui::input instead: {found:#?}");
+        let drawn_by = ["app"];
+        for name in drawn_by {
+            let mut files = 0;
+            scan(&crates.join(name).join("src"), &mut files, &mut found);
+            assert!(files > 0, "no source files in {name}");
+        }
+        assert!(
+            found.is_empty(),
+            "use the locus_ui control instead: {found:#?}"
+        );
     }
 }

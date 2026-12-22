@@ -267,9 +267,10 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
 }
 
 /// Checks every visible button in the last frame against the unified button design system:
-/// - built through `ui::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
+/// - built through `locus_ui::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
 /// - icon-only buttons are square (`24×24` or `28×28`) with their icon centred in X and Y
-/// - any non-kit `Role::Button` outside `ui::btn::Btn` is reported.
+/// - any non-kit `Role::Button` outside `locus_ui::btn::Btn` is reported, and so is a
+///   `Btn` that left no paint record (its radius and size would go unchecked).
 pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
     use crate::shell::btn;
     use crate::shell::scale::{H_COMPACT, H_CONTROL, R_SM};
@@ -295,8 +296,8 @@ pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
         let b = e.bounds();
         let w = f(b.size.width);
         let h = f(b.size.height);
-        if !p.contains("ui::btn::Btn") {
-            issues.push(format!("button bypasses ui::btn::Btn: {p} ({w:.1}x{h:.1})"));
+        if !p.contains("locus_ui::btn::Btn") {
+            issues.push(format!("button bypasses btn::Btn: {p} ({w:.1}x{h:.1})"));
             continue;
         }
         let valid_h = (h - H_COMPACT).abs() <= 0.5 || (h - H_CONTROL).abs() <= 0.5;
@@ -308,7 +309,11 @@ pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
         let Some(id) = e.path().last().map(|id| id.to_string()) else {
             continue;
         };
-        if let Some(meta) = painted.iter().find(|m| m.id == id) {
+        let Some(meta) = painted.iter().find(|m| m.id == id) else {
+            issues.push(format!("button {id} has no paint record: {p}"));
+            continue;
+        };
+        {
             if (meta.radius - R_SM).abs() > 0.01 {
                 issues.push(format!(
                     "button radius {} px != {R_SM} px: {id}",

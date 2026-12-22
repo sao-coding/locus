@@ -3,8 +3,8 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{App, Div, FontWeight, ParentElement, Styled, div, px};
 
 /// A keyboard hint (`kbd`).
-pub(crate) fn kbd(text: &'static str, cx: &App) -> Div {
-    let t = crate::shell::theme::tokens(cx);
+pub fn kbd(text: &'static str, cx: &App) -> Div {
+    let t = crate::theme::tokens(cx);
     div()
         .flex_none()
         .text_size(px(10.5))

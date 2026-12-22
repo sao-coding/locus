@@ -7,9 +7,9 @@
 //! All three are controlled: pass `checked` (the group: `selected`) and write the
 //! new value back in `on_change`. Click, Space / Enter, focus and the accessibility
 //! role and state come from `gpui_kit::base`; this file only draws them.
-use crate::shell::bar_text;
-use crate::shell::scale::{H_BADGE, R_XS, S1, S4, S5, TX_BASE};
-use crate::shell::theme;
+use crate::bartext::bar_text;
+use crate::scale::{H_BADGE, R_XS, S1, S4, S5, TX_BASE};
+use crate::theme;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -37,21 +37,23 @@ enum Kind {
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 
-pub(crate) fn checkbox(id: impl Into<ElementId>) -> Toggle {
+/// A checkbox.
+pub fn checkbox(id: impl Into<ElementId>) -> Toggle {
     Toggle::new(id, Kind::Checkbox)
 }
 
 /// One choice of a [`radio_group`].
-pub(crate) fn radio(id: impl Into<ElementId>) -> Toggle {
+pub fn radio(id: impl Into<ElementId>) -> Toggle {
     Toggle::new(id, Kind::Radio)
 }
 
-pub(crate) fn switch(id: impl Into<ElementId>) -> Toggle {
+/// An on / off switch.
+pub fn switch(id: impl Into<ElementId>) -> Toggle {
     Toggle::new(id, Kind::Switch)
 }
 
 /// Radios in a column (`.horizontal()`: in a wrapping row), one of them selected.
-pub(crate) fn radio_group(id: impl Into<ElementId>) -> RadioGroup {
+pub fn radio_group(id: impl Into<ElementId>) -> RadioGroup {
     RadioGroup {
         id: id.into(),
         horizontal: false,
@@ -61,8 +63,9 @@ pub(crate) fn radio_group(id: impl Into<ElementId>) -> RadioGroup {
     }
 }
 
+/// A checkbox, radio or switch.
 #[derive(IntoElement)]
-pub(crate) struct Toggle {
+pub struct Toggle {
     id: ElementId,
     kind: Kind,
     label: Option<SharedString>,
@@ -87,26 +90,25 @@ impl Toggle {
     }
 
     /// Visible text; part of the click target and the accessible name.
-    pub(crate) fn label(mut self, label: impl Into<SharedString>) -> Self {
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
         self
     }
 
-    pub(crate) fn checked(mut self, checked: bool) -> Self {
+    /// The current value.
+    pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
         self
     }
 
-    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
+    /// Dimmed, with no click and no focus.
+    pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
     }
 
     /// Called with the next value. A checked radio does not call it.
-    pub(crate) fn on_change(
-        mut self,
-        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
-    ) -> Self {
+    pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
     }
@@ -162,7 +164,7 @@ impl Toggle {
             }),
             Kind::Switch => {
                 // Travels only when the value changes, and asks for no frames at rest.
-                let still = crate::settings::get(cx).reduce_motion;
+                let still = theme::reduce_motion(cx);
                 let policy = cx.theme().motion_tokens().spring_move.with_travel(!still);
                 let x = gpui_kit::base::spring(
                     (self.id.clone(), "thumb"),
@@ -271,8 +273,9 @@ impl RenderOnce for Toggle {
 
 type SelectHandler = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
+/// Radios of which one is selected.
 #[derive(IntoElement)]
-pub(crate) struct RadioGroup {
+pub struct RadioGroup {
     id: ElementId,
     horizontal: bool,
     selected: Option<usize>,
@@ -281,26 +284,26 @@ pub(crate) struct RadioGroup {
 }
 
 impl RadioGroup {
-    pub(crate) fn horizontal(mut self) -> Self {
+    /// Lay the radios out in a wrapping row.
+    pub fn horizontal(mut self) -> Self {
         self.horizontal = true;
         self
     }
 
-    pub(crate) fn selected(mut self, index: Option<usize>) -> Self {
+    /// Index of the selected radio.
+    pub fn selected(mut self, index: Option<usize>) -> Self {
         self.selected = index;
         self
     }
 
     /// Called with the index of a newly chosen radio.
-    pub(crate) fn on_change(
-        mut self,
-        handler: impl Fn(&usize, &mut Window, &mut App) + 'static,
-    ) -> Self {
+    pub fn on_change(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
         self
     }
 
-    pub(crate) fn child(mut self, radio: Toggle) -> Self {
+    /// Add a radio.
+    pub fn child(mut self, radio: Toggle) -> Self {
         self.radios.push(radio);
         self
     }
@@ -332,6 +335,3 @@ impl RenderOnce for RadioGroup {
             .children(radios)
     }
 }
-
-#[cfg(test)]
-mod tests;

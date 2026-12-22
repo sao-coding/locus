@@ -95,7 +95,10 @@ impl ConnForm {
                             .text_size(px(10.5))
                             .font_semibold()
                             .text_color(badge_fg)
-                            .bg(t.db[spec.theme_color_index])
+                            .bg(crate::shell::theme::engine_color(
+                                spec.theme_color_index,
+                                cx,
+                            ))
                             .child(crate::shell::icons::engine_mark(
                                 spec.kind,
                                 false,
