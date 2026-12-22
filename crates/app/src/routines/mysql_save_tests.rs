@@ -370,7 +370,7 @@ async fn live(
             DbObjectKind::Function,
             "f",
             "RETURN 1",
-            "RETRN 1",
+            "SELEC 1",
             "RETURN 2",
         ),
         (DbObjectKind::Trigger, "t1", "'1'", "'1' 'x' +", "'one'"),
