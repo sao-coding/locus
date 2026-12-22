@@ -233,6 +233,8 @@ impl QueryTab {
         self.out.results.clear();
         self.ui_on_run(window, cx);
         self.out.messages.clear();
+        self.out.notices.clear();
+        self.out.notices_dropped = 0;
         self.out.echoes.clear();
         self.out.active = 0;
         self.trace.stmts = stmts;
@@ -474,6 +476,11 @@ impl QueryTab {
                 self.close_open(MsgKind::Rows);
                 self.push_message(MsgKind::Affected(rows));
                 self.trace.mark_stmt();
+                cx.notify();
+            }
+            QueryEvent::Notice { text, before } => {
+                self.out
+                    .push_notice(text, before, self.trace.open_stmt.is_some());
                 cx.notify();
             }
             QueryEvent::Finished(outcome) => self.finish(outcome, window, cx),
