@@ -117,10 +117,13 @@ impl Toggle {
         let on = self.checked;
         let disabled = self.disabled;
         let none = gpui_kit::transparent_black();
+        // The off state is told apart by its border alone: at least 3:1 on the dialog,
+        // page and panel backgrounds. Dark `tx5` falls short of that on dialogs.
+        let off = if t.dark { t.tx4 } else { t.tx5 };
         let (bg, border) = match (on, self.kind) {
             (true, _) => (t.acc, t.acc),
-            (false, Kind::Switch) => (t.on, t.ln2),
-            (false, _) => (none, t.ln2),
+            (false, Kind::Switch) => (t.on, off),
+            (false, _) => (none, off),
         };
         let (w, h) = match self.kind {
             Kind::Switch => (SWITCH_W, H_BADGE),
@@ -142,7 +145,7 @@ impl Toggle {
                     if on {
                         s.bg(t.acc_hover).border_color(t.acc_hover)
                     } else {
-                        s.border_color(t.tx3)
+                        s.border_color(t.tx2)
                     }
                 })
             });
@@ -237,13 +240,13 @@ impl RenderOnce for Toggle {
                     .when_some(self.label, |d, text| d.accessibility_label(text))
                     .child(indicator)
                     .children(label)
+                    // A pointer press leaves focus where it was.
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             };
         }
 
         match self.kind {
             Kind::Checkbox => dress!(gpui_kit::base::Checkbox::new(self.id))
-                // A pointer press leaves focus where it was.
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .when_some(on_change, |d, f| {
                     d.on_change(move |next, _: &ClickEvent, window, cx| {
                         let next = matches!(next, gpui_kit::base::CheckboxState::Checked);
@@ -252,13 +255,11 @@ impl RenderOnce for Toggle {
                 })
                 .into_any_element(),
             Kind::Radio => dress!(gpui_kit::base::Radio::new(self.id))
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .when_some(self.position, |d, (at, of)| d.set_position(at, of))
                 .when_some(on_change, |d, f| {
                     d.on_change(move |next, _, window, cx| f(&next, window, cx))
                 })
                 .into_any_element(),
-            // A click focuses a switch.
             Kind::Switch => dress!(gpui_kit::base::Switch::new(self.id))
                 .when_some(on_change, |d, f| {
                     d.on_change(move |next, _, window, cx| f(&next, window, cx))

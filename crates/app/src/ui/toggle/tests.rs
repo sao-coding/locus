@@ -130,6 +130,25 @@ fn space_toggles_the_focused_control(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_pointer_press_takes_no_focus(cx: &mut TestAppContext) {
+    let (h, view) = host(cx, false);
+    for id in ["switch-box", "switch-label", "check-box", "r1-label"] {
+        click(cx, h, id);
+        in_window(cx, h, |w, cx| assert!(w.focused(cx).is_none(), "{id}"));
+    }
+    // Focus that the keyboard put on the checkbox stays there when the switch is clicked.
+    in_window(cx, h, |w, cx| w.focus_next(cx));
+    frame(cx, h);
+    let (check, switch) = view.read_with(cx, |v, _| (v.check, v.switch));
+    click(cx, h, "switch-box");
+    press(cx, h, "space");
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.switch, !switch, "the click toggled the switch");
+        assert_eq!(v.check, !check, "space still goes to the checkbox");
+    });
+}
+
+#[gpui_kit::test]
 fn a_disabled_control_does_not_react(cx: &mut TestAppContext) {
     let (h, view) = host(cx, true);
     for id in ["check-label", "check-box", "r1-label", "switch-label"] {
