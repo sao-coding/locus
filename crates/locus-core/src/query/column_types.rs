@@ -268,6 +268,34 @@ pub fn format_pg_user_type(schema: &str, name: &str, quote: &dyn Fn(&str) -> Str
     }
 }
 
+/// Type names the PostgreSQL grammar resolves itself, so quoting changes the
+/// meaning: `"char"` is the internal one-byte type while `char` is `char(1)`.
+fn is_pg_type_keyword(s: &str) -> bool {
+    matches!(
+        s,
+        "bigint"
+            | "bit"
+            | "boolean"
+            | "char"
+            | "character"
+            | "dec"
+            | "decimal"
+            | "double"
+            | "float"
+            | "int"
+            | "integer"
+            | "interval"
+            | "national"
+            | "nchar"
+            | "numeric"
+            | "real"
+            | "smallint"
+            | "time"
+            | "timestamp"
+            | "varchar"
+    )
+}
+
 fn collapse_ws(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for word in s.split_whitespace() {
@@ -377,7 +405,10 @@ pub fn canonical_pg_type(ty: &str) -> String {
                 out.push(' ');
             }
             pending_space = false;
-            if is_plain_pg_ident(&ident) && !is_pg_reserved_keyword(&ident) {
+            if is_plain_pg_ident(&ident)
+                && !is_pg_reserved_keyword(&ident)
+                && !is_pg_type_keyword(&ident)
+            {
                 out.push_str(&ident);
             } else {
                 out.push('"');
@@ -546,6 +577,8 @@ mod tests {
 
         assert!(!same_pg_type(r#""Mood""#, "mood"));
         assert!(!same_pg_type(r#""Mood""#, "Mood"));
+        assert!(!same_pg_type(r#""char""#, "char"));
+        assert!(same_pg_type(r#""char""#, r#""char""#));
         assert!(!same_pg_type("character", "char(1)"));
         assert!(!same_pg_type("varchar(100)", "varchar(255)"));
     }
