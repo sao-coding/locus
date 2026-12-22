@@ -587,7 +587,7 @@ impl Locus {
                     .conn_version(&conn_id)
                     .is_some_and(|v| v.contains("MariaDB"));
                 let r = SourceRef {
-                    conn_id: conn_id.clone(),
+                    conn_id,
                     schema: o.schema.clone(),
                     kind,
                     name: o.name.clone(),
