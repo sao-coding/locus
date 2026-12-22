@@ -534,6 +534,36 @@ fn header_labels_share_one_baseline_with_cjk_metrics() {
 }
 
 #[gpui_kit::test]
+fn stop_button_esc_hint_is_centered(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 1500.);
+    cx.update(|cx| {
+        let tab = l.read(cx).active_tab(cx);
+        tab.update(cx, |t, cx| {
+            t.status.update(cx, |s, cx| {
+                s.set_phase(locus_core::query::status::Phase::Running, cx);
+            });
+        });
+        l.update(cx, |_, cx| cx.notify());
+    });
+    for scale in [1.0, 1.5, 2.0] {
+        cx.simulate_window_scale_factor_change(h, scale);
+        frame(cx, h);
+        in_window(cx, h, |w, _| {
+            let stop_b = w.find("stop").bounds();
+            let esc_b = crate::shell::ui_inspect::text_bounds(w, "Esc");
+            let off = (f32::from(esc_b.center().y) - f32::from(stop_b.center().y)).abs();
+            assert!(
+                off <= 0.5,
+                "scale={scale}: Esc off-centre from stop by {off} px (stop={stop_b:?}, esc={esc_b:?})"
+            );
+            if (scale - 1.0).abs() < 0.01 {
+                crate::shell::ui_inspect::assert_clean(w, "stop button @1.0");
+            }
+        });
+    }
+}
+
+#[gpui_kit::test]
 fn tab_title_keeps_no_slot_for_the_unsaved_dot(cx: &mut TestAppContext) {
     // Wide enough for the whole title (the crumb title is the first to shrink).
     let (h, l) = prod_header(cx, 2400.);

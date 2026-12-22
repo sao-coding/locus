@@ -294,7 +294,18 @@ impl Locus {
             } else {
                 t!("shell.stop").into_owned()
             })
-            .child(bar_mono("Esc", scale::TX_XS, cx).opacity(0.6))
+            .child({
+                use gpui_kit::base::TestTextExt as _;
+                div()
+                    .flex_none()
+                    .text_size(px(scale::TX_XS))
+                    .line_height(px(crate::shell::bartext::LH_BAR))
+                    .whitespace_nowrap()
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .opacity(0.6)
+                    .child("Esc")
+                    .test_text("Esc")
+            })
             .on_click(cx.listener(move |_, _, _, cx| tab.update(cx, |t, cx| t.cancel(cx))))
             .into_any_element()
     }
