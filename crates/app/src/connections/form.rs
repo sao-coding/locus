@@ -9,10 +9,10 @@ mod views;
 
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg_fill_panel};
+use crate::ui::toggle;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;

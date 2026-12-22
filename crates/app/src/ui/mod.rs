@@ -7,4 +7,5 @@ pub(crate) mod menu;
 pub(crate) mod seg;
 pub(crate) mod spinner;
 pub(crate) mod toast;
+pub(crate) mod toggle;
 pub(crate) mod tooltip;

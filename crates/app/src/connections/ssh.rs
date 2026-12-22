@@ -3,10 +3,8 @@
 
 use super::form::{ConnForm, field};
 use crate::shell::scale::*;
-use crate::ui::input;
-use gpui_kit::component::checkbox::Checkbox;
+use crate::ui::{input, toggle};
 use gpui_kit::component::input::InputState;
-use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::v_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -105,10 +103,10 @@ impl SshForm {
             t!("ssh.password")
         };
         let mut v = v_flex().gap(px(S5)).child(
-            Checkbox::new("ssh-on")
+            toggle::checkbox("ssh-on")
                 .label(t!("ssh.enable").to_string())
                 .checked(self.enabled)
-                .on_click(cx.listener(|this, c: &bool, _, cx| {
+                .on_change(cx.listener(|this, c: &bool, _, cx| {
                     this.ssh.enabled = *c;
                     cx.notify();
                 })),
@@ -144,9 +142,10 @@ impl SshForm {
                 .child(field(
                     cx,
                     t!("ssh.auth").into_owned(),
-                    RadioGroup::horizontal("ssh-auth")
-                        .selected_index(Some(ix))
-                        .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                    toggle::radio_group("ssh-auth")
+                        .horizontal()
+                        .selected(Some(ix))
+                        .on_change(cx.listener(|this, ix: &usize, _, cx| {
                             this.ssh.auth = match *ix {
                                 0 => SshAuth::Password,
                                 1 => SshAuth::Key,
@@ -154,9 +153,9 @@ impl SshForm {
                             };
                             cx.notify();
                         }))
-                        .child(Radio::new("ssh-pw").label(t!("ssh.auth_password").to_string()))
-                        .child(Radio::new("ssh-key").label(t!("ssh.auth_key").to_string()))
-                        .child(Radio::new("ssh-agent").label(t!("ssh.auth_agent").to_string())),
+                        .child(toggle::radio("ssh-pw").label(t!("ssh.auth_password").to_string()))
+                        .child(toggle::radio("ssh-key").label(t!("ssh.auth_key").to_string()))
+                        .child(toggle::radio("ssh-agent").label(t!("ssh.auth_agent").to_string())),
                 ))
                 .when(self.auth == SshAuth::Key, |v| {
                     v.child(field(

@@ -65,10 +65,10 @@ impl ConnForm {
                     v_flex()
                         .gap(px(S3))
                         .child(
-                            gpui_kit::component::checkbox::Checkbox::new("sqlite-ro")
+                            toggle::checkbox("sqlite-ro")
                                 .label(t!("sqlite.read_only").to_string())
                                 .checked(self.read_only)
-                                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                .on_change(cx.listener(|this, checked: &bool, _, cx| {
                                     this.read_only = *checked;
                                     cx.notify();
                                 })),
@@ -208,9 +208,9 @@ impl ConnForm {
             .child(field(
                 cx,
                 t!("conn.tls").into_owned(),
-                RadioGroup::vertical("tls")
-                    .selected_index(Some(tls_ix))
-                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
+                toggle::radio_group("tls")
+                    .selected(Some(tls_ix))
+                    .on_change(cx.listener(|this, ix: &usize, _, cx| {
                         this.tls = match *ix {
                             0 => Tls::Required,
                             1 => Tls::Unverified,
@@ -218,11 +218,14 @@ impl ConnForm {
                         };
                         cx.notify();
                     }))
-                    .child(Radio::new("tls-required").label(t!("conn.tls_required").to_string()))
+                    .child(toggle::radio("tls-required").label(t!("conn.tls_required").to_string()))
                     .child(
-                        Radio::new("tls-unverified").label(t!("conn.tls_unverified").to_string()),
+                        toggle::radio("tls-unverified")
+                            .label(t!("conn.tls_unverified").to_string()),
                     )
-                    .child(Radio::new("tls-disabled").label(t!("conn.tls_disabled").to_string())),
+                    .child(
+                        toggle::radio("tls-disabled").label(t!("conn.tls_disabled").to_string()),
+                    ),
             ))
             .children(warning)
             .when(
@@ -232,10 +235,10 @@ impl ConnForm {
                         v_flex()
                             .gap(px(S3))
                             .child(
-                                gpui_kit::component::checkbox::Checkbox::new("tls-legacy-certs")
+                                toggle::checkbox("tls-legacy-certs")
                                     .label(t!("conn.tls_legacy_certs").to_string())
                                     .checked(self.allow_legacy_certs)
-                                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                    .on_change(cx.listener(|this, checked: &bool, _, cx| {
                                         this.allow_legacy_certs = *checked;
                                         cx.notify();
                                     })),
