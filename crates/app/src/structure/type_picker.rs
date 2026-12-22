@@ -121,11 +121,7 @@ impl ListDelegate for PickerListDelegate {
     }
 
     fn items_count(&self, section: usize, _cx: &App) -> usize {
-        if section == 0 {
-            self.filtered.len()
-        } else {
-            0
-        }
+        if section == 0 { self.filtered.len() } else { 0 }
     }
 
     fn render_item(
@@ -242,18 +238,18 @@ pub(crate) async fn fetch_pg_user_types(driver: &DriverHandle) -> Vec<String> {
                     else {
                         continue;
                     };
-                    let formatted = column_types::format_pg_user_type(
-                        schema.as_ref(),
-                        name.as_ref(),
-                        &|n| driver.quote_identifier(n),
-                    );
+                    let formatted =
+                        column_types::format_pg_user_type(schema.as_ref(), name.as_ref(), &|n| {
+                            driver.quote_identifier(n)
+                        });
                     if !out.contains(&formatted) {
                         out.push(formatted);
                     }
                 }
             }
-            QueryEvent::Finished(Outcome::Failed(_))
-            | QueryEvent::Finished(Outcome::Cancelled) => return Vec::new(),
+            QueryEvent::Finished(Outcome::Failed(_)) | QueryEvent::Finished(Outcome::Cancelled) => {
+                return Vec::new();
+            }
             QueryEvent::Finished(Outcome::Done { .. }) => break,
             _ => {}
         }
@@ -303,11 +299,7 @@ impl TypePickerState {
             let on_pick = on_pick.clone();
             move |list, ev: &ListEvent, window, cx| {
                 if let ListEvent::Confirm(ix) = ev {
-                    let chosen = list
-                        .read(cx)
-                        .delegate()
-                        .item(*ix)
-                        .map(|e| e.label.clone());
+                    let chosen = list.read(cx).delegate().item(*ix).map(|e| e.label.clone());
                     if let Some(ty) = chosen {
                         input.update(cx, |s, cx| s.set_value(ty.clone(), window, cx));
                         pop_open.set(false);
@@ -437,11 +429,11 @@ pub(crate) fn render_type_picker(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::prelude::v1::test;
     use locus_core::connection::db::{
         BatchBuilder, ColumnMeta, DbError, ErrorKind, QueryControl, channel, finished,
     };
     use locus_core::connection::store::DbKind;
+    use std::prelude::v1::test;
     use std::sync::Arc;
 
     fn block_on<F: std::future::Future>(fut: F) -> F::Output {
@@ -508,9 +500,8 @@ mod tests {
                         let _ = sink.blocking_send(QueryEvent::Started { session_id: 1 });
                         let _ = sink.blocking_send(QueryEvent::Columns(cols));
                         let _ = sink.blocking_send(QueryEvent::Batch(batch));
-                        let _ = sink.blocking_send(QueryEvent::Finished(Outcome::Done {
-                            rows: count,
-                        }));
+                        let _ =
+                            sink.blocking_send(QueryEvent::Finished(Outcome::Done { rows: count }));
                     })
                     .join()
                     .unwrap();

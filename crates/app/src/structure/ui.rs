@@ -260,9 +260,7 @@ impl Tbl {
                                 gpui_kit::component::scroll::Scrollbar::horizontal(&self.h),
                             )),
                     )
-                    .when_some(self.tail_w, |r, tw| {
-                        r.child(div().flex_none().w(px(tw)))
-                    }),
+                    .when_some(self.tail_w, |r, tw| r.child(div().flex_none().w(px(tw)))),
             )
             .into_any_element()
     }
@@ -447,11 +445,7 @@ impl QueryTab {
         cx.notify();
     }
 
-    fn cancel_structure_cell_edit(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
+    fn cancel_structure_cell_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(s) = self.structure.as_mut() else {
             return false;
         };
@@ -506,8 +500,8 @@ impl QueryTab {
         let Some((dialect, row, disabled, cached_udts, need_udts)) =
             self.structure.as_ref().and_then(|s| {
                 let row = s.editor.rows.iter().find(|r| r.id == row_id)?.clone();
-                let disabled = row.col.deleted
-                    || s.editor.disabled_reason(&row, field, &[]).is_some();
+                let disabled =
+                    row.col.deleted || s.editor.disabled_reason(&row, field, &[]).is_some();
                 let need_udts = s.editor.dialect == Dialect::Postgres
                     && s.editor.cached_udts.is_none()
                     && !s.editor.udt_loading;
@@ -535,9 +529,7 @@ impl QueryTab {
         }
 
         if field == ColField::Type {
-            if need_udts
-                && let Some(driver) = self.driver.clone()
-            {
+            if need_udts && let Some(driver) = self.driver.clone() {
                 if let Some(s) = self.structure.as_mut() {
                     s.editor.udt_loading = true;
                 }
@@ -666,15 +658,15 @@ impl QueryTab {
             ColField::Type | ColField::Nullable => unreachable!(),
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(initial));
-        let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| {
-            match ev {
-                InputEvent::PressEnter { .. } => {
-                    this.commit_structure_cell_edit(true, window, cx)
-                }
+        let sub = cx.subscribe_in(
+            &input,
+            window,
+            |this, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::PressEnter { .. } => this.commit_structure_cell_edit(true, window, cx),
                 InputEvent::Blur => this.commit_structure_cell_edit(false, window, cx),
                 _ => {}
-            }
-        });
+            },
+        );
         input.update(cx, |st, cx| {
             st.focus(window, cx);
             st.select_all(window, cx);
@@ -901,7 +893,13 @@ impl QueryTab {
                     .is_some_and(|e| e.row_id() == row_id && e.field() == field);
 
                 let cell_id = SharedString::from(format!("{id_prefix}-{row_id}"));
-                let mut d = div().id(cell_id).h_full().min_w_0().px(px(S3)).flex().items_center();
+                let mut d = div()
+                    .id(cell_id)
+                    .h_full()
+                    .min_w_0()
+                    .px(px(S3))
+                    .flex()
+                    .items_center();
                 d = match width {
                     Some(px_w) => d.w(px(px_w)).flex_none(),
                     None => d.flex_1(),
@@ -1003,7 +1001,9 @@ impl QueryTab {
                     } else {
                         default_color
                     };
-                    let mut lbl = bar_cell_label(text, TX_SM, mono, color, cx).min_w_0().truncate();
+                    let mut lbl = bar_cell_label(text, TX_SM, mono, color, cx)
+                        .min_w_0()
+                        .truncate();
                     if field == ColField::Name && is_pk {
                         lbl = lbl.font_weight(FontWeight::SEMIBOLD);
                     }
@@ -1176,9 +1176,7 @@ impl QueryTab {
                             t!("structure.menu_copy_name").into_owned(),
                             Some("copy"),
                             move |_, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(
-                                    name_copy.clone(),
-                                ));
+                                cx.write_to_clipboard(ClipboardItem::new_string(name_copy.clone()));
                                 crate::shell::toast::show(
                                     t!("structure.name_copied").to_string(),
                                     cx,
@@ -1268,10 +1266,7 @@ impl QueryTab {
                 )
                 .on_click(cx.listener(|tab, _, window, cx| {
                     tab.commit_structure_cell_edit(false, window, cx);
-                    let new_id = tab
-                        .structure
-                        .as_mut()
-                        .map(|s| s.editor.append_new_row());
+                    let new_id = tab.structure.as_mut().map(|s| s.editor.append_new_row());
                     tab.sync_structure_dirty(cx);
                     if let Some(id) = new_id {
                         tab.start_structure_cell_edit(id, ColField::Name, window, cx);
@@ -1283,9 +1278,7 @@ impl QueryTab {
 
         let show_pending = !changes.is_empty() || row_err.is_some();
         let can_view_sql = plan_res.is_ok();
-        let can_apply = plan_res
-            .as_ref()
-            .is_ok_and(|p| !p.statements.is_empty());
+        let can_apply = plan_res.as_ref().is_ok_and(|p| !p.statements.is_empty());
 
         let pending_bar = show_pending.then(|| {
             let pill = |id: &'static str, text: String, fg: Hsla, bg: Hsla| {
@@ -1386,9 +1379,7 @@ impl QueryTab {
             .size_full()
             .track_focus(&grid_focus)
             .capture_key_down(cx.listener(|tab, ev: &KeyDownEvent, window, cx| {
-                if ev.keystroke.key == "escape"
-                    && tab.cancel_structure_cell_edit(window, cx)
-                {
+                if ev.keystroke.key == "escape" && tab.cancel_structure_cell_edit(window, cx) {
                     cx.stop_propagation();
                 }
             }))

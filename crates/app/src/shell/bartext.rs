@@ -185,7 +185,13 @@ mod inspect {
         path.hash(&mut h);
         text.hash(&mut h);
         let q = |p: Pixels| (f32::from(p) * 100.0).round() as i32;
-        (q(b.origin.x), q(b.origin.y), q(b.size.width), q(b.size.height)).hash(&mut h);
+        (
+            q(b.origin.x),
+            q(b.origin.y),
+            q(b.size.width),
+            q(b.size.height),
+        )
+            .hash(&mut h);
         Key(h.finish())
     }
 

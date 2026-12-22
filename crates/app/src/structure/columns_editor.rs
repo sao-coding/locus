@@ -170,7 +170,12 @@ impl ColumnsEditor {
         let Some(orig) = &self.orig else {
             return Vec::new();
         };
-        alter_columns::diff(self.dialect, self.flavor, &orig.columns, &self.edit_columns())
+        alter_columns::diff(
+            self.dialect,
+            self.flavor,
+            &orig.columns,
+            &self.edit_columns(),
+        )
     }
 
     pub(crate) fn has_changes(&self) -> bool {
@@ -330,7 +335,8 @@ impl ColumnsEditor {
         }
 
         // Newly added SQLite / SQL Server columns do not support comments either.
-        if field == ColField::Comment && matches!(self.dialect, Dialect::Sqlite | Dialect::SqlServer)
+        if field == ColField::Comment
+            && matches!(self.dialect, Dialect::Sqlite | Dialect::SqlServer)
         {
             return Some(unsupported_text(&UnsupportedReason::NoComments));
         }
@@ -401,11 +407,7 @@ impl ColumnsEditor {
         if self.rows[idx].col.origin.is_none() {
             // Deleting an unsaved newly added row removes it directly.
             self.rows.remove(idx);
-            if self
-                .editing
-                .as_ref()
-                .is_some_and(|e| e.row_id() == row_id)
-            {
+            if self.editing.as_ref().is_some_and(|e| e.row_id() == row_id) {
                 self.editing = None;
             }
             if self.focused_cell.is_some_and(|(id, _)| id == row_id) {
@@ -415,12 +417,7 @@ impl ColumnsEditor {
         }
         let now_deleted = !self.rows[idx].col.deleted;
         self.rows[idx].col.deleted = now_deleted;
-        if now_deleted
-            && self
-                .editing
-                .as_ref()
-                .is_some_and(|e| e.row_id() == row_id)
-        {
+        if now_deleted && self.editing.as_ref().is_some_and(|e| e.row_id() == row_id) {
             self.editing = None;
         }
         true
@@ -616,27 +613,60 @@ mod tests {
     fn dialect_pre_disable_rules() {
         let mut ed = ColumnsEditor::default();
         ed.reseed(Dialect::Sqlite, &st(vec![col("id", "INTEGER")]));
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Name, &[]).is_none());
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Type, &[]).is_some());
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Nullable, &[]).is_some());
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Default, &[]).is_some());
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Comment, &[]).is_some());
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Name, &[])
+                .is_none()
+        );
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Type, &[])
+                .is_some()
+        );
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Nullable, &[])
+                .is_some()
+        );
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Default, &[])
+                .is_some()
+        );
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Comment, &[])
+                .is_some()
+        );
 
         ed.append_new_row();
-        assert!(ed.disabled_reason(&ed.rows[1], ColField::Type, &[]).is_none());
-        assert!(ed.disabled_reason(&ed.rows[1], ColField::Comment, &[]).is_some());
+        assert!(
+            ed.disabled_reason(&ed.rows[1], ColField::Type, &[])
+                .is_none()
+        );
+        assert!(
+            ed.disabled_reason(&ed.rows[1], ColField::Comment, &[])
+                .is_some()
+        );
 
         ed.reseed(Dialect::SqlServer, &st(vec![col("x", "int")]));
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Type, &[]).is_none());
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Default, &[]).is_some());
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Comment, &[]).is_some());
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Type, &[])
+                .is_none()
+        );
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Default, &[])
+                .is_some()
+        );
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Comment, &[])
+                .is_some()
+        );
 
         let gen_col = StructColumn {
             extra: Some("VIRTUAL GENERATED".into()),
             ..col("g", "varchar(20)")
         };
         ed.reseed(Dialect::Mysql, &st(vec![gen_col]));
-        assert!(ed.disabled_reason(&ed.rows[0], ColField::Name, &[]).is_some());
+        assert!(
+            ed.disabled_reason(&ed.rows[0], ColField::Name, &[])
+                .is_some()
+        );
         assert!(!ed.can_move_row(0, 0));
     }
 

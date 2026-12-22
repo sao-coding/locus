@@ -9,8 +9,8 @@ pub use db_core::{
     ResultSet,
 };
 // Re-exported for driver stubs in app tests.
-pub use db_core::{channel, finished};
 pub use db_core::{
     Catalog, ColumnInfo, DbObjectKind, ForeignKey, InfoItem, ObjectEntry, ObjectKind, Principal,
     SchemaColumns, SchemaObject, read_schema_columns,
 };
+pub use db_core::{channel, finished};

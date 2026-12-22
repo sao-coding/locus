@@ -415,9 +415,9 @@ fn compute_placements<'a>(
     let new_name_by_orig_idx: HashMap<usize, String> = target_items
         .iter()
         .filter_map(|t| match t {
-            TargetItem::Existing {
-                edit, orig_idx, ..
-            } => Some((*orig_idx, edit.name.trim().to_string())),
+            TargetItem::Existing { edit, orig_idx, .. } => {
+                Some((*orig_idx, edit.name.trim().to_string()))
+            }
             TargetItem::Added(_) => None,
         })
         .collect();
@@ -750,13 +750,13 @@ impl ColumnDelta {
             orig.extra.as_deref(),
         );
         let new_def = opt_trimmed(edit.default_sql.as_deref());
-        let default_change = (!same_opt_sql(orig_def.as_deref(), new_def.as_deref()))
-            .then_some((orig_def, new_def));
+        let default_change =
+            (!same_opt_sql(orig_def.as_deref(), new_def.as_deref())).then_some((orig_def, new_def));
 
         let orig_cmt = opt_trimmed(orig.comment.as_deref());
         let new_cmt = opt_trimmed(edit.comment.as_deref());
-        let comment_change = (!same_comment(orig_cmt.as_deref(), new_cmt.as_deref()))
-            .then_some((orig_cmt, new_cmt));
+        let comment_change =
+            (!same_comment(orig_cmt.as_deref(), new_cmt.as_deref())).then_some((orig_cmt, new_cmt));
 
         Self {
             rename_from,
@@ -1142,13 +1142,13 @@ fn mysql_after_ready(op: &ScheduledMysqlOp<'_>, remaining_renames: &[(usize, &st
         ScheduledMysqlOp::Move { key, pos, .. } => match pos {
             Position::After(target) => !remaining_renames
                 .iter()
-                .any(|&(rk, _, rto)| rk != *key && rto.eq_ignore_ascii_case(target)),
+                .any(|&(rk, _, other_to)| rk != *key && other_to.eq_ignore_ascii_case(target)),
             _ => true,
         },
         ScheduledMysqlOp::Add { pos, .. } => match pos {
             Position::After(target) => !remaining_renames
                 .iter()
-                .any(|&(_, _, rto)| rto.eq_ignore_ascii_case(target)),
+                .any(|&(_, _, other_to)| other_to.eq_ignore_ascii_case(target)),
             _ => true,
         },
     }
@@ -1341,10 +1341,9 @@ fn plan_mysql(
             // Break a rename cycle (`a <-> b`) cleanly in one ALTER TABLE.
             let op = modify_ops.remove(idx);
             emit_op(op, &mut clauses);
-        } else if let Some(idx) = move_add_ops
-            .iter()
-            .position(|op| op.pending_rename().is_some() && mysql_after_ready(op, &remaining_renames))
-        {
+        } else if let Some(idx) = move_add_ops.iter().position(|op| {
+            op.pending_rename().is_some() && mysql_after_ready(op, &remaining_renames)
+        }) {
             let op = move_add_ops.remove(idx);
             emit_op(op, &mut clauses);
         } else if let Some(idx) = move_add_ops
@@ -1451,7 +1450,9 @@ fn plan_postgres(
                 Some(d) => stmts.push(format!(
                     "ALTER TABLE {qual} ALTER COLUMN {qcol} SET DEFAULT {d}"
                 )),
-                None => stmts.push(format!("ALTER TABLE {qual} ALTER COLUMN {qcol} DROP DEFAULT")),
+                None => stmts.push(format!(
+                    "ALTER TABLE {qual} ALTER COLUMN {qcol} DROP DEFAULT"
+                )),
             }
         }
         if let Some((_, to_cmt)) = delta.comment_change {
@@ -1872,8 +1873,20 @@ mod tests {
             edited[0].comment = Some(" created ".into());
             edited[2].type_sql = "ENUM('Active','Draft')".into();
 
-            assert!(diff(d, MysqlFlavor::Mysql, &cols, &edited).is_empty(), "{d:?}");
-            let p = plan(d, MysqlFlavor::Mysql, "s", "t", &cols, &edited, quote_for(d)).unwrap();
+            assert!(
+                diff(d, MysqlFlavor::Mysql, &cols, &edited).is_empty(),
+                "{d:?}"
+            );
+            let p = plan(
+                d,
+                MysqlFlavor::Mysql,
+                "s",
+                "t",
+                &cols,
+                &edited,
+                quote_for(d),
+            )
+            .unwrap();
             assert!(p.statements.is_empty(), "{d:?}: {:?}", p.statements);
             assert!(p.destructive.is_empty());
             assert!(p.unsupported.is_empty());
@@ -1898,7 +1911,15 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].name = "   ".into();
         assert_eq!(
-            plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick),
+            plan(
+                Dialect::Mysql,
+                MysqlFlavor::Mysql,
+                "s",
+                "t",
+                &cols,
+                &e,
+                &backtick
+            ),
             Err(Invalid::NoName)
         );
     }
@@ -1909,7 +1930,15 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].type_sql = "  ".into();
         assert_eq!(
-            plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick),
+            plan(
+                Dialect::Mysql,
+                MysqlFlavor::Mysql,
+                "s",
+                "t",
+                &cols,
+                &e,
+                &backtick
+            ),
             Err(Invalid::NoType)
         );
     }
@@ -1920,7 +1949,15 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[1].name = "ID".into();
         assert_eq!(
-            plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick),
+            plan(
+                Dialect::Mysql,
+                MysqlFlavor::Mysql,
+                "s",
+                "t",
+                &cols,
+                &e,
+                &backtick
+            ),
             Err(Invalid::DuplicateName("ID".into()))
         );
     }
@@ -1934,7 +1971,16 @@ mod tests {
         e[1].type_sql = "".into();
         e.push(new_edit("old_name", "varchar(64)"));
 
-        let p = plan(Dialect::Postgres, MysqlFlavor::Mysql, "public", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2007,14 +2053,26 @@ mod tests {
             ]
         );
         assert!(diff(Dialect::Mysql, MysqlFlavor::Mysql, &cols, &edited).is_empty());
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &edited, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &edited,
+            &backtick,
+        )
+        .unwrap();
         assert!(p.statements.is_empty());
     }
 
     #[test]
     fn mariadb_flavor_detection_and_expression_defaults() {
         assert_eq!(MysqlFlavor::from_version(None), MysqlFlavor::Mysql);
-        assert_eq!(MysqlFlavor::from_version(Some("8.4.13")), MysqlFlavor::Mysql);
+        assert_eq!(
+            MysqlFlavor::from_version(Some("8.4.13")),
+            MysqlFlavor::Mysql
+        );
         assert_eq!(
             MysqlFlavor::from_version(Some("11.8.10-MariaDB-ubu2404")),
             MysqlFlavor::MariaDb
@@ -2119,7 +2177,16 @@ mod tests {
         e[1].name = "ts2".into();
         e[2].name = "label2".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![concat!(
@@ -2140,7 +2207,16 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].name = "memo".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec!["ALTER TABLE `s`.`t` CHANGE COLUMN `note` `memo` varchar(50) DEFAULT 'abc' NULL"]
@@ -2156,7 +2232,16 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::MariaDb, &cols);
         e[0].name = "memo".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::MariaDb, "s", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::MariaDb,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec!["ALTER TABLE `s`.`t` CHANGE COLUMN `note` `memo` varchar(50) DEFAULT 'abc' NULL"]
@@ -2173,7 +2258,16 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].name = "count".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec!["ALTER TABLE `s`.`t` CHANGE COLUMN `qty` `count` int DEFAULT 0 NOT NULL"]
@@ -2190,7 +2284,16 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].name = "inserted_at".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2219,7 +2322,16 @@ mod tests {
         e[0].name = "modified_at".into();
         e[1].comment = Some("id".into());
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert!(p.unsupported.is_empty());
         assert_eq!(
             p.statements,
@@ -2250,7 +2362,16 @@ mod tests {
 
         // Untouched generated column emits nothing and no unsupported warning.
         let untouched = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
-        let p_noop = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &untouched, &backtick).unwrap();
+        let p_noop = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &untouched,
+            &backtick,
+        )
+        .unwrap();
         assert!(p_noop.statements.is_empty());
         assert!(p_noop.unsupported.is_empty());
 
@@ -2259,7 +2380,16 @@ mod tests {
         e[0].type_sql = "varchar(200)".into();
         e[1].name = "total_v2".into();
         e[2].deleted = true;
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec!["ALTER TABLE `s`.`t` DROP COLUMN `drop_gen`"]
@@ -2285,13 +2415,25 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[1].deleted = true;
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "shop", "items", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "shop",
+            "items",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert!(!p.transactional);
         assert_eq!(
             p.statements,
             vec!["ALTER TABLE `shop`.`items` DROP COLUMN `legacy`"]
         );
-        assert_eq!(p.destructive, vec![Destructive::DropColumn("legacy".into())]);
+        assert_eq!(
+            p.destructive,
+            vec![Destructive::DropColumn("legacy".into())]
+        );
     }
 
     #[test]
@@ -2303,7 +2445,16 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].name = "heading".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "shop", "items", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "shop",
+            "items",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2323,7 +2474,16 @@ mod tests {
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].type_sql = "bigint unsigned".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "shop", "items", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "shop",
+            "items",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2346,7 +2506,16 @@ mod tests {
         e[0].nullable = false;
         e[0].default_sql = Some("'new'".into());
         e[0].comment = None;
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec!["ALTER TABLE `t` MODIFY COLUMN `tag` varchar(20) DEFAULT 'new' NOT NULL"]
@@ -2356,7 +2525,16 @@ mod tests {
         let mut e2 = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e2[0].default_sql = None;
         e2[0].comment = Some("it's updated".into());
-        let p2 = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e2, &backtick).unwrap();
+        let p2 = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e2,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p2.statements,
             vec!["ALTER TABLE `t` MODIFY COLUMN `tag` varchar(20) NULL COMMENT 'it''s updated'"]
@@ -2370,7 +2548,16 @@ mod tests {
         e.insert(0, new_edit("first_col", "int"));
         e.insert(2, new_edit("mid_col", "int"));
         e.push(new_edit("end_col", "int"));
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2388,7 +2575,16 @@ mod tests {
         let b = e.remove(2);
         e.insert(1, b);
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2404,7 +2600,16 @@ mod tests {
         e[0].name = "a_renamed".into();
         e.insert(1, new_edit("added", "varchar(32)"));
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2439,7 +2644,16 @@ mod tests {
         e.insert(1, new_edit("pre", "tinyint(1)"));
         e.push(new_edit("tail", "json"));
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "shop", "items", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "shop",
+            "items",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert!(!p.transactional);
         assert_eq!(
             p.statements,
@@ -2461,7 +2675,16 @@ mod tests {
         e[0].name = "b".into();
         e[1].name = "c".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert!(p.unsupported.is_empty());
         assert_eq!(
             p.statements,
@@ -2476,7 +2699,16 @@ mod tests {
         e[0].name = "b".into();
         e[1].name = "a".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert!(p.unsupported.is_empty());
         assert_eq!(
             p.statements,
@@ -2490,7 +2722,16 @@ mod tests {
         e_add[0].name = "b".into();
         e_add[1].name = "a".into();
         e_add.push(new_edit("c", "int"));
-        let p_add = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e_add, &backtick).unwrap();
+        let p_add = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e_add,
+            &backtick,
+        )
+        .unwrap();
         assert!(p_add.unsupported.is_empty());
         assert_eq!(
             p_add.statements,
@@ -2505,7 +2746,16 @@ mod tests {
         e_after[0].name = "b".into();
         e_after[1].name = "a".into();
         e_after.insert(2, new_edit("c", "int"));
-        let p_after = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols_z, &e_after, &backtick).unwrap();
+        let p_after = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols_z,
+            &e_after,
+            &backtick,
+        )
+        .unwrap();
         assert!(p_after.unsupported.is_empty());
         assert_eq!(
             p_after.statements,
@@ -2521,7 +2771,16 @@ mod tests {
         e3[1].name = "c".into();
         e3[2].name = "a".into();
         e3.insert(1, new_edit("x", "int"));
-        let p3 = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols3, &e3, &backtick).unwrap();
+        let p3 = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols3,
+            &e3,
+            &backtick,
+        )
+        .unwrap();
         assert!(p3.unsupported.is_empty());
         assert_eq!(
             p3.statements,
@@ -2548,7 +2807,16 @@ mod tests {
         e[3].name = "b".into();
         e[4].name = "a".into();
 
-        let p = plan(Dialect::Mysql, MysqlFlavor::Mysql, "", "t", &cols, &e, &backtick).unwrap();
+        let p = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert!(p.unsupported.is_empty());
         assert_eq!(
             p.statements,
@@ -2568,7 +2836,16 @@ mod tests {
         e[0].default_sql = Some("0".into());
         e[0].comment = Some("cnt".into());
 
-        let p = plan(Dialect::Postgres, MysqlFlavor::Mysql, "public", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert!(p.transactional);
         assert!(p.unsupported.is_empty());
         assert_eq!(
@@ -2603,7 +2880,16 @@ mod tests {
         added.comment = Some("doc".into());
         e.push(added);
 
-        let p = plan(Dialect::Postgres, MysqlFlavor::Mysql, "public", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2624,7 +2910,16 @@ mod tests {
         e[0].name = "b".into();
         e[1].name = "c".into();
 
-        let p = plan(Dialect::Postgres, MysqlFlavor::Mysql, "public", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2642,7 +2937,16 @@ mod tests {
         e[0].type_sql = "bigint".into();
         e[1].name = "a".into();
 
-        let p = plan(Dialect::Postgres, MysqlFlavor::Mysql, "public", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p.statements,
             vec![
@@ -2660,7 +2964,16 @@ mod tests {
         let mut e = from_original(Dialect::Oracle, MysqlFlavor::Mysql, &cols);
         e[0].type_sql = "VARCHAR2(100)".into();
 
-        let p = plan(Dialect::Oracle, MysqlFlavor::Mysql, "HR", "T", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Oracle,
+            MysqlFlavor::Mysql,
+            "HR",
+            "T",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert!(!p.transactional);
         assert_eq!(
             p.statements,
@@ -2691,7 +3004,16 @@ mod tests {
         d.comment = Some("flag".into());
         e.push(d);
 
-        let p = plan(Dialect::Oracle, MysqlFlavor::Mysql, "HR", "T", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Oracle,
+            MysqlFlavor::Mysql,
+            "HR",
+            "T",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert!(!p.transactional);
         assert_eq!(
             p.statements,
@@ -2712,7 +3034,16 @@ mod tests {
         let mut chain = from_original(Dialect::Oracle, MysqlFlavor::Mysql, &cols);
         chain[0].name = "B".into();
         chain[1].name = "C".into();
-        let p_chain = plan(Dialect::Oracle, MysqlFlavor::Mysql, "HR", "T", &cols, &chain, &dquote).unwrap();
+        let p_chain = plan(
+            Dialect::Oracle,
+            MysqlFlavor::Mysql,
+            "HR",
+            "T",
+            &cols,
+            &chain,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p_chain.statements,
             vec![
@@ -2724,7 +3055,16 @@ mod tests {
         let mut swap = from_original(Dialect::Oracle, MysqlFlavor::Mysql, &cols);
         swap[0].name = "B".into();
         swap[1].name = "A".into();
-        let p_swap = plan(Dialect::Oracle, MysqlFlavor::Mysql, "HR", "T", &cols, &swap, &dquote).unwrap();
+        let p_swap = plan(
+            Dialect::Oracle,
+            MysqlFlavor::Mysql,
+            "HR",
+            "T",
+            &cols,
+            &swap,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p_swap.statements,
             vec![
@@ -2745,7 +3085,16 @@ mod tests {
         e[1].deleted = true;
         e.push(new_edit("added", "uniqueidentifier"));
 
-        let p = plan(Dialect::SqlServer, MysqlFlavor::Mysql, "dbo", "items", &cols, &e, &bracket).unwrap();
+        let p = plan(
+            Dialect::SqlServer,
+            MysqlFlavor::Mysql,
+            "dbo",
+            "items",
+            &cols,
+            &e,
+            &bracket,
+        )
+        .unwrap();
         assert!(p.transactional);
         assert!(p.unsupported.is_empty());
         assert_eq!(
@@ -2766,7 +3115,16 @@ mod tests {
         e[0].default_sql = Some("1".into());
         e[0].comment = Some("active".into());
 
-        let p = plan(Dialect::SqlServer, MysqlFlavor::Mysql, "dbo", "items", &cols, &e, &bracket).unwrap();
+        let p = plan(
+            Dialect::SqlServer,
+            MysqlFlavor::Mysql,
+            "dbo",
+            "items",
+            &cols,
+            &e,
+            &bracket,
+        )
+        .unwrap();
         assert!(p.statements.is_empty());
         assert_eq!(
             p.unsupported,
@@ -2789,7 +3147,16 @@ mod tests {
         let mut chain = from_original(Dialect::SqlServer, MysqlFlavor::Mysql, &cols);
         chain[0].name = "b".into();
         chain[1].name = "c".into();
-        let p_chain = plan(Dialect::SqlServer, MysqlFlavor::Mysql, "dbo", "t", &cols, &chain, &bracket).unwrap();
+        let p_chain = plan(
+            Dialect::SqlServer,
+            MysqlFlavor::Mysql,
+            "dbo",
+            "t",
+            &cols,
+            &chain,
+            &bracket,
+        )
+        .unwrap();
         assert_eq!(
             p_chain.statements,
             vec![
@@ -2801,7 +3168,16 @@ mod tests {
         let mut swap = from_original(Dialect::SqlServer, MysqlFlavor::Mysql, &cols);
         swap[0].name = "b".into();
         swap[1].name = "a".into();
-        let p_swap = plan(Dialect::SqlServer, MysqlFlavor::Mysql, "dbo", "t", &cols, &swap, &bracket).unwrap();
+        let p_swap = plan(
+            Dialect::SqlServer,
+            MysqlFlavor::Mysql,
+            "dbo",
+            "t",
+            &cols,
+            &swap,
+            &bracket,
+        )
+        .unwrap();
         assert_eq!(
             p_swap.statements,
             vec![
@@ -2820,7 +3196,16 @@ mod tests {
         e[1].deleted = true;
         e.push(new_edit("d", "BLOB"));
 
-        let p = plan(Dialect::Sqlite, MysqlFlavor::Mysql, "main", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Sqlite,
+            MysqlFlavor::Mysql,
+            "main",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert!(p.transactional);
         assert!(p.unsupported.is_empty());
         assert_eq!(
@@ -2842,7 +3227,16 @@ mod tests {
         e[1].nullable = false;
         e[1].default_sql = Some("0".into());
 
-        let p = plan(Dialect::Sqlite, MysqlFlavor::Mysql, "main", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Sqlite,
+            MysqlFlavor::Mysql,
+            "main",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert!(p.statements.is_empty());
         assert_eq!(
             p.unsupported,
@@ -2879,7 +3273,16 @@ mod tests {
         let mut chain = from_original(Dialect::Sqlite, MysqlFlavor::Mysql, &cols);
         chain[0].name = "b".into();
         chain[1].name = "c".into();
-        let p_chain = plan(Dialect::Sqlite, MysqlFlavor::Mysql, "main", "t", &cols, &chain, &dquote).unwrap();
+        let p_chain = plan(
+            Dialect::Sqlite,
+            MysqlFlavor::Mysql,
+            "main",
+            "t",
+            &cols,
+            &chain,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p_chain.statements,
             vec![
@@ -2891,7 +3294,16 @@ mod tests {
         let mut swap = from_original(Dialect::Sqlite, MysqlFlavor::Mysql, &cols);
         swap[0].name = "b".into();
         swap[1].name = "a".into();
-        let p_swap = plan(Dialect::Sqlite, MysqlFlavor::Mysql, "main", "t", &cols, &swap, &dquote).unwrap();
+        let p_swap = plan(
+            Dialect::Sqlite,
+            MysqlFlavor::Mysql,
+            "main",
+            "t",
+            &cols,
+            &swap,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p_swap.statements,
             vec![
@@ -2910,7 +3322,16 @@ mod tests {
         e[1].name = "size_i32".into();
         e[1].type_sql = "integer".into();
 
-        let p = plan(Dialect::Postgres, MysqlFlavor::Mysql, "public", "t", &cols, &e, &dquote).unwrap();
+        let p = plan(
+            Dialect::Postgres,
+            MysqlFlavor::Mysql,
+            "public",
+            "t",
+            &cols,
+            &e,
+            &dquote,
+        )
+        .unwrap();
         assert_eq!(
             p.destructive,
             vec![
@@ -3013,8 +3434,16 @@ mod tests {
         // Unknown / older MySQL 5.7 falls back to CHANGE COLUMN.
         let mut e = from_original(Dialect::Mysql, MysqlFlavor::Mysql, &cols);
         e[0].name = "token_v2".into();
-        let p_unknown = plan(Dialect::Mysql, MysqlFlavor::Mysql, "s", "t", &cols, &e, &backtick)
-            .unwrap();
+        let p_unknown = plan(
+            Dialect::Mysql,
+            MysqlFlavor::Mysql,
+            "s",
+            "t",
+            &cols,
+            &e,
+            &backtick,
+        )
+        .unwrap();
         assert_eq!(
             p_unknown.statements,
             vec![

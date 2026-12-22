@@ -261,7 +261,9 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
                 default,
                 primary_key: yes(r, 4),
                 comment: non_empty(cell(r, 6)),
-                extra: (d == Dialect::Mysql).then(|| non_empty(cell(r, 8))).flatten(),
+                extra: (d == Dialect::Mysql)
+                    .then(|| non_empty(cell(r, 8)))
+                    .flatten(),
             }
         })
         .collect()

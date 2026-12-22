@@ -129,9 +129,8 @@ async fn connect_pg() -> Option<(Arc<DriverHandle>, String)> {
         eprintln!("SKIPPED (PostgreSQL): PG_TEST_PASSWORD is empty");
         return None;
     }
-    let env_or = |name: &str, default: &str| {
-        std::env::var(name).unwrap_or_else(|_| default.to_string())
-    };
+    let env_or =
+        |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_string());
     let dbs: Vec<String> = match std::env::var("PG_TEST_DB") {
         Ok(d) => vec![d],
         Err(_) => vec!["blog".into(), "postgres".into()],
@@ -143,7 +142,9 @@ async fn connect_pg() -> Option<(Arc<DriverHandle>, String)> {
         _ => vec![TlsMode::RequireUnverified, TlsMode::Disabled],
     };
     let host = env_or("PG_TEST_HOST", "127.0.0.1");
-    let port: u16 = env_or("PG_TEST_PORT", "5434").parse().expect("PG_TEST_PORT");
+    let port: u16 = env_or("PG_TEST_PORT", "5434")
+        .parse()
+        .expect("PG_TEST_PORT");
     let user = env_or("PG_TEST_USER", "blog");
 
     let mut last = String::new();
@@ -198,12 +199,7 @@ fn find_mut<'a>(rows: &'a mut [EditColumn], name: &str) -> &'a mut EditColumn {
         .unwrap_or_else(|| panic!("missing column {name}"))
 }
 
-async fn run_mysql_family_suite(
-    d: &DriverHandle,
-    schema: &str,
-    table: &str,
-    ver: &str,
-) {
+async fn run_mysql_family_suite(d: &DriverHandle, schema: &str, table: &str, ver: &str) {
     let caps = MysqlCaps::from_version(Some(ver));
     let flavor = caps.flavor;
     let label = match flavor {
@@ -292,7 +288,10 @@ async fn run_mysql_family_suite(
     }
     exec_all(d, &p_rt.statements).await;
 
-    let st_rt = cat.structure(schema, table, 500).await.expect("structure rt");
+    let st_rt = cat
+        .structure(schema, table, 500)
+        .await
+        .expect("structure rt");
 
     // 2b. Build comprehensive structural edits (including pure-renaming the
     // `DEFAULT (uuid())` column `expr_col2 -> expr_col3` in the same table-rebuilding
@@ -355,7 +354,11 @@ async fn run_mysql_family_suite(
     .expect("plan edits");
     println!("[{label}] planned SQL: {:?}", p.statements);
     assert!(!p.transactional);
-    assert_eq!(p.statements.len(), 1, "MySQL/MariaDB should emit a single ALTER");
+    assert_eq!(
+        p.statements.len(),
+        1,
+        "MySQL/MariaDB should emit a single ALTER"
+    );
     assert!(
         p.unsupported.is_empty(),
         "[{label}] unexpected unsupported: {:?}",
@@ -368,13 +371,22 @@ async fn run_mysql_family_suite(
             p.statements[0]
         );
     }
-    assert!(!p.statements[0].contains("`ts_col2`"), "untouched ts_col2 should not be modified");
-    assert!(!p.statements[0].contains("`upd_col2`"), "untouched upd_col2 should not be modified");
+    assert!(
+        !p.statements[0].contains("`ts_col2`"),
+        "untouched ts_col2 should not be modified"
+    );
+    assert!(
+        !p.statements[0].contains("`upd_col2`"),
+        "untouched upd_col2 should not be modified"
+    );
 
     exec_all(d, &p.statements).await;
 
     // 3. Re-read structure and verify every resulting column.
-    let st2 = cat.structure(schema, table, 500).await.expect("structure after");
+    let st2 = cat
+        .structure(schema, table, 500)
+        .await
+        .expect("structure after");
     let names: Vec<&str> = st2.columns.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(
         names,
@@ -424,15 +436,20 @@ async fn run_mysql_family_suite(
     // 4. Insert a row and confirm expr_col3 actually evaluates uuid() (36 chars, not literal "uuid()").
     exec_all(
         d,
-        &[format!(
-            "INSERT INTO {qtable} (`new_col`) VALUES ('row1')"
-        )],
+        &[format!("INSERT INTO {qtable} (`new_col`) VALUES ('row1')")],
     )
     .await;
     let rows = query_rows(d, &format!("SELECT `expr_col3` FROM {qtable}")).await;
     let uuid_val = rows[0][0].as_deref().expect("expr_col3 non-null");
-    assert_ne!(uuid_val, "uuid()", "[{label}] expr_col3 was turned into literal string 'uuid()'");
-    assert_eq!(uuid_val.len(), 36, "[{label}] expected UUID length 36, got {uuid_val:?}");
+    assert_ne!(
+        uuid_val, "uuid()",
+        "[{label}] expr_col3 was turned into literal string 'uuid()'"
+    );
+    assert_eq!(
+        uuid_val.len(),
+        36,
+        "[{label}] expected UUID length 36, got {uuid_val:?}"
+    );
 
     // 5. Post-alter structure must also produce a no-op diff!
     let untouched2 = alter_columns::from_original(Dialect::Mysql, flavor, &st2.columns);
@@ -471,13 +488,24 @@ async fn run_mysql_family_suite(
     e3.insert(sa_new_idx + 1, new_edit("after_swap", "int"));
     let _ = end_idx;
 
-    let p3 = alter_columns::plan(Dialect::Mysql, caps, schema, table, &st2.columns, &e3, &quote)
-        .expect("plan swap+move+add");
+    let p3 = alter_columns::plan(
+        Dialect::Mysql,
+        caps,
+        schema,
+        table,
+        &st2.columns,
+        &e3,
+        &quote,
+    )
+    .expect("plan swap+move+add");
     println!("[{label}] swap+move+add SQL: {:?}", p3.statements);
     assert!(p3.unsupported.is_empty(), "{:?}", p3.unsupported);
     exec_all(d, &p3.statements).await;
 
-    let st3 = cat.structure(schema, table, 500).await.expect("structure 3");
+    let st3 = cat
+        .structure(schema, table, 500)
+        .await
+        .expect("structure 3");
     let tail: Vec<&str> = st3
         .columns
         .iter()
@@ -529,7 +557,10 @@ async fn postgres_17_structure_editor_live() {
             format!("DROP TYPE IF EXISTS {}.wb_se_mood", quote(&schema)),
             format!("DROP DOMAIN IF EXISTS {}.wb_se_posint", quote(&schema)),
             format!("CREATE SCHEMA {}", quote(udt_ns)),
-            format!("CREATE TYPE {}.wb_se_mood AS ENUM ('happy', 'sad')", quote(&schema)),
+            format!(
+                "CREATE TYPE {}.wb_se_mood AS ENUM ('happy', 'sad')",
+                quote(&schema)
+            ),
             format!(
                 "CREATE DOMAIN {}.wb_se_posint AS integer CHECK (VALUE > 0)",
                 quote(&schema)
@@ -561,7 +592,8 @@ async fn postgres_17_structure_editor_live() {
     let st = cat.structure(&schema, table, 500).await.expect("structure");
 
     // 1. Untouched no-op diff on freshly read structure.
-    let untouched = alter_columns::from_original(Dialect::Postgres, MysqlFlavor::Mysql, &st.columns);
+    let untouched =
+        alter_columns::from_original(Dialect::Postgres, MysqlFlavor::Mysql, &st.columns);
     let noop = alter_columns::plan(
         Dialect::Postgres,
         MysqlFlavor::Mysql,
@@ -646,7 +678,10 @@ async fn postgres_17_structure_editor_live() {
     tx.commit().await.expect("COMMIT");
 
     // 5. Re-read structure and assert results.
-    let st2 = cat.structure(&schema, table, 500).await.expect("structure after");
+    let st2 = cat
+        .structure(&schema, table, 500)
+        .await
+        .expect("structure after");
     let names: Vec<&str> = st2.columns.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(
         names,
@@ -681,7 +716,10 @@ async fn postgres_17_structure_editor_live() {
     assert_eq!(col("swap_a").type_name, "character varying(20)");
     assert_eq!(col("mood_col").type_name, "wb_se_mood");
     assert_eq!(col("pos_col").type_name, "wb_se_posint");
-    assert_eq!(col("status_col").type_name, format!("{udt_ns}.wb_se_status"));
+    assert_eq!(
+        col("status_col").type_name,
+        format!("{udt_ns}.wb_se_status")
+    );
 
     // 6. Post-alter no-op diff.
     let untouched2 =

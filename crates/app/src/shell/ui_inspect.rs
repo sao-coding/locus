@@ -1634,8 +1634,10 @@ mod tests {
         let (h, view) = locus(cx, 1300., vec![mysql], &["m1"], Some("m1"));
         in_window(cx, h, |window, cx| {
             view.update(cx, |l, cx| {
-                *l.pool.slot("m1").try_lock().unwrap() =
-                    Some(Arc::new(DriverHandle::from_driver(DbKind::Mysql, MysqlStub)));
+                *l.pool.slot("m1").try_lock().unwrap() = Some(Arc::new(DriverHandle::from_driver(
+                    DbKind::Mysql,
+                    MysqlStub,
+                )));
                 l.open_structure("m1".into(), "shop".into(), "items".into(), window, cx);
             });
         });

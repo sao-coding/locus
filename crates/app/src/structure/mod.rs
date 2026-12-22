@@ -64,11 +64,7 @@ pub struct Structure {
 }
 
 impl Structure {
-    pub(crate) fn new(
-        r: StructureRef,
-        dialect: Dialect,
-        cx: &App,
-    ) -> Self {
+    pub(crate) fn new(r: StructureRef, dialect: Dialect, cx: &App) -> Self {
         Self {
             section: last_section(&r),
             r,
@@ -160,15 +156,13 @@ async fn execute_alter_plan(driver: &DriverHandle, plan: &Plan) -> Result<bool, 
         };
         drain_query(session.query(begin.into(), QueryOptions::default())).await?;
         for sql in &plan.statements {
-            if let Err(e) = drain_query(session.query(sql.clone(), QueryOptions::default())).await
-            {
-                let _ = drain_query(session.query("ROLLBACK".into(), QueryOptions::default())).await;
+            if let Err(e) = drain_query(session.query(sql.clone(), QueryOptions::default())).await {
+                let _ =
+                    drain_query(session.query("ROLLBACK".into(), QueryOptions::default())).await;
                 return Err(e);
             }
         }
-        if let Err(e) =
-            drain_query(session.query("COMMIT".into(), QueryOptions::default())).await
-        {
+        if let Err(e) = drain_query(session.query("COMMIT".into(), QueryOptions::default())).await {
             let _ = drain_query(session.query("ROLLBACK".into(), QueryOptions::default())).await;
             return Err(e);
         }
@@ -484,7 +478,10 @@ impl Locus {
             let Some(s) = tr.structure.as_ref() else {
                 return;
             };
-            let driver = self.pool.open_driver(&s.r.conn_id).or_else(|| tr.driver.clone());
+            let driver = self
+                .pool
+                .open_driver(&s.r.conn_id)
+                .or_else(|| tr.driver.clone());
             let quote: Box<dyn Fn(&str) -> String> = match driver {
                 Some(d) => Box::new(move |n| d.quote_identifier(n)),
                 None => Box::new(move |n| columns_editor::default_quote(s.editor.dialect, n)),
@@ -773,10 +770,7 @@ impl Locus {
         }
     }
 
-    pub(crate) fn structure_dialect(
-        &self,
-        conn_id: &str,
-    ) -> locus_core::util::copyfmt::Dialect {
+    pub(crate) fn structure_dialect(&self, conn_id: &str) -> locus_core::util::copyfmt::Dialect {
         if let Some(driver) = self.pool.open_driver(conn_id) {
             return crate::results::ui::dialect_of(Some(&driver));
         }

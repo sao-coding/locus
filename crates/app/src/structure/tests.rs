@@ -145,8 +145,9 @@ impl Driver for StubDriver {
     }
     fn session(
         &self,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>>
-    {
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Box<dyn Driver>, DbError>> + Send + '_>,
+    > {
         let state = self.state.clone();
         Box::pin(async move { Ok(Box::new(StubSession { state }) as Box<dyn Driver>) })
     }
@@ -497,7 +498,10 @@ fn apply_postgres_runs_transaction_on_session_and_reloads(cx: &mut TestAppContex
 
 #[gpui_kit::test]
 fn apply_failure_rolls_back_and_keeps_working_copy(cx: &mut TestAppContext) {
-    let cols = vec![col("id", "integer", false, true, true), col("a", "text", true, false, false)];
+    let cols = vec![
+        col("id", "integer", false, true, true),
+        col("a", "text", true, false, false),
+    ];
     let (h, view, state) = open_with_stub(cx, "p1", DbKind::Postgres, "public", "items_fail", cols);
     state.lock().fail_on_contains = Some("TYPE integer".into());
 
@@ -553,7 +557,10 @@ fn apply_failure_rolls_back_and_keeps_working_copy(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn unsaved_guard_on_close_tab_and_refresh(cx: &mut TestAppContext) {
-    let cols = vec![col("id", "int", false, true, true), col("title", "text", true, false, false)];
+    let cols = vec![
+        col("id", "int", false, true, true),
+        col("title", "text", true, false, false),
+    ];
     let (h, view, _) = open_with_stub(cx, "m1", DbKind::Mysql, "shop", "items", cols);
 
     in_window(cx, h, |_, cx| {
