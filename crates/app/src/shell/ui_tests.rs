@@ -533,32 +533,54 @@ fn header_labels_share_one_baseline_with_cjk_metrics() {
     });
 }
 
-#[gpui_kit::test]
-fn stop_button_esc_hint_is_centered(cx: &mut TestAppContext) {
-    let (h, l) = prod_header(cx, 1500.);
-    cx.update(|cx| {
-        let tab = l.read(cx).active_tab(cx);
-        tab.update(cx, |t, cx| {
-            t.status.update(cx, |s, cx| {
-                s.set_phase(locus_core::query::status::Phase::Running, cx);
-            });
-        });
-        l.update(cx, |_, cx| cx.notify());
-    });
+#[test]
+fn stop_and_run_hints_share_baseline_across_scales() {
     for scale in [1.0, 1.5, 2.0] {
-        cx.simulate_window_scale_factor_change(h, scale);
-        frame(cx, h);
-        in_window(cx, h, |w, _| {
-            let stop_b = w.find("stop").bounds();
-            let esc_b = crate::shell::ui_inspect::text_bounds(w, "Esc");
-            let off = (f32::from(esc_b.center().y) - f32::from(stop_b.center().y)).abs();
-            assert!(
-                off <= 0.5,
-                "scale={scale}: Esc off-centre from stop by {off} px (stop={stop_b:?}, esc={esc_b:?})"
-            );
-            if (scale - 1.0).abs() < 0.01 {
-                crate::shell::ui_inspect::assert_clean(w, "stop button @1.0");
-            }
+        with_fallback_text(|cx| {
+            let (h, l) = prod_header(cx, 1500.);
+            cx.simulate_window_scale_factor_change(h, scale);
+            frame(cx, h);
+            let run_offset = in_window(cx, h, |w, cx| {
+                crate::shell::ui_inspect::assert_clean(w, &format!("run header @{scale}"));
+                let run_lbl = text_named(w, t!("toolbar.run").as_ref()).remove(0);
+                let run_hint = text_named(w, "Ctrl+Enter").remove(0);
+                let b_lbl = painted_baseline(w, &run_lbl, scale::TX_BASE, false, cx);
+                let b_hint = painted_baseline(w, &run_hint, scale::TX_XS, true, cx);
+                assert!(
+                    (b_hint - b_lbl).abs() < 0.01,
+                    "scale={scale}: Ctrl+Enter ({b_hint}) vs Run ({b_lbl})"
+                );
+                let row = w.find("run").bounds();
+                b_hint - f32::from(row.center().y)
+            });
+
+            cx.update(|cx| {
+                let tab = l.read(cx).active_tab(cx);
+                tab.update(cx, |t, cx| {
+                    t.status.update(cx, |s, cx| {
+                        s.set_phase(locus_core::query::status::Phase::Running, cx);
+                    });
+                });
+                l.update(cx, |_, cx| cx.notify());
+            });
+            frame(cx, h);
+            in_window(cx, h, |w, cx| {
+                crate::shell::ui_inspect::assert_clean(w, &format!("stop header @{scale}"));
+                let stop_lbl = text_named(w, t!("shell.stop").as_ref()).remove(0);
+                let stop_hint = text_named(w, "Esc").remove(0);
+                let b_lbl = painted_baseline(w, &stop_lbl, scale::TX_BASE, false, cx);
+                let b_hint = painted_baseline(w, &stop_hint, scale::TX_XS, true, cx);
+                assert!(
+                    (b_hint - b_lbl).abs() < 0.01,
+                    "scale={scale}: Esc ({b_hint}) vs Stop ({b_lbl})"
+                );
+                let stop_b = w.find("stop").bounds();
+                let stop_offset = b_hint - f32::from(stop_b.center().y);
+                assert!(
+                    (stop_offset - run_offset).abs() < 0.5,
+                    "scale={scale}: Stop Esc offset ({stop_offset}) vs Run Ctrl+Enter offset ({run_offset})"
+                );
+            });
         });
     }
 }

@@ -134,6 +134,7 @@ pub(crate) fn assert_inset(outer: Bounds<Pixels>, inner: Bounds<Pixels>, min: f3
 /// One measured box of the frame: an observed element or a painted text.
 struct Node {
     name: String,
+    raw_text: String,
     path: Vec<String>,
     b: Bounds<Pixels>,
     text: bool,
@@ -147,6 +148,7 @@ fn nodes(window: &Window) -> Vec<Node> {
         .filter(|e| e.visible())
         .map(|e| Node {
             name: path_str(e.path()),
+            raw_text: String::new(),
             path: ids(e.path()),
             b: e.bounds(),
             text: false,
@@ -154,6 +156,7 @@ fn nodes(window: &Window) -> Vec<Node> {
         .collect();
     out.extend(texts(window).iter().filter(|t| t.visible()).map(|t| Node {
         name: format!("{:?} @ {}", t.text(), path_str(t.path())),
+        raw_text: t.text().to_string(),
         path: ids(t.path()),
         b: t.bounds(),
         text: true,
@@ -193,7 +196,8 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
         };
         let (nb, pb) = (n.b, p.b);
         if n.text && f(pb.size.height) <= max_row_h && nb.size.height < pb.size.height {
-            let off = f(nb.center().y) - f(pb.center().y);
+            let nudge = crate::shell::bartext::recorded_nudge(&n.path, &n.raw_text, nb);
+            let off = f(nb.center().y) - nudge - f(pb.center().y);
             if off.abs() > tol {
                 issues.push(format!(
                     "off-centre by {off:+.1} px: {} in {} (h {})",
