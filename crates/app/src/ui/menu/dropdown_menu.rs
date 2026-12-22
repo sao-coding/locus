@@ -37,7 +37,7 @@ pub(crate) trait DropdownMenu:
 }
 
 impl DropdownMenu for Button {}
-impl DropdownMenu for crate::shell::btn::Btn {}
+impl DropdownMenu for crate::ui::btn::Btn {}
 
 type Builder = dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu;
 

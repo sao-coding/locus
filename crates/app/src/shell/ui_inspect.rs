@@ -267,9 +267,9 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
 }
 
 /// Checks every visible button in the last frame against the unified button design system:
-/// - built through `shell::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
+/// - built through `ui::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
 /// - icon-only buttons are square (`24×24` or `28×28`) with their icon centred in X and Y
-/// - any non-kit `Role::Button` outside `shell::btn::Btn` is reported.
+/// - any non-kit `Role::Button` outside `ui::btn::Btn` is reported.
 pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
     use crate::shell::btn;
     use crate::shell::scale::{H_COMPACT, H_CONTROL, R_SM};
@@ -295,10 +295,8 @@ pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
         let b = e.bounds();
         let w = f(b.size.width);
         let h = f(b.size.height);
-        if !p.contains("shell::btn::Btn") {
-            issues.push(format!(
-                "button bypasses shell::btn::Btn: {p} ({w:.1}x{h:.1})"
-            ));
+        if !p.contains("ui::btn::Btn") {
+            issues.push(format!("button bypasses ui::btn::Btn: {p} ({w:.1}x{h:.1})"));
             continue;
         }
         let valid_h = (h - H_COMPACT).abs() <= 0.5 || (h - H_CONTROL).abs() <= 0.5;

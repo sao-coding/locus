@@ -10,8 +10,9 @@
 //!
 //! Default size is 28 px (`H_CONTROL`: px 12, text 13, icon 14, gap 6; 28×28 icon-only).
 //! `.compact()` switches to 24 px (`H_COMPACT`: px 8, text 12, icon 14, gap 4; 24×24 icon-only).
-use super::scale::{H_COMPACT, H_CONTROL, R_SM, S2, S3, S4, S5, TX_BASE, TX_SM};
-use super::{bar_text, icons, style, theme};
+use crate::shell::scale::{H_COMPACT, H_CONTROL, R_SM, S2, S3, S4, S5, TX_BASE, TX_SM};
+use crate::shell::{bar_text, icons, theme};
+use crate::ui::tooltip::Tip;
 #[cfg(test)]
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::spinner::Spinner;
@@ -587,7 +588,7 @@ impl RenderOnce for Btn {
             })
             .when(loading, |b| b.on_click(|_, _, cx| cx.stop_propagation()))
             .when_some(tooltip, |b, text| {
-                b.tooltip(move |window, cx| style::Tip::new(text.clone()).build(window, cx))
+                b.tooltip(move |window, cx| Tip::new(text.clone()).build(window, cx))
             });
 
         if self.icon_only {

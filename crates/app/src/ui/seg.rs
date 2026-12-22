@@ -2,8 +2,15 @@
 //! segments 24 px high with radius 4 (concentric with the track), the selected one on
 //! `on` + `tx`. Used for every "pick one" choice instead of primary buttons. [`seg`] sizes
 //! segments by their labels (toolbars); [`seg_fill`] splits a row into equal segments.
-use super::scale::*;
-use super::*;
+use crate::shell::bar_text;
+use crate::shell::scale::*;
+use gpui_kit::TestSupportExt as _;
+use gpui_kit::component::h_flex;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    AnyElement, App, ClickEvent, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Role, SharedString, StatefulInteractiveElement as _, Styled, Window, px,
+};
 use std::rc::Rc;
 
 pub(crate) type SegClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -64,7 +71,7 @@ pub(crate) fn seg_fill_panel(items: Vec<SegItem>, cx: &App) -> AnyElement {
 }
 
 fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
-    let t = super::theme::tokens(cx);
+    let t = crate::shell::theme::tokens(cx);
     let mut row = h_flex()
         .gap(px(S1))
         .p(px(S1))

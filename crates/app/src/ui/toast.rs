@@ -2,8 +2,14 @@
 //! which looks off on a one-line message, so the app draws its own: bottom-right, the
 //! close button centred on the row. `show` works from any context; `ToastHost` is
 //! rendered once by `Locus`.
-use super::scale::*;
-use super::*;
+use crate::shell::scale::*;
+use crate::ui::btn;
+use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::{
+    App, AppContext as _, BoxShadow, Context, Entity, Global, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, Window, div, point, px,
+};
+use std::time::Duration;
 
 const LIFETIME: Duration = Duration::from_secs(4);
 const MAX: usize = 4;

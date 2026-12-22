@@ -30,7 +30,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | | `titlebar.rs`, `header.rs`, `sidebar.rs`, `statusbar.rs`, `rail.rs` | Title bar, card header, sidebar, status bar, right rail |
 | | `space_ops.rs`, `space_popover.rs`, `persist.rs` | Spaces (switch / create / delete / rename, popover), `spaces.json` save |
 | | `pages.rs`, `welcome.rs`, `files.rs`, `shortcuts.rs` | Page tabs (History / Settings), welcome card, .sql files and the Space folder, keystrokes and actions |
-| | `style.rs`, `motion.rs`, `theme.rs`, `icons.rs` | Small widgets and window gradient, sidebar motion, design tokens, app icons |
+| | `style.rs`, `motion.rs`, `theme.rs`, `icons.rs` | Window gradient and shared look helpers, sidebar motion, design tokens, app icons |
 | `panels/` | `mod.rs` | Right-panel registry (`PANELS`): the slot for side panels, see `docs/extensions.md` |
 | `saved/` | `mod.rs`, `page.rs`, `ops.rs` | Saved queries and snippets: shared store entity, the Saved tab, saving the editor text, palette `*` entries |
 | `palette/` | `mod.rs` | Command palette (`ACTIONS`, scopes, fuzzy match from `locus_core::util::palette_scope`) |
@@ -47,7 +47,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | `structure/` | `mod.rs`, `ui.rs` | Structure tabs: read-only columns, indexes, foreign keys, triggers, checks, DDL of a table |
 | `prod/` | `mod.rs` | Production protection UI: unlock state, the gate every SQL-sending path goes through, dialogs, chip and bar |
 | `dev/` | `bench.rs` | Bench mode for the local regression harness (`locus.exe <scene> [fixtures-dir]`) |
-| `ui/` | `menu/`: `popup_menu.rs`, `menu_item.rs`, `context_menu.rs`, `dropdown_menu.rs`, `rows.rs` | Shared UI pieces used by several features. `ui/menu/`: popup / right-click / dropdown menus adapted from gpui-component (Apache-2.0), and `rows.rs`, the row helpers every menu builds its rows with |
+| `ui/` | `btn.rs`, `seg.rs`, `toast.rs`, `tooltip.rs`, `spinner.rs`, `kbd.rs`, `menu/`: `popup_menu.rs`, `menu_item.rs`, `context_menu.rs`, `dropdown_menu.rs`, `rows.rs` | The UI library, controls used by several features: buttons, segmented control, toasts, menu-aware tooltips, spinner, keyboard hint. `ui/menu/`: popup / right-click / dropdown menus adapted from gpui-component (Apache-2.0), and `rows.rs`, the row helpers every menu builds its rows with |
 
 ## crates/locus-core/src
 
