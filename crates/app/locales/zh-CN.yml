@@ -218,6 +218,7 @@ error:
   auth: 服务器拒绝了用户名或密码
   tls: 无法建立加密（TLS）连接
   query: 服务器无法执行这条语句
+  stored_invalid: "已保存，但代码有编译错误，状态为 INVALID"
   timeout: 查询执行过久，已被终止
   internal: Locus 内部发生错误
   no_connection: 请先为这个标签页选择连接。

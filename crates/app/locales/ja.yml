@@ -218,6 +218,7 @@ error:
   auth: サーバーがユーザー名またはパスワードを拒否しました
   tls: 暗号化 (TLS) 接続を確立できませんでした
   query: サーバーが文を実行できませんでした
+  stored_invalid: "保存されましたが、コンパイルエラーのため INVALID です"
   timeout: クエリに時間がかかりすぎたため停止されました
   internal: Locus の内部で問題が発生しました
   no_connection: 先にこのタブの接続を選択してください。

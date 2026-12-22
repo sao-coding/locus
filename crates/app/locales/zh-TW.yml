@@ -218,6 +218,7 @@ error:
   auth: 伺服器拒絕了使用者名稱或密碼
   tls: 無法建立加密（TLS）連線
   query: 伺服器無法執行這個陳述式
+  stored_invalid: "已儲存，但程式碼有編譯錯誤，狀態為 INVALID"
   timeout: 查詢執行過久，已被停止
   internal: Locus 內部發生錯誤
   no_connection: 請先為這個分頁選擇連線。

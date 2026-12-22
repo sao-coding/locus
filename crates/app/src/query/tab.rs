@@ -14,7 +14,7 @@ use locus_core::connection::db::{
 use locus_core::connection::pool::{self, Slot};
 use locus_core::connection::store::{DbKind, SavedConnection};
 use locus_core::query::apply::Statement;
-use locus_core::query::status::{Phase, error_title};
+use locus_core::query::status::{Phase, statement_error_title};
 use locus_core::util::fmt;
 
 use crate::shell::PopDialog;
@@ -462,6 +462,14 @@ fn has_delimiter(sql: &str) -> bool {
     })
 }
 
+/// An Oracle script of several statements with a PL/SQL unit among them.
+fn has_oracle_units(stmts: &[String]) -> bool {
+    stmts.len() > 1
+        && stmts
+            .iter()
+            .any(|s| locus_core::query::types::routine::oracle_unit(s).is_some())
+}
+
 /// `locus_core::query::types::statement_at`.
 fn statement_at(sql: &str, cursor: usize) -> Option<std::ops::Range<usize>> {
     locus_core::query::types::statement_at(sql, cursor)
@@ -480,6 +488,8 @@ mod paging;
 mod render;
 mod run;
 mod table_mode;
+#[cfg(test)]
+mod unit_tests;
 
 pub(crate) use render::empty;
 pub use render::first_line_title;

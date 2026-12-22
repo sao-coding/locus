@@ -218,6 +218,7 @@ error:
   auth: The server rejected the user name or password
   tls: Could not set up an encrypted (TLS) connection
   query: The server could not run the statement
+  stored_invalid: "Stored, but INVALID: the code has compile errors"
   timeout: The query took too long and was stopped
   internal: Something went wrong inside Locus
   no_connection: Choose a connection for this tab first.
