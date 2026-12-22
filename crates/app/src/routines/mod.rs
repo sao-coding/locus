@@ -48,9 +48,8 @@ pub struct Source {
     pub saved: HashMap<Part, String>,
     /// Oracle `ALL_OBJECTS.STATUS` per part.
     pub status: HashMap<Part, String>,
+    /// Of the last compile; `line` / `col` are places in the editor's text.
     pub errors: Vec<CompileError>,
-    /// Editor line of the unit keyword when the errors were read.
-    pub err_offset: u32,
     pub busy: bool,
     /// Result of the last compile / save: (ok, text).
     pub note: Option<(bool, String)>,
@@ -262,7 +261,7 @@ impl QueryTab {
     fn goto_error(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(src) = &self.routine else { return };
         let Some(e) = src.errors.get(ix) else { return };
-        let line = e.line.saturating_sub(1) + src.err_offset;
+        let line = e.line.saturating_sub(1);
         let col = e.col.saturating_sub(1);
         let state = self.editor.read(cx).state.clone();
         state.update(cx, |s, cx| {

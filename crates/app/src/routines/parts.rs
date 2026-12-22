@@ -26,7 +26,6 @@ impl Source {
             saved: HashMap::new(),
             status: HashMap::new(),
             errors: Vec::new(),
-            err_offset: 0,
             busy: false,
             note: None,
             loaded: false,

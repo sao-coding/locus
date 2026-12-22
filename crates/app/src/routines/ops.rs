@@ -483,7 +483,6 @@ impl Locus {
             crate::shell::toast::show(t!("error.no_connection").to_string(), cx);
             return;
         };
-        let offset = routine::error_line_offset(&text);
         set_busy(&tab, true, cx);
         let conn_id = r.conn_id.clone();
         let oracle = r.dialect == Dialect::Oracle;
@@ -512,8 +511,10 @@ impl Locus {
                             (true, t!("routines.saved_ok").into_owned())
                         });
                         if src.part == part {
-                            src.err_offset = offset;
                             src.errors = s.errors;
+                            for e in &mut src.errors {
+                                (e.line, e.col) = routine::error_position(&text, e.line, e.col);
+                            }
                         }
                         if !s.status.is_empty() {
                             src.status = s.status;
