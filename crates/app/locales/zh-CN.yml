@@ -898,10 +898,15 @@ routines:
   compiled_errors: "编译有错误：INVALID"
   saved_ok: "已保存到数据库"
   save_failed: "未保存：%{msg}"
+  save_restored: "未保存：%{msg}。已在服务器上重新创建原来的定义；你的文字仍留在编辑器中。"
+  save_lost: "未保存：%{msg}。原来的定义也无法重新创建（%{err}），服务器上可能已没有 %{name}。你的文字仍留在编辑器中；原来的定义已在标签页“%{tab}”中打开。"
+  save_not_restorable: "未保存，也没有更改任何内容：若你的版本失败，服务器不会接受重新创建原来的定义（%{msg}）。"
+  save_unreadable: "未保存，也没有更改任何内容：无法读取当前的定义（%{msg}），若你的版本失败就无法恢复。"
+  original_tab: "%{name}（原定义）"
   conflict_title: "服务器上已被修改"
   conflict_body: "自从你打开后，有人在服务器上修改了这个对象。重新加载会丢失你的修改；覆盖会用你的版本替换对方的版本。"
   drop_create_title: "以 DROP + CREATE 保存？"
-  drop_create_body: "MySQL 无法直接替换例程：会先删除旧的，再创建你的版本。这不是原子操作：若 CREATE 失败，对象就会消失（你的文字仍留在编辑器中）。"
+  drop_create_body: "MySQL 无法直接替换这个对象：会先删除旧的，再创建你的版本。若服务器拒绝你的版本，Locus 会重新创建原来的定义。期间对象会短暂不存在，且只授予这个例程的 EXECUTE 权限会丢失。"
 
 # Grid selection statistics and foreign-key navigation
 selstats:

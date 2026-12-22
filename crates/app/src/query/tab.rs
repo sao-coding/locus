@@ -176,8 +176,7 @@ pub struct QueryTab {
     pub completion: Arc<parking_lot::Mutex<crate::query::completion::Target>>,
     /// The Space's connections, for the picker (set by the shell).
     pub space_conns: Vec<SavedConnection>,
-    /// Source tab of a stored program unit (`crate::routines`); not saved
-    /// with the Space: a restored tab is a plain query tab.
+    /// Source tab of a stored program unit (`crate::routines`).
     pub(crate) routine: Option<crate::routines::Source>,
     /// Structure tab of a table (`crate::structure`); its editor is the read-only DDL.
     pub(crate) structure: Option<crate::structure::Structure>,
@@ -349,7 +348,7 @@ impl QueryTab {
                 .then(|| self.diagram_state_now(cx))
                 .and_then(|s| serde_json::to_value(s).ok()),
             page: self.pageslot.kind,
-            obj: self.obj_ref(),
+            obj: self.obj_ref(cx),
             table_view: self.table_view_now(cx),
         }
     }

@@ -286,8 +286,10 @@ pub fn mysql_qualify(ddl: &str, schema: &str, kind: DbObjectKind) -> String {
     let rest = &ddl[after..];
     let i = rest.len() - rest.trim_start().len();
     let r = &rest[i..];
-    let name_end = if let Some(stripped) = r.strip_prefix('`') {
-        stripped.find('`').map_or(r.len(), |p| p + 2)
+    // `"name"`: SHOW CREATE of an object made with sql_mode ANSI_QUOTES.
+    let quote = r.chars().next().filter(|c| matches!(c, '`' | '"'));
+    let name_end = if let Some(q) = quote {
+        r[1..].find(q).map_or(r.len(), |p| p + 2)
     } else {
         r.find(|c: char| !is_ident(c)).unwrap_or(r.len())
     };
@@ -674,6 +676,15 @@ mod tests {
         assert_eq!(
             mysql_qualify(d, "wb`test", Procedure),
             "CREATE DEFINER=`root`@`%` PROCEDURE `wb``test`.`p`(IN a INT)\nBEGIN SELECT 'PROCEDURE'; END"
+        );
+        // sql_mode ANSI_QUOTES
+        assert_eq!(
+            mysql_qualify(
+                "CREATE DEFINER=\"root\"@\"%\" PROCEDURE \"p\"() SELECT 1",
+                "db",
+                Procedure
+            ),
+            "CREATE DEFINER=\"root\"@\"%\" PROCEDURE `db`.\"p\"() SELECT 1"
         );
         let already = "CREATE FUNCTION `s`.`f`() RETURNS int RETURN 1";
         assert_eq!(mysql_qualify(already, "x", Function), already);
