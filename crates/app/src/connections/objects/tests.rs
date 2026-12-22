@@ -612,10 +612,17 @@ fn folders_refresh_and_offer_new_code(cx: &mut TestAppContext) {
 #[test]
 fn copy_name_leaves_out_the_arguments() {
     use menus::bare_name;
-    assert_eq!(bare_name(F, "f(a integer, b text)"), "f");
-    assert_eq!(bare_name(F, "\"My (f)\"\"x\"(a integer)"), "My (f)\"x");
-    assert_eq!(bare_name(F, "plain"), "plain");
-    assert_eq!(bare_name(T, "odd(name)"), "odd(name)");
+    assert_eq!(bare_name(true, F, "f(a integer, b text)"), "f");
+    assert_eq!(
+        bare_name(true, F, "\"My (f)\"\"x\"(a integer)"),
+        "My (f)\"x"
+    );
+    assert_eq!(bare_name(true, F, "plain"), "plain");
+    assert_eq!(bare_name(true, T, "odd(name)"), "odd(name)");
+    let trg = DbObjectKind::Trigger;
+    assert_eq!(bare_name(true, trg, "t ON orders"), "t");
+    assert_eq!(bare_name(true, trg, "\"a ON b\" ON \"T 1\""), "a ON b");
+    assert_eq!(bare_name(false, trg, "a ON b"), "a ON b");
 }
 
 // ---- layout ----------------------------------------------------------------------

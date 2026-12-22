@@ -1,12 +1,15 @@
 //! Between the shell and the object tree: the query tab behind "New …", and reading the tree
 //! again after DDL ran in a query tab.
 use crate::shell::*;
+use locus_core::query::types::routine::is_compiled_with_errors;
 use locus_core::query::types::{StatementKind, classify_script};
 use locus_core::workspace::history::Entry;
 
 /// Whether a finished run may have changed what the tree lists.
-fn changes_tree(sql: &str, ok: bool) -> bool {
+fn changes_tree(sql: &str, error: Option<&str>) -> bool {
     let stmts = classify_script(sql);
+    // Oracle stores a unit that does not compile: it is there, INVALID.
+    let ok = error.is_none_or(is_compiled_with_errors);
     // The statements before the one that failed did run.
     (ok || stmts.len() > 1)
         && stmts.iter().any(|c| {
@@ -44,7 +47,7 @@ impl Locus {
         e: &Entry,
         cx: &mut Context<Self>,
     ) {
-        if !changes_tree(&e.sql, e.error.is_none()) {
+        if !changes_tree(&e.sql, e.error.as_deref()) {
             return;
         }
         let t = tab.read(cx);
@@ -96,7 +99,7 @@ mod tests {
             "INSERT INTO t VALUES (1); DROP TABLE t; SELECT 1",
             "DELIMITER $$\nCREATE PROCEDURE p() BEGIN SELECT 1; END$$\nDELIMITER ;",
         ] {
-            assert!(changes_tree(sql, true), "{sql}");
+            assert!(changes_tree(sql, None), "{sql}");
         }
         for sql in [
             "SELECT 1",
@@ -104,11 +107,18 @@ mod tests {
             "TRUNCATE TABLE t",
             "SELECT 'DROP TABLE t'",
         ] {
-            assert!(!changes_tree(sql, true), "{sql}");
+            assert!(!changes_tree(sql, None), "{sql}");
         }
-        assert!(!changes_tree("DROP TABLE t", false), "it failed");
+        assert!(!changes_tree("DROP TABLE t", Some("denied")), "it failed");
         assert!(
-            changes_tree("DROP TABLE a; DROP TABLE b", false),
+            changes_tree(
+                "CREATE PACKAGE p AS x; END;",
+                Some("[24344] ORA-24344: success with compilation error")
+            ),
+            "stored INVALID"
+        );
+        assert!(
+            changes_tree("DROP TABLE a; DROP TABLE b", Some("denied")),
             "the first one may have run"
         );
     }

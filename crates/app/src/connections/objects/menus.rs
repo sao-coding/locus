@@ -14,9 +14,15 @@ fn emit(
     }
 }
 
-/// The object's own name: PostgreSQL lists routines with their arguments.
-pub(super) fn bare_name(kind: DbObjectKind, name: &str) -> String {
-    if !matches!(kind, DbObjectKind::Function | DbObjectKind::Procedure) || !name.ends_with(')') {
+/// The object's own name: PostgreSQL lists routines with their arguments and triggers as
+/// `trigger ON table`, both names quoted when they have to be.
+pub(super) fn bare_name(pg: bool, kind: DbObjectKind, name: &str) -> String {
+    let end = match kind {
+        DbObjectKind::Function | DbObjectKind::Procedure if name.ends_with(')') => "(",
+        DbObjectKind::Trigger if name.contains(" ON ") => " ON ",
+        _ => return name.to_string(),
+    };
+    if !pg {
         return name.to_string();
     }
     match name.strip_prefix('"') {
@@ -32,7 +38,7 @@ pub(super) fn bare_name(kind: DbObjectKind, name: &str) -> String {
             }
             out
         }
-        None => name.split('(').next().unwrap_or(name).to_string(),
+        None => name.split(end).next().unwrap_or(name).to_string(),
     }
 }
 
@@ -130,10 +136,12 @@ impl ObjectTree {
     /// Menu of a routine, package, trigger, index, …
     pub(super) fn entry_menu(&self, sel: &Sel, me: WeakEntity<Self>) -> Menu {
         let source = self.has_source(&sel.conn, sel.kind);
+        let pg =
+            self.routine_dialect(&sel.conn) == Some(locus_core::query::types::Dialect::Postgres);
         let sel = sel.clone();
         Box::new(move |menu, _, _| {
             let (a, b) = (sel.clone(), sel.clone());
-            let name = bare_name(sel.kind, &sel.name);
+            let name = bare_name(pg, sel.kind, &sel.name);
             menu.when(source, |m| {
                 m.item(item(
                     t!("routines.edit_source").to_string(),
