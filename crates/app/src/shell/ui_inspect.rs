@@ -1584,81 +1584,10 @@ mod tests {
         });
     }
 
-    /// Structure tab with the Add column dialog open (#157): sweep, the dialog's
-    /// name/type fields, dropdown button, preview and open type menu all pass layout checks.
+    /// Editable Structure > Columns grid with pending-changes bar: sweep + alignment
+    /// checks (pending-bar buttons vertically centred, row cells vertically centred).
     #[gpui_kit::test]
-    fn sweep_add_column_dialog(cx: &mut TestAppContext) {
-        use locus_core::connection::db::{Driver, Outcome, QueryHandle, QueryOptions};
-        use locus_core::connection::driver::DriverHandle;
-        use locus_core::connection::store::DbKind;
-        use std::sync::Arc;
-
-        struct StubDriver;
-        impl Driver for StubDriver {
-            fn kind(&self) -> &'static str {
-                "sqlite"
-            }
-            fn query(&self, _: String, _: QueryOptions) -> QueryHandle {
-                locus_core::connection::db::finished(Outcome::Done { rows: 0 })
-            }
-            fn kill_session(&self, _: u64) -> QueryHandle {
-                locus_core::connection::db::finished(Outcome::Done { rows: 0 })
-            }
-        }
-
-        let (h, view) = locus(
-            cx,
-            1300.,
-            vec![sqlite("d1", "demo", Env::Dev)],
-            &["d1"],
-            Some("d1"),
-        );
-        in_window(cx, h, |window, cx| {
-            view.update(cx, |l, cx| {
-                *l.pool.slot("d1").try_lock().unwrap() =
-                    Some(Arc::new(DriverHandle::from_driver(DbKind::Sqlite, StubDriver)));
-                l.open_structure("d1".into(), "main".into(), "users".into(), window, cx);
-                let tab = l.active_tab(cx).clone();
-                l.open_add_column(tab, window, cx);
-            });
-        });
-        for _ in 0..3 {
-            crate::shell::ui_tests::frame(cx, h);
-        }
-        in_window(cx, h, |w, cx| {
-            dump_to_file(w, "sweep-add-column");
-            assert_clean(w, "sweep-add-column");
-
-            let row = bounds(w, "ac-row-name");
-            let picker = bounds(w, "ac-type-picker");
-            let drop = bounds(w, "ac-type-drop");
-            let preview = bounds(w, "ac-preview");
-            let ok = bounds(w, "ac-ok");
-            assert_right_aligned(&[("row", row), ("picker", picker), ("preview", preview), ("ok", ok)], 0.5);
-            assert_v_centers_aligned(&[("picker", picker), ("drop", drop)], 0.5);
-            assert_eq!(f32::from(drop.size.height), 28.);
-            assert_eq!(f32::from(drop.size.width), 28.);
-
-            w.click("ac-type-drop", cx);
-        });
-        for _ in 0..3 {
-            crate::shell::ui_tests::frame(cx, h);
-        }
-        in_window(cx, h, |w, _| {
-            dump_to_file(w, "sweep-add-column-type-menu");
-            assert_buttons_clean(w, "sweep-add-column-type-menu");
-            let picker = bounds(w, "ac-type-picker");
-            let menu = bounds(w, "ac-type-menu");
-            assert!(menu.top() >= picker.bottom(), "menu opens below picker");
-            assert_right_aligned(&[("picker", picker), ("menu", menu)], 1.0);
-            assert_left_aligned(&[("picker", picker), ("menu", menu)], 1.5);
-        });
-    }
-
-    /// MySQL Add column dialog with multiline comment and After-column picker open:
-    /// layout sweep and alignment pass with ac-comment and ac-after visible.
-    #[gpui_kit::test]
-    fn sweep_add_column_mysql_comment_and_after_picker(cx: &mut TestAppContext) {
+    fn sweep_structure_columns_grid_and_pending_bar(cx: &mut TestAppContext) {
         use locus_core::connection::db::{
             Driver, Outcome, QueryHandle, QueryOptions, StructColumn, TableStructure,
         };
@@ -1670,6 +1599,9 @@ mod tests {
         impl Driver for MysqlStub {
             fn kind(&self) -> &'static str {
                 "mysql"
+            }
+            fn quote_identifier(&self, name: &str) -> String {
+                format!("`{}`", name.replace('`', "``"))
             }
             fn query(&self, _: String, _: QueryOptions) -> QueryHandle {
                 locus_core::connection::db::finished(Outcome::Done { rows: 0 })
@@ -1701,10 +1633,17 @@ mod tests {
                 *l.pool.slot("m1").try_lock().unwrap() =
                     Some(Arc::new(DriverHandle::from_driver(DbKind::Mysql, MysqlStub)));
                 l.open_structure("m1".into(), "shop".into(), "items".into(), window, cx);
+            });
+        });
+        for _ in 0..2 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        in_window(cx, h, |_window, cx| {
+            view.update(cx, |l, cx| {
                 let tab = l.active_tab(cx).clone();
-                tab.update(cx, |t, _| {
+                tab.update(cx, |t, cx| {
                     if let Some(s) = t.structure.as_mut() {
-                        s.data = crate::structure::Load::Ready(Arc::new(TableStructure {
+                        let st = Arc::new(TableStructure {
                             columns: vec![
                                 StructColumn {
                                     name: "id".into(),
@@ -1714,59 +1653,59 @@ mod tests {
                                     primary_key: true,
                                     auto_increment: true,
                                     comment: None,
+                                    extra: None,
                                 },
                                 StructColumn {
                                     name: "title".into(),
                                     type_name: "varchar(255)".into(),
                                     nullable: false,
-                                    default: None,
+                                    default: Some("untitled".into()),
                                     primary_key: false,
                                     auto_increment: false,
-                                    comment: None,
+                                    comment: Some("item title".into()),
+                                    extra: None,
                                 },
                             ],
                             ..Default::default()
-                        }));
+                        });
+                        s.editor
+                            .reseed(locus_core::util::copyfmt::Dialect::Mysql, &st);
+                        s.editor.rows[1].col.name = "heading".into();
+                        s.editor.rows[1].col.type_sql = "text".into();
+                        s.editor.append_new_row();
+                        s.editor.rows.last_mut().unwrap().col.name = "notes".into();
+                        s.data = crate::structure::Load::Ready(st);
                     }
+                    t.sync_structure_dirty(cx);
+                    cx.notify();
                 });
-                l.open_add_column(tab, window, cx);
             });
         });
         for _ in 0..3 {
             crate::shell::ui_tests::frame(cx, h);
         }
-        in_window(cx, h, |w, cx| {
-            w.click("ac-pos-2", cx);
-        });
-        for _ in 0..2 {
-            crate::shell::ui_tests::frame(cx, h);
-        }
-        in_window(cx, h, |w, cx| {
-            dump_to_file(w, "sweep-add-column-mysql");
-            assert_clean(w, "sweep-add-column-mysql");
-            let comment = bounds(w, "ac-comment");
-            let after = bounds(w, "ac-after");
-            let preview = bounds(w, "ac-preview");
-            assert_left_aligned(
-                &[("comment", comment), ("after", after), ("preview", preview)],
-                0.5,
-            );
-            assert_right_aligned(
-                &[("comment", comment), ("after", after), ("preview", preview)],
-                0.5,
-            );
-            w.click("ac-after", cx);
-        });
-        for _ in 0..3 {
-            crate::shell::ui_tests::frame(cx, h);
-        }
         in_window(cx, h, |w, _| {
-            assert_buttons_clean(w, "sweep-add-column-after-menu");
-            let after = bounds(w, "ac-after");
-            let menu = bounds(w, "ac-after-menu");
-            assert!(menu.top() >= after.bottom(), "after menu opens below trigger");
-            assert_left_aligned(&[("after", after), ("menu", menu)], 1.0);
-            assert_right_aligned(&[("after", after), ("menu", menu)], 1.0);
+            dump_to_file(w, "sweep-structure-columns-grid");
+            assert_clean(w, "sweep-structure-columns-grid");
+
+            let bar = bounds(w, "st-pending-bar");
+            let discard = bounds(w, "st-discard");
+            let view_sql = bounds(w, "st-view-sql");
+            let apply = bounds(w, "st-apply");
+            assert_v_centers_aligned(
+                &[
+                    ("bar", bar),
+                    ("discard", discard),
+                    ("view_sql", view_sql),
+                    ("apply", apply),
+                ],
+                0.5,
+            );
+
+            let row1 = bounds(w, "st-col-row-1");
+            let menu1 = bounds(w, "st-col-menu-1");
+            let null1 = bounds(w, "st-col-null-cell-1");
+            assert_v_centers_aligned(&[("row1", row1), ("menu1", menu1), ("null1", null1)], 0.5);
         });
     }
 
