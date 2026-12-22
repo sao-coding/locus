@@ -1694,6 +1694,10 @@ add_column:
   pos_end: 末尾
   pos_first: 先頭
   pos_after: 指定列の後
+  after_pick: 列を選択
+  after_search: 列を絞り込む…
+  after_empty: 一致する列がありません
+  after_none: 列がありません
   need_name: 列名を入力してください。
   need_type: データ型を入力してください。
   apply: 列を追加

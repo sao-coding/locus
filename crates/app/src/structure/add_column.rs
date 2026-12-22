@@ -8,6 +8,7 @@ use crate::shell::*;
 use gpui_kit::base::{ElementExt as _, TestTextExt as _};
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::ThemeStyled as _;
+use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::list::{List, ListDelegate, ListEvent, ListItem, ListState};
 use gpui_kit::component::popover::Popover;
 use locus_core::connection::db::{
@@ -16,7 +17,7 @@ use locus_core::connection::db::{
 use locus_core::query::add_column::{self as ac, NewColumn, Position};
 use locus_core::query::column_types;
 use locus_core::util::copyfmt::Dialect;
-use std::cell::Cell as StdCell;
+use std::cell::{Cell as StdCell, RefCell};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,25 +28,33 @@ enum Pos {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct TypeEntry {
+struct PickerEntry {
     label: String,
     is_udt: bool,
 }
 
-struct TypeListDelegate {
-    all: Vec<TypeEntry>,
-    filtered: Vec<TypeEntry>,
+struct PickerListDelegate {
+    all: Vec<PickerEntry>,
+    filtered: Vec<PickerEntry>,
     query: String,
     selected_index: Option<IndexPath>,
     current_value: String,
+    item_id: &'static str,
+    empty_key: &'static str,
+    udt_tag_key: &'static str,
 }
 
-impl TypeListDelegate {
-    fn new(common: &[&str], current_value: String) -> Self {
-        let all: Vec<TypeEntry> = common
-            .iter()
-            .map(|&s| TypeEntry {
-                label: s.to_string(),
+impl PickerListDelegate {
+    fn new(
+        items: impl IntoIterator<Item = impl Into<String>>,
+        current_value: String,
+        item_id: &'static str,
+        empty_key: &'static str,
+    ) -> Self {
+        let all: Vec<PickerEntry> = items
+            .into_iter()
+            .map(|s| PickerEntry {
+                label: s.into(),
                 is_udt: false,
             })
             .collect();
@@ -56,6 +65,9 @@ impl TypeListDelegate {
             query: String::new(),
             selected_index: None,
             current_value,
+            item_id,
+            empty_key,
+            udt_tag_key: "add_column.udt_tag",
         }
     }
 
@@ -63,7 +75,7 @@ impl TypeListDelegate {
         self.all.retain(|e| !e.is_udt);
         for u in udts {
             if !self.all.iter().any(|e| e.label == u) {
-                self.all.push(TypeEntry {
+                self.all.push(PickerEntry {
                     label: u,
                     is_udt: true,
                 });
@@ -90,7 +102,7 @@ impl TypeListDelegate {
         }
     }
 
-    fn item(&self, ix: IndexPath) -> Option<&TypeEntry> {
+    fn item(&self, ix: IndexPath) -> Option<&PickerEntry> {
         self.filtered.get(ix.row)
     }
 
@@ -106,7 +118,7 @@ impl TypeListDelegate {
     }
 }
 
-impl ListDelegate for TypeListDelegate {
+impl ListDelegate for PickerListDelegate {
     type Item = ListItem;
 
     fn perform_search(
@@ -139,8 +151,9 @@ impl ListDelegate for TypeListDelegate {
         let t = crate::shell::theme::tokens(cx);
         let mono = cx.theme().mono_font_family.clone();
         let tag_color = t.tx3;
+        let tag_key = self.udt_tag_key;
         Some(
-            ListItem::new(("ac-type-item", ix.row))
+            ListItem::new((self.item_id, ix.row))
                 .accessibility_label(entry.label.clone())
                 .check_icon(IconName::Check)
                 .confirmed(is_current)
@@ -159,7 +172,7 @@ impl ListDelegate for TypeListDelegate {
                         div()
                             .text_size(px(TX_XS))
                             .text_color(tag_color)
-                            .child(t!("add_column.udt_tag").to_string())
+                            .child(t!(tag_key).to_string())
                     })
                 }),
         )
@@ -178,7 +191,7 @@ impl ListDelegate for TypeListDelegate {
             .text_size(px(TX_SM))
             .text_color(t.tx3)
             .text_center()
-            .child(t!("add_column.type_empty").to_string())
+            .child(t!(self.empty_key).to_string())
             .into_any_element()
     }
 
@@ -190,6 +203,28 @@ impl ListDelegate for TypeListDelegate {
     ) {
         self.selected_index = ix;
     }
+}
+
+fn sync_picker_list(
+    list: &Entity<ListState<PickerListDelegate>>,
+    current: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    list.update(cx, |list, cx| {
+        list.delegate_mut().set_current_value(current.to_string());
+        if !list.delegate().query.is_empty() {
+            list.set_query("", window, cx);
+        }
+        let match_ix = list
+            .delegate()
+            .position_of_value(current)
+            .or_else(|| (!list.delegate().filtered.is_empty()).then(IndexPath::default));
+        list.set_selected_index(match_ix, window, cx);
+        if let Some(ix) = match_ix {
+            list.scroll_to_item(ix, ScrollStrategy::Center, window, cx);
+        }
+    });
 }
 
 fn cell_text(cell: Cell<'_>) -> Option<std::borrow::Cow<'_, str>> {
@@ -290,9 +325,11 @@ impl Locus {
         let type_in = cx.new(|cx| InputState::new(window, cx).default_value(default_ty));
         let type_list = cx.new(|cx| {
             ListState::new(
-                TypeListDelegate::new(
-                    column_types::common_types(dialect),
+                PickerListDelegate::new(
+                    column_types::common_types(dialect).iter().copied(),
                     default_ty.to_string(),
+                    "ac-type-item",
+                    "add_column.type_empty",
                 ),
                 window,
                 cx,
@@ -338,15 +375,48 @@ impl Locus {
         let default_in = cx.new(|cx| {
             InputState::new(window, cx).placeholder(t!("add_column.default_ph").to_string())
         });
-        let comment_in = cx.new(|cx| InputState::new(window, cx));
-        let last = cols.last().cloned().unwrap_or_default();
-        let after_in = cx.new(|cx| InputState::new(window, cx).default_value(last));
+        let comment_in = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 5));
+        let has_cols = !cols.is_empty();
+        let after_col = Rc::new(RefCell::new(cols.last().cloned()));
+        let after_list = cx.new(|cx| {
+            ListState::new(
+                PickerListDelegate::new(
+                    cols,
+                    after_col.borrow().clone().unwrap_or_default(),
+                    "ac-after-item",
+                    "add_column.after_empty",
+                ),
+                window,
+                cx,
+            )
+            .searchable(true)
+        });
+        let after_open = Rc::new(StdCell::new(false));
+        let after_w = Rc::new(StdCell::new(px(528.)));
+        let after_sub = Rc::new(window.subscribe(&after_list, cx, {
+            let after_col = after_col.clone();
+            let after_open = after_open.clone();
+            move |list, ev: &ListEvent, _window, cx| {
+                if let ListEvent::Confirm(ix) = ev {
+                    let chosen = list
+                        .read(cx)
+                        .delegate()
+                        .item(*ix)
+                        .map(|e| e.label.clone());
+                    if let Some(col) = chosen {
+                        *after_col.borrow_mut() = Some(col);
+                        after_open.set(false);
+                        cx.refresh_windows();
+                    }
+                }
+            }
+        }));
         let nullable = Rc::new(StdCell::new(true));
         let pos = Rc::new(StdCell::new(Pos::End));
         let first = StdCell::new(true);
         let me = cx.entity().downgrade();
         window.open_pop_dialog(cx, move |dialog, window, cx| {
-            let _keep = &list_sub;
+            let _keep = (&list_sub, &after_sub);
             let t = crate::shell::theme::tokens(cx);
             if first.replace(false) {
                 name_in.read(cx).focus_handle(cx).focus(window, cx);
@@ -357,13 +427,13 @@ impl Locus {
                 type_sql: v(&type_in),
                 nullable: nullable.get(),
                 default_sql: v(&default_in),
-                comment: v(&comment_in),
+                comment: comment_in.read(cx).value().to_string(),
                 position: match pos.get() {
                     Pos::End => Position::End,
                     Pos::First => Position::First,
-                    Pos::After => match v(&after_in).trim() {
-                        "" => Position::End,
-                        x => Position::After(x.to_string()),
+                    Pos::After => match after_col.borrow().as_deref().map(str::trim) {
+                        Some(x) if !x.is_empty() => Position::After(x.to_string()),
+                        _ => Position::End,
                     },
                 },
             };
@@ -420,28 +490,7 @@ impl Locus {
                                         pop_open.set(*next);
                                         if *next {
                                             let cur = type_in.read(cx).value().to_string();
-                                            type_list.update(cx, |list, cx| {
-                                                list.delegate_mut().set_current_value(cur.clone());
-                                                if !list.delegate().query.is_empty() {
-                                                    list.set_query("", window, cx);
-                                                }
-                                                let match_ix = list
-                                                    .delegate()
-                                                    .position_of_value(&cur)
-                                                    .or_else(|| {
-                                                        (!list.delegate().filtered.is_empty())
-                                                            .then(IndexPath::default)
-                                                    });
-                                                list.set_selected_index(match_ix, window, cx);
-                                                if let Some(ix) = match_ix {
-                                                    list.scroll_to_item(
-                                                        ix,
-                                                        ScrollStrategy::Center,
-                                                        window,
-                                                        cx,
-                                                    );
-                                                }
-                                            });
+                                            sync_picker_list(&type_list, &cur, window, cx);
                                         }
                                         cx.refresh_windows();
                                     }
@@ -452,7 +501,9 @@ impl Locus {
                                         crate::shell::icons::icon("caret-down"),
                                     )
                                     .secondary()
-                                    .tooltip(t!("add_column.type_pick").to_string())
+                                    .when(!pop_open.get(), |b| {
+                                        b.tooltip(t!("add_column.type_pick").to_string())
+                                    })
                                     .accessibility_label(t!("add_column.type_pick").to_string()),
                                 )
                                 .content({
@@ -507,11 +558,17 @@ impl Locus {
                     )
                 });
             if ac::supports_comment(dialect) {
-                body = body.child(field(
-                    t!("add_column.comment").into_owned(),
-                    "ac-comment",
-                    &comment_in,
-                ));
+                body = body.child(
+                    v_flex()
+                        .gap(px(S3))
+                        .child(label(t!("add_column.comment").into_owned()))
+                        .child(
+                            div()
+                                .id("ac-comment")
+                                .test_support()
+                                .child(Textarea::new(&comment_in)),
+                        ),
+                );
             }
             if ac::supports_position(dialect) {
                 let mut segs = Vec::new();
@@ -539,7 +596,83 @@ impl Locus {
                     .child(label(t!("add_column.position").into_owned()))
                     .child(seg_fill(segs, cx));
                 if pos.get() == Pos::After {
-                    row = row.child(Input::new(&after_in).id("ac-after").px(px(S5)));
+                    let chosen = after_col.borrow().clone().unwrap_or_default();
+                    let label_text = if chosen.is_empty() {
+                        t!("add_column.after_none").to_string()
+                    } else {
+                        chosen.clone()
+                    };
+                    row = row.child(
+                        div()
+                            .w_full()
+                            .on_prepaint({
+                                let after_w = after_w.clone();
+                                move |bounds, _, _| after_w.set(bounds.size.width)
+                            })
+                            .child(
+                                Popover::new("ac-after-pop")
+                                    .anchor(Anchor::TopLeft)
+                                    .offset(px(S1))
+                                    .appearance(false)
+                                    .open(after_open.get() && has_cols)
+                                    .track_focus(&after_list.focus_handle(cx))
+                                    .trigger_style(StyleRefinement::default().w_full())
+                                    .on_open_change({
+                                        let after_open = after_open.clone();
+                                        let after_list = after_list.clone();
+                                        let after_col = after_col.clone();
+                                        move |next, window, cx| {
+                                            if !has_cols {
+                                                after_open.set(false);
+                                                return;
+                                            }
+                                            after_open.set(*next);
+                                            if *next {
+                                                let cur = after_col
+                                                    .borrow()
+                                                    .clone()
+                                                    .unwrap_or_default();
+                                                sync_picker_list(&after_list, &cur, window, cx);
+                                            }
+                                            cx.refresh_windows();
+                                        }
+                                    })
+                                    .trigger(
+                                        btn::secondary("ac-after")
+                                            .w_full()
+                                            .justify_between()
+                                            .label(label_text)
+                                            .dropdown_caret(true)
+                                            .disabled(!has_cols)
+                                            .when(!after_open.get() && has_cols, |b| {
+                                                b.tooltip(t!("add_column.after_pick").to_string())
+                                            })
+                                            .accessibility_label(
+                                                t!("add_column.after_pick").to_string(),
+                                            ),
+                                    )
+                                    .content({
+                                        let after_list = after_list.clone();
+                                        let w = after_w.get().max(px(220.));
+                                        move |_, _, cx| {
+                                            v_flex()
+                                                .id("ac-after-menu")
+                                                .test_support()
+                                                .w(w)
+                                                .popover_style(cx)
+                                                .child(
+                                                    List::new(&after_list)
+                                                        .search_placeholder(
+                                                            t!("add_column.after_search")
+                                                                .to_string(),
+                                                        )
+                                                        .max_h(px(240.))
+                                                        .paddings(Edges::all(px(S2))),
+                                                )
+                                        }
+                                    }),
+                            ),
+                    );
                 }
                 body = body.child(row);
             }
@@ -945,6 +1078,124 @@ mod tests {
             assert!(
                 texts(w).iter().any(|t| t.visible() && t.text() == need_ty.as_ref()),
                 "preview shows need_type validation"
+            );
+        });
+    }
+
+    #[gpui_kit::test]
+    fn mysql_multiline_comment_and_after_column_picker(cx: &mut TestAppContext) {
+        use locus_core::connection::db::{StructColumn, TableStructure};
+
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![conn("m1", DbKind::Mysql)],
+            &["m1"],
+            Some("m1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                *l.pool.slot("m1").try_lock().unwrap() = Some(Arc::new(DriverHandle::from_driver(
+                    DbKind::Mysql,
+                    StubDriver {
+                        kind: DbKind::Mysql,
+                        reply: text_rows(vec![]),
+                    },
+                )));
+                l.open_structure("m1".into(), "shop".into(), "items".into(), window, cx);
+                let tab = l.active_tab(cx).clone();
+                let col = |name: &str| StructColumn {
+                    name: name.into(),
+                    type_name: "varchar(255)".into(),
+                    nullable: false,
+                    default: None,
+                    primary_key: false,
+                    auto_increment: false,
+                    comment: None,
+                };
+                tab.update(cx, |t, _| {
+                    if let Some(s) = t.structure.as_mut() {
+                        s.data = crate::structure::Load::Ready(Arc::new(TableStructure {
+                            columns: vec![col("id"), col("title"), col("created_at")],
+                            ..Default::default()
+                        }));
+                    }
+                });
+                l.open_add_column(tab, window, cx);
+            });
+        });
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+
+        // Enter column name, then enter a multi-line comment with Enter (dialog must stay open).
+        in_window(cx, h, |w, cx| {
+            w.input("note", cx);
+            let comment = w.find("ac-comment").bounds().center();
+            w.pointer_down(comment, MouseButton::Left, cx);
+            w.pointer_up(comment, MouseButton::Left, cx);
+            w.input("line 1", cx);
+            w.press("enter", cx);
+            w.input("it's line 2", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(
+                w.try_find("ac-ok").is_some(),
+                "Enter in comment does not submit dialog"
+            );
+            assert!(
+                !text_named(
+                    w,
+                    "ALTER TABLE `shop`.`items` ADD COLUMN `note` VARCHAR(255) NULL COMMENT 'line 1\nit''s line 2';"
+                )
+                .is_empty(),
+                "preview preserves newline and escapes quote in comment"
+            );
+
+            // Switch position to After column: defaults to last column (`created_at`).
+            w.click("ac-pos-2", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(
+                !text_named(w, "created_at").is_empty(),
+                "ac-after defaults to last column"
+            );
+            assert!(
+                !text_named(
+                    w,
+                    "ALTER TABLE `shop`.`items` ADD COLUMN `note` VARCHAR(255) NULL COMMENT 'line 1\nit''s line 2' AFTER `created_at`;"
+                )
+                .is_empty(),
+                "preview includes AFTER created_at"
+            );
+
+            // Open the column picker, filter for `id`, and confirm.
+            w.click("ac-after", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            assert!(w.try_find("ac-after-menu").is_some(), "after menu opened");
+            w.input("id", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, cx| {
+            w.press("enter", cx);
+        });
+        frame(cx, h);
+        in_window(cx, h, |w, _| {
+            assert!(
+                w.try_find("ac-after-menu").is_none(),
+                "after menu closed after picking"
+            );
+            assert!(
+                !text_named(
+                    w,
+                    "ALTER TABLE `shop`.`items` ADD COLUMN `note` VARCHAR(255) NULL COMMENT 'line 1\nit''s line 2' AFTER `id`;"
+                )
+                .is_empty(),
+                "preview updated to AFTER `id`"
             );
         });
     }

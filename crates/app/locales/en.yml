@@ -1693,6 +1693,10 @@ add_column:
   pos_end: At the end
   pos_first: First
   pos_after: After column
+  after_pick: Choose column
+  after_search: Filter columns…
+  after_empty: No matching columns
+  after_none: No columns
   need_name: Type a column name.
   need_type: Type a data type.
   apply: Add column

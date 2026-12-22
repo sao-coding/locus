@@ -1694,6 +1694,10 @@ add_column:
   pos_end: 最后
   pos_first: 最前面
   pos_after: 在某字段之后
+  after_pick: 选择字段
+  after_search: 筛选字段…
+  after_empty: 没有匹配的字段
+  after_none: 没有字段
   need_name: 请输入字段名称。
   need_type: 请输入数据类型。
   apply: 添加字段
