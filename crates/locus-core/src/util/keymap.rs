@@ -21,7 +21,7 @@ pub const GRID: &str = "Grid";
 /// When an action has several keys, the one listed last is shown first.
 pub const DEFAULTS: &[(&str, &str)] = &[
     ("ctrl-enter", "Run"),
-    ("ctrl-shift-enter", "RunScript"),
+    ("ctrl-shift-enter", "RunStatement"),
     ("ctrl-alt-enter", "TxCommit"),
     ("ctrl-alt-z", "TxRollback"),
     ("ctrl-alt-t", "TxMode"),

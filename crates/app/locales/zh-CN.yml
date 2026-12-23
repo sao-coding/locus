@@ -105,8 +105,7 @@ pane:
   close: 关闭窗格（Ctrl+Shift+W）
 toolbar:
   run: 执行
-  run_hint: 执行选中的文本，没有选中时执行光标所在的语句（Ctrl+Enter）
-  run_script_hint: 执行整个脚本（Ctrl+Shift+Enter）
+  run_hint: 执行选中的文本，没有选中时执行编辑器的全部内容（Ctrl+Enter）
   cancel_hint: 在服务器上终止正在执行的查询（Esc 或 Shift+F5）
   pick_connection: 选择连接
   pick_connection_hint: 这个标签页使用的连接
@@ -337,7 +336,8 @@ objects:
     events: 事件
     synonyms: 同义词
 actions:
-  run: 执行语句
+  run: 执行全部或选中内容
+  run_statement: 执行光标所在的语句
   run_script: 执行整个脚本
   cancel: 终止正在执行的查询
   new_tab: 新建标签页
@@ -484,7 +484,7 @@ shell:
   stop: 停止
   run_options: 执行选项
   run_current: 执行当前语句 / 选中内容
-  run_all: 执行全部
+  run_all: 执行全部 / 选中内容
   save: 保存查询（Ctrl+S）
   right_panel: 右侧面板（Ctrl+J）
   rail_schema: Schema（Ctrl+J）
@@ -1423,7 +1423,7 @@ qp:
   kind_var: 变量
   kind_param: 参数
   run: 执行
-  one_statement: 参数一次只能搭配一条语句。请选中单条语句后再执行。
+  one_statement: 参数一次只能搭配一条语句。请把光标放在要执行的语句里，再按 Ctrl+Shift+Enter。
   type_tip: "点击切换类型：文本、数字、日期、NULL"
   not_number: 不是数字
   t_text: 文本

@@ -181,7 +181,7 @@ Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在
 | 按键 | 操作 |
 |---|---|
 | `Ctrl+K` / `Ctrl+Shift+P` | 命令面板 |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | 执行光标所在的语句 / 整个脚本 |
+| `Ctrl+Enter` / `Ctrl+Shift+Enter` | 执行全部 / 只执行光标所在的语句（有选中内容时执行选中的部分） |
 | `Ctrl+E` | 显示光标所在语句的执行计划 |
 | `Ctrl+S` | 保存查询 |
 | `Ctrl+T` / `Ctrl+W` | 新建标签页 / 关闭标签页 |

@@ -74,6 +74,7 @@ macro_rules! commands {
 
 commands!(
     Run,
+    RunStatement,
     RunScript,
     Cancel,
     NewTab,

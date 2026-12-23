@@ -24,6 +24,10 @@ The file has the same shape as Zed's keymap:
   `pagedown`, `a`, `1`, `\`, ...); a space separates the keys of a sequence
   (`ctrl-shift-k left`).
 - `null` removes the binding of that key in that context.
+- `locus::Run` runs the selection or, without one, everything in the editor;
+  `locus::RunStatement` the selection or the statement at the cursor;
+  `locus::RunScript` everything, whatever is selected. To have Ctrl+Enter run
+  only the statement at the cursor, bind `"ctrl-enter": "locus::RunStatement"`.
 - A later binding at the same context depth wins over an earlier one, and a
   binding in a deeper context (closer to the focused element) wins over a
   shallower one.
@@ -69,7 +73,7 @@ Generated from the action list
 | Action | Default keys | Context |
 |---|---|---|
 | `locus::Run` | `ctrl-enter` | `Workspace` |
-| `locus::RunScript` | `ctrl-shift-enter` | `Workspace` |
+| `locus::RunStatement` | `ctrl-shift-enter` | `Workspace` |
 | `locus::TxCommit` | `ctrl-alt-enter` | `Workspace` |
 | `locus::TxRollback` | `ctrl-alt-z` | `Workspace` |
 | `locus::TxMode` | `ctrl-alt-t` | `Workspace` |
@@ -128,6 +132,7 @@ Generated from the action list
 | `locus::AcceptCompletion` | `tab` | `Editor > Input` |
 | `locus::PrevSnippetStop` | `shift-tab` | `SnippetMode > Input` |
 | `locus::ExitSnippet` | `escape` | `SnippetMode > Input` |
+| `locus::RunScript` | (palette only) | `Workspace` |
 | `locus::ImportData` | (palette only) | `Workspace` |
 | `locus::ImportDbeaver` | (palette only) | `Workspace` |
 | `locus::ExplainAnalyze` | (palette only) | `Workspace` |
