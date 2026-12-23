@@ -12,7 +12,7 @@ name=locus-$version-linux-x64
 
 # The programs must start on the oldest system Locus supports (Ubuntu 22.04, glibc 2.35) with the
 # libraries every desktop has. Nothing is bundled, so a new dependency must be a decision.
-allowed='^(ld-linux-x86-64|lib(c|m|gcc_s|dl|pthread|rt|resolv|fontconfig|freetype|xcb|xkbcommon|xkbcommon-x11|X11|X11-xcb|wayland-client))\.so'
+allowed='^(ld-linux-x86-64|lib(c|m|gcc_s|dl|pthread|rt|resolv|z|xcb|xkbcommon|xkbcommon-x11))\.so'
 for exe in target/release/locus sidecar/bin/sidecar; do
   extra=$(readelf -d "$exe" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | grep -vE "$allowed" || true)
   if [ -n "$extra" ]; then

@@ -56,7 +56,8 @@ glibc 2.35 or newer.
 
 The Windows builds are not code-signed, so SmartScreen may warn the first time.
 On Linux, Locus keeps passwords in the desktop's keyring (GNOME Keyring, KWallet) and does not update
-itself: it says when there is a new version.
+itself: it says when there is a new version. If it does not start, install `libxkbcommon-x11`
+(`libxkbcommon-x11-0` on Debian and Ubuntu).
 
 <details>
 <summary>Checking a download</summary>

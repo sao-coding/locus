@@ -29,7 +29,7 @@ oldest system CI builds on) or newer:
 
 ```sh
 sudo apt-get install clang cmake pkg-config libfontconfig-dev libxkbcommon-dev \
-  libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libssl-dev
+  libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev make perl
 cargo build --release -p app     # target/release/locus, and sidecar/bin/sidecar when Go is on PATH
 cargo test --workspace --lib --bins
 ```

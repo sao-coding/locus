@@ -15221,6 +15221,10 @@ the following restrictions:
 - golang.org/x/text: BSD-3-Clause (https://cs.opensource.google/go/x/text/+/master:LICENSE)
 - filippo.io/edwards25519: BSD-3-Clause (https://github.com/FiloSottile/edwards25519/blob/main/LICENSE)
 
+## OpenSSL (Linux builds)
+
+OpenSSL 3.6 (https://www.openssl.org), Apache License 2.0 (text above), is built into the Linux program.
+
 ## Icons
 
 Lucide icons: ISC, see `crates/ui/assets/lucide/LICENSE`.

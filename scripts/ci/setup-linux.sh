@@ -4,4 +4,4 @@
 set -euo pipefail
 sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends clang cmake pkg-config \
-  libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libssl-dev
+  libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev make perl

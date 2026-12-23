@@ -46,7 +46,10 @@ locus-ui = { path = "crates/ui" }
 gpui-kit = { version = "=0.9.1", features = ["tree-sitter-sql", "gpui-fast"] }
 tokio-postgres = { version = "=0.7.19", default-features = false }
 postgres-native-tls = "=0.5.3"
-native-tls = "=0.2.18"
+# vendored: on Linux OpenSSL is built in (Windows uses schannel). Distributions ship different major
+# versions of it, and a program linked to one does not start with another. Certificates still come
+# from the system.
+native-tls = { version = "=0.2.18", features = ["vendored"] }
 futures-util = { version = "=0.3.34", default-features = false }
 mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal", "native-tls-tls"] }
 rusqlite = { version = "=0.43.0", features = ["bundled", "column_decltype", "column_metadata"] }

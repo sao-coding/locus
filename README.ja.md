@@ -48,7 +48,7 @@
 | `locus-<version>-linux-x64.AppImage` | Linux、単一ファイル。実行権限を付けて（`chmod +x`）実行します。 |
 | `locus-<version>-linux-x64.tar.gz` | Linux、アプリケーションメニューに登録されます。`tar -xzf locus-<version>-linux-x64.tar.gz -C ~/.local --strip-components=1` を実行し、一度ログインし直してください。 |
 
-Windows 版にはコード署名がないため、初回は SmartScreen が警告を表示することがあります。Linux 版はパスワードをデスクトップのキーリング（GNOME Keyring、KWallet）に保存します。自動更新はなく、新しいバージョンがあることだけを知らせます。
+Windows 版にはコード署名がないため、初回は SmartScreen が警告を表示することがあります。Linux 版はパスワードをデスクトップのキーリング（GNOME Keyring、KWallet）に保存します。自動更新はなく、新しいバージョンがあることだけを知らせます。起動しない場合は `libxkbcommon-x11`（Debian、Ubuntu では `libxkbcommon-x11-0`）をインストールしてください。
 
 <details>
 <summary>ダウンロードしたファイルの検証</summary>

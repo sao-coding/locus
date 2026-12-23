@@ -48,7 +48,7 @@
 | `locus-<版本>-linux-x64.AppImage` | Linux，單一檔案。加上執行權限（`chmod +x`）後直接執行。 |
 | `locus-<版本>-linux-x64.tar.gz` | Linux，會出現在應用程式選單：執行 `tar -xzf locus-<版本>-linux-x64.tar.gz -C ~/.local --strip-components=1`，再登出、登入一次。 |
 
-Windows 執行檔尚未簽章，第一次執行時 SmartScreen 可能會警告。Linux 版把密碼存在桌面的金鑰圈（GNOME Keyring、KWallet），也不會自動更新，只會提醒有新版本。
+Windows 執行檔尚未簽章，第一次執行時 SmartScreen 可能會警告。Linux 版把密碼存在桌面的金鑰圈（GNOME Keyring、KWallet），也不會自動更新，只會提醒有新版本。如果打不開，請安裝 `libxkbcommon-x11`（Debian、Ubuntu 上是 `libxkbcommon-x11-0`）。
 
 <details>
 <summary>驗證下載的檔案</summary>
