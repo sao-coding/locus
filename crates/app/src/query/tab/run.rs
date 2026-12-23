@@ -8,19 +8,14 @@ impl QueryTab {
     pub fn sql_for(&self, mode: RunMode, cx: &App) -> (String, Vec<String>) {
         let s = self.editor.read(cx).state.read(cx);
         let text = s.value().to_string();
+        let sel = s.selected_value().to_string();
         let pick = match mode {
-            RunMode::Script => text,
-            RunMode::Current => {
-                let sel = s.selected_value().to_string();
-                if !sel.trim().is_empty() {
-                    sel
-                } else {
-                    match statement_at(&text, s.cursor()) {
-                        Some(r) => text[r].to_string(),
-                        None => text.clone(),
-                    }
-                }
-            }
+            RunMode::All | RunMode::Current if !sel.trim().is_empty() => sel,
+            RunMode::Current => match statement_at(&text, s.cursor()) {
+                Some(r) => text[r].to_string(),
+                None => text,
+            },
+            RunMode::All | RunMode::Script => text,
         };
         let stmts = split_statements(&pick)
             .into_iter()

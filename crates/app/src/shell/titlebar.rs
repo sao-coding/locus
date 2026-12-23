@@ -64,23 +64,35 @@ impl Locus {
             .dropdown_menu(move |mut menu, _, cx| {
                 use crate::ui::menu::Lead;
                 let t = crate::shell::theme::tokens(cx);
+                use crate::shell::keymap::{first_key, space_keys};
                 for (i, name, key, c) in spaces.iter().cloned() {
+                    let keys = space_keys(i, cx);
+                    let keys = keys.split(" / ").next().filter(|k| !k.is_empty());
                     let me = me.clone();
                     let lead = match crate::shell::space_popover::space_icon(key.as_deref()) {
                         Some(n) => Lead::Icon(Icon::new(n), c),
                         None => Lead::Dot(c),
                     };
-                    menu = menu.item(crate::ui::menu::choice(
-                        name,
-                        lead,
-                        i == active,
-                        move |window, cx| {
+                    menu = menu.item(
+                        crate::ui::menu::choice(name, lead, i == active, move |window, cx| {
                             let _ = me.update(cx, |this, cx| this.switch_space(i, window, cx));
-                        },
-                    ));
+                        })
+                        .kbd(keys.map(str::to_string)),
+                    );
                 }
-                let (m1, m2) = (me.clone(), me.clone());
+                let (m0, m1, m2) = (me.clone(), me.clone(), me.clone());
                 menu.separator()
+                    .item(
+                        crate::ui::menu::lead_item(
+                            t!("space.find").into_owned(),
+                            Lead::Icon(crate::shell::icons::icon("search"), t.tx2),
+                            move |window, cx| {
+                                let _ =
+                                    m0.update(cx, |this, cx| this.open_space_search(window, cx));
+                            },
+                        )
+                        .kbd(Some(first_key(Shortcut::FindSpace, cx)).filter(|k| !k.is_empty())),
+                    )
                     .item(crate::ui::menu::lead_item(
                         t!("space.new").into_owned(),
                         Lead::Icon(crate::shell::icons::icon("plus"), t.tx2),

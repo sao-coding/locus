@@ -14,7 +14,7 @@
 //! | SQLite | `?`, `?NNN`, `:name`, `@name`, `$name` |
 //! | SQL Server | `?`, `:name` (`@name` is a T-SQL variable, not a parameter) |
 //!
-//! `ParamOpts` (Settings › Queries) switches `:name`, `?`, and, on the engines
+//! `ParamOpts` (Settings › Editor) switches `:name`, `?`, and, on the engines
 //! where they are not native, `@name` and `$name` on or off, like DBeaver's
 //! "Named parameter prefix". `@name` stays an engine variable where the script
 //! assigns it itself (see `detect_with`).
@@ -78,7 +78,7 @@ fn word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Which placeholder styles count (Settings › Queries). The default is what
+/// Which placeholder styles count (Settings › Editor). The default is what
 /// Locus always did: `:name` and anonymous `?`, plus each engine's own styles
 /// (`$1` on PostgreSQL, `&name` on Oracle, `@name` / `$name` on SQLite).
 ///

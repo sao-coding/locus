@@ -39,6 +39,11 @@ pub(crate) fn current(choice: Option<&str>) -> &'static str {
     }
 }
 
+/// "Transparency effects" in the Windows settings.
+pub(crate) fn transparency_on() -> bool {
+    sys::transparency_on()
+}
+
 /// Remembers `material` as the one of window `id`; false when the window already has it.
 pub(crate) fn note_material(id: gpui_kit::WindowId, material: &'static str) -> bool {
     thread_local! {

@@ -1750,7 +1750,10 @@ mod tests {
             cx,
             "field-mcp-port",
             &[("mcp-port", "mcp-port-apply")],
-            |l, w, cx| l.open_settings_mcp(w, cx),
+            |l, w, cx| {
+                crate::settings::update(cx, |s| s.mcp_enabled = true);
+                l.open_settings_mcp(w, cx)
+            },
         );
     }
 
@@ -2261,12 +2264,388 @@ mod tests {
         });
     }
 
-    /// Automatic sweep: the settings page.
+    /// The Space search lists the Space used before first and the active one last; Enter
+    /// without typing goes back to it, and again returns.
     #[gpui_kit::test]
-    fn sweep_settings(cx: &mut TestAppContext) {
-        sweep_after(cx, "sweep-settings", |l, window, cx| {
-            l.open_settings(window, cx)
+    fn the_space_search_returns_to_the_space_used_before(cx: &mut TestAppContext) {
+        use locus_core::util::palette_scope::Scope;
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        let names = |cx: &mut TestAppContext| {
+            in_window(cx, h, |_, cx| {
+                view.update(cx, |l, cx| l.palette_names(Scope::Spaces, cx))
+            })
+        };
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                for n in ["B", "C", "D"] {
+                    let i = l.push_space(window, cx);
+                    l.spaces[i].name = n.into();
+                }
+                l.spaces[0].name = "A".into();
+            })
         });
+        // Nothing visited yet: in their order.
+        assert_eq!(names(cx), ["B", "C", "D", "A"]);
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.switch_space(3, window, cx);
+                l.switch_space(1, window, cx);
+            })
+        });
+        assert_eq!(names(cx), ["D", "A", "C", "B"]);
+        for want in ["D", "B"] {
+            in_window(cx, h, |window, cx| {
+                view.update(cx, |l, cx| l.open_space_search(window, cx))
+            });
+            for _ in 0..3 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+            in_window(cx, h, |w, _| {
+                dump_to_file(w, "space-search");
+                assert_clean(w, "space-search");
+                let palette = bounds(w, "palette");
+                for i in 0..Scope::ALL.len() {
+                    assert_inset(palette, w.find(("pal-chip", i)).bounds(), 4., "scope chip");
+                }
+            });
+            cx.simulate_keystrokes(h, "enter");
+            crate::shell::ui_tests::frame(cx, h);
+            assert_eq!(cx.update(|cx| view.read(cx).space().name.clone()), want);
+        }
+    }
+
+    /// A label without a translation shows its key ("pal.s_…") in the search panel.
+    #[test]
+    fn every_search_scope_has_a_name() {
+        use locus_core::util::palette_scope::Scope;
+        for lang in ["en", "ja", "zh-CN", "zh-TW"] {
+            for s in Scope::ALL {
+                let key = s.label_key();
+                let name = rust_i18n::t!(key, locale = lang);
+                assert!(!name.contains(key), "{lang}: {key}");
+            }
+        }
+    }
+
+    /// Every setting changed that has a mark, a "Reset" and what depends on it.
+    fn busy_settings() -> locus_settings::Settings {
+        locus_settings::Settings {
+            new_tab_position: Some("top".into()),
+            theme: Some("dark".into()),
+            space_tint: Some(1.5),
+            translucency: Some(0.2),
+            grid_stripes: Some(false),
+            editor_font: Some("No Such Font".into()),
+            grid_font_size: Some(15.),
+            format_indent: Some(2),
+            param_at: Some(true),
+            row_limit: Some(1000),
+            prod_manual_tx: Some(false),
+            mcp_enabled: true,
+            ..Default::default()
+        }
+    }
+
+    /// Runs `check` on the Settings page in a window `w` wide, once `act` has set it up.
+    fn with_settings<R>(
+        cx: &mut TestAppContext,
+        w: f32,
+        s: locus_settings::Settings,
+        act: impl FnOnce(
+            &mut crate::settings::page::SettingsPage,
+            &mut Window,
+            &mut gpui_kit::Context<crate::settings::page::SettingsPage>,
+        ),
+        check: impl FnOnce(&mut Window, &mut gpui_kit::App) -> R,
+    ) -> R {
+        let (h, view) = locus(
+            cx,
+            w,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            cx.set_global(crate::settings::AppSettings(s));
+            view.update(cx, |l, cx| l.open_settings(window, cx));
+            let page = view.read(cx).shown_settings(cx).unwrap();
+            page.update(cx, |p, cx| act(p, window, cx));
+        });
+        for _ in 0..4 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
+        let r = in_window(cx, h, check);
+        cx.update(|cx| cx.set_global(crate::settings::AppSettings(Default::default())));
+        r
+    }
+
+    /// Automatic sweep: every category of Settings, plain and with much of it changed, wide,
+    /// with the narrow list, and with the menu instead of the list.
+    fn sweep_settings_at(cx: &mut TestAppContext, width: f32) {
+        let (h, view) = locus(
+            cx,
+            width,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| l.open_settings(window, cx));
+        });
+        for (name, s) in [("", Default::default()), ("-busy", busy_settings())] {
+            for (cat, ..) in crate::settings::page::CATS {
+                in_window(cx, h, |window, cx| {
+                    cx.set_global(crate::settings::AppSettings(s.clone()));
+                    let page = view.read(cx).shown_settings(cx).unwrap();
+                    page.update(cx, |p, cx| p.show_cat(*cat, window, cx));
+                });
+                for _ in 0..3 {
+                    crate::shell::ui_tests::frame(cx, h);
+                }
+                let name = format!("sweep-settings-{cat:?}-{width}{name}");
+                in_window(cx, h, |w, _| {
+                    dump_to_file(w, &name);
+                    assert_clean(w, &name);
+                });
+            }
+        }
+        cx.update(|cx| cx.set_global(crate::settings::AppSettings(Default::default())));
+    }
+
+    #[gpui_kit::test]
+    fn sweep_settings_wide(cx: &mut TestAppContext) {
+        sweep_settings_at(cx, 1300.);
+    }
+
+    #[gpui_kit::test]
+    fn sweep_settings_narrow(cx: &mut TestAppContext) {
+        sweep_settings_at(cx, 880.);
+    }
+
+    #[gpui_kit::test]
+    fn sweep_settings_tiny(cx: &mut TestAppContext) {
+        sweep_settings_at(cx, 720.);
+    }
+
+    /// The category list gets narrower, then gives way to a menu above the page.
+    #[gpui_kit::test]
+    fn the_settings_list_follows_the_width(cx: &mut TestAppContext) {
+        for (width, nav) in [(1300., Some(204.)), (880., Some(152.)), (720., None)] {
+            with_settings(
+                cx,
+                width,
+                Default::default(),
+                |_, _, _| {},
+                |w, _| {
+                    let list = w.find_all("settings-nav");
+                    let got = list.first().map(|e| f32::from(e.bounds().size.width));
+                    assert_eq!(got, nav, "{width}");
+                    assert_eq!(w.find_all("settings-cat-menu").is_empty(), nav.is_some());
+                    let content = bounds(w, "settings-content");
+                    if let Some(nav) = list.first() {
+                        assert!(content.left() >= nav.bounds().right() + px(16.), "{width}");
+                    }
+                    assert!(content.right() <= px(width - 16.), "{width}: {content:?}");
+                },
+            );
+        }
+    }
+
+    /// The head, the boxes and the texts in them keep one left edge each, and controls one
+    /// right edge.
+    #[gpui_kit::test]
+    fn settings_rows_line_up(cx: &mut TestAppContext) {
+        use crate::settings::page::Cat;
+        let show = |cat| {
+            move |p: &mut crate::settings::page::SettingsPage,
+                  w: &mut Window,
+                  cx: &mut gpui_kit::Context<_>| p.show_cat(cat, w, cx)
+        };
+        with_settings(cx, 1300., busy_settings(), show(Cat::Queries), |w, _| {
+            let content = bounds(w, "settings-content");
+            let (head, box0, box1) = (
+                bounds(w, "settings-head"),
+                bounds(w, "box-Queries-0"),
+                bounds(w, "box-Queries-1"),
+            );
+            assert_left_aligned(
+                &[
+                    ("content", content),
+                    ("head", head),
+                    ("0", box0),
+                    ("1", box1),
+                ],
+                0.5,
+            );
+            assert_right_aligned(
+                &[
+                    ("content", content),
+                    ("head", head),
+                    ("0", box0),
+                    ("1", box1),
+                ],
+                0.5,
+            );
+            // The changed setting (RowLimit) starts where the unchanged ones do.
+            let label = |id: &str| {
+                w.find(gpui_kit::SharedString::from(format!("set-{id}-label")))
+                    .bounds()
+            };
+            assert_left_aligned(
+                &[
+                    ("RowLimit", label("RowLimit")),
+                    ("RowsCap", label("RowsCap")),
+                    ("Count", label("Count")),
+                ],
+                0.5,
+            );
+            assert_eq!(f32::from(label("RowLimit").left() - box0.left()), 17.);
+            assert_right_aligned(
+                &[
+                    ("count", bounds(w, "sw-Count")),
+                    ("plan", bounds(w, "sw-AutoPlan")),
+                ],
+                0.5,
+            );
+            assert_eq!(f32::from(box1.right() - bounds(w, "sw-Count").right()), 17.);
+        });
+        // The pictures of a setting share a top edge and a width.
+        with_settings(cx, 1300., busy_settings(), show(Cat::Appearance), |w, _| {
+            let all = ["theme-system", "theme-light", "theme-dark"].map(|id| (id, bounds(w, id)));
+            for (id, b) in &all {
+                assert_eq!(b.top(), all[0].1.top(), "{id}");
+                assert!((b.size.width - all[0].1.size.width).abs() <= px(1.), "{id}");
+            }
+            assert_left_aligned(
+                &[
+                    ("label", bounds(w, "set-Theme-label")),
+                    ("pictures", bounds(w, "pic-theme-system")),
+                ],
+                0.5,
+            );
+            assert_eq!(w.find("theme-dark").selected(), Some(true));
+            assert_eq!(w.find("theme-light").selected(), Some(false));
+        });
+    }
+
+    /// "Changed" lists what differs, one click puts a setting back, and "Undo" returns it.
+    #[gpui_kit::test]
+    fn changed_settings_are_listed_reset_and_undone(cx: &mut TestAppContext) {
+        let (h, view) = locus(cx, 1300., vec![], &[], None);
+        let frames = |cx: &mut TestAppContext| {
+            for _ in 0..4 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+        };
+        in_window(cx, h, |window, cx| {
+            // The tests run with "reduce motion", which is a change.
+            cx.set_global(crate::settings::AppSettings(Default::default()));
+            view.update(cx, |l, cx| l.open_settings(window, cx));
+        });
+        frames(cx);
+        in_window(cx, h, |w, _| {
+            assert!(w.find_all("settings-changed").is_empty(), "nothing changed");
+        });
+        in_window(cx, h, |_, cx| {
+            crate::settings::update(cx, |s| {
+                s.new_tab_position = Some("top".into());
+                s.format_indent = Some(2);
+                s.param_enabled = Some(false);
+                // Of no effect with the parameters off: not listed.
+                s.param_at = Some(true);
+            });
+        });
+        in_window(cx, h, |window, cx| {
+            let page = view.read(cx).shown_settings(cx).unwrap();
+            page.update(cx, |p, cx| {
+                assert_eq!(p.changed_count(cx), 3);
+                p.toggle_changed(window, cx);
+            });
+        });
+        frames(cx);
+        let listed = |cx: &mut TestAppContext| {
+            in_window(cx, h, |w, _| {
+                assert_clean(w, "settings-changed");
+                [
+                    "set-NewTabPos",
+                    "set-FormatIndent",
+                    "set-ParamEnabled",
+                    "set-ParamAt",
+                ]
+                .map(|id| !w.find_all(id).is_empty())
+            })
+        };
+        assert_eq!(listed(cx), [true, true, true, false]);
+        let click = |cx: &mut TestAppContext, id: &'static str| {
+            in_window(cx, h, |w, cx| w.click(id, cx));
+            for _ in 0..4 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+        };
+        click(cx, "reset-FormatIndent");
+        assert_eq!(listed(cx), [true, false, true, false]);
+        click(cx, "reset-all");
+        assert_eq!(listed(cx), [false; 4]);
+        let get = |cx: &mut TestAppContext| {
+            cx.update(|cx| {
+                let s = crate::settings::get(cx);
+                (
+                    s.new_tabs_on_top(),
+                    s.param_enabled,
+                    s.param_at,
+                    s.format_indent,
+                )
+            })
+        };
+        assert_eq!(get(cx), (false, None, None, None), "the hidden one too");
+        // "Undo" of the newest toast.
+        in_window(cx, h, |w, cx| {
+            let undo = (0..9usize)
+                .rev()
+                .find(|i| w.try_find(("toast-do", *i)).is_some());
+            w.click(("toast-do", undo.expect("a toast with Undo")), cx);
+        });
+        frames(cx);
+        assert_eq!(get(cx), (true, Some(false), Some(true), None));
+        assert_eq!(listed(cx), [true, false, true, false]);
+    }
+
+    /// The search shows what it found of every category, and settings of no effect with why.
+    #[gpui_kit::test]
+    fn settings_search_layout(cx: &mut TestAppContext) {
+        // (search, a row it finds, its yellow line)
+        for (q, id, why) in [
+            ("@name", "set-ParamAt", Some("set-ParamAt-why")),
+            ("colour", "set-SpaceTint", None),
+            ("token", "mcp-token", Some("mcp-token-why")),
+            ("ctrl", "key-set.k_spaces-0", None),
+            ("zzz-nothing", "settings-head", None),
+        ] {
+            let s = locus_settings::Settings {
+                param_enabled: Some(false),
+                ..Default::default()
+            };
+            with_settings(
+                cx,
+                1300.,
+                s,
+                |p, w, cx| p.search_for(q, w, cx),
+                |w, _| {
+                    dump_to_file(w, "settings-search");
+                    assert!(!w.find_all(id).is_empty(), "{q} finds {id}");
+                    if let Some(why) = why {
+                        assert!(!w.find_all(why).is_empty(), "{q} says why it has no effect");
+                    }
+                    assert_clean(w, q);
+                },
+            );
+        }
     }
 
     /// Settings › About with `updates` as the app's update state: the window, after layout.

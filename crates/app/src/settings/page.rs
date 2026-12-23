@@ -1,20 +1,40 @@
 //! The Settings tab ("Strata v3" settings page): a search box and categories
-//! on the left, sections of rows "label / description / control" on the right.
-//! Only settings that exist in `locus_settings` are listed, plus a read-only
-//! Shortcuts category generated from the real bindings (`shortcuts::listing`).
-//! Every change is saved and applied at once.
+//! on the left, on the right boxes of rows "label / description / control" (`parts`).
+//! `defs` lists the settings; the other categories bring their own rows. Every change is
+//! saved and applied at once, marked while it differs from the default, and can be reset.
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
 use crate::shell::*;
 use crate::ui::toggle;
+use std::cell::Cell;
 use std::rc::Rc;
 
 mod about;
+mod cards;
 mod controls;
+mod defs;
 mod fonts;
 mod manage;
+mod parts;
+mod preview;
 mod render;
+mod reset;
+pub(crate) use defs::{CATS, Cat};
+use defs::{Ctl, DEFS, Def, def};
 pub(crate) use manage::ManageEvent;
+pub(crate) use parts::{Row, Section, Show};
+
+/// Page widths (at the default interface size) below which the category list gets narrower,
+/// then moves into a menu above the page.
+const PAGE_NARROW_W: f32 = 660.0;
+const PAGE_TINY_W: f32 = 480.0;
+/// Values of the Space tint, weakest first.
+const TINTS: [f32; 5] = [0.0, 0.5, 1.0, 1.5, 2.0];
+
+/// The interface font size against the default one.
+fn zoom(cx: &App) -> f32 {
+    f32::from(cx.theme().font_size) / TX_BASE
+}
 
 pub(crate) enum SettingsPageEvent {
     Language(&'static str),
@@ -29,232 +49,6 @@ pub(crate) enum SettingsPageEvent {
 }
 
 impl EventEmitter<SettingsPageEvent> for SettingsPage {}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Cat {
-    General,
-    /// Every Space, each opening its popover (`manage`).
-    Spaces,
-    /// Every saved connection, each opening its dialog (`manage`).
-    Connections,
-    Appearance,
-    /// Font and size of the editor, the result grid and the interface (`fonts`).
-    Fonts,
-    Editor,
-    Queries,
-    Production,
-    /// The built-in MCP server (`crate::mcp::page`).
-    Mcp,
-    Git,
-    Shortcuts,
-    /// Logo, name, version and licence. Manual check: Ctrl+, then click "About" in the
-    /// left list (last entry); the harness cannot click, so `about_is_in_the_nav` guards it.
-    About,
-}
-
-const CATS: &[(Cat, &str, &str)] = &[
-    (Cat::General, "sp.cat_general", "gear"),
-    (Cat::Spaces, "sp.cat_spaces", "layers"),
-    (Cat::Connections, "sp.cat_connections", "database"),
-    (Cat::Appearance, "sp.cat_appearance", "panel-right"),
-    (Cat::Fonts, "font.cat", "case-sensitive"),
-    (Cat::Editor, "sp.cat_editor", "query"),
-    (Cat::Queries, "sp.cat_queries", "table"),
-    (Cat::Production, "sp.cat_production", "lock"),
-    (Cat::Mcp, "sp.cat_mcp", "link"),
-    (Cat::Git, "git.set_cat", "git-branch"),
-    (Cat::Shortcuts, "sp.cat_shortcuts", "query"),
-    (Cat::About, "sp.cat_about", "info"),
-];
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Ctl {
-    Language,
-    Theme,
-    /// Shown in Fonts, not through `DEFS`.
-    Ligatures,
-    Motion,
-    NewTabPos,
-    Material,
-    Translucency,
-    SpaceTint,
-    GridStripes,
-    RowLimit,
-    RowsCap,
-    PageIdle,
-    Count,
-    AutoPlan,
-    ConfirmNonprod,
-    FormatCase,
-    FormatIndent,
-    ProdManualTx,
-    TxIdle,
-    /// Shown in About, not through `DEFS`.
-    UpdateCheck,
-    UpdateDownload,
-    UpdateBeta,
-    ParamEnabled,
-    ParamColon,
-    ParamAt,
-    ParamDollar,
-    ParamAnon,
-    GitPath,
-    GitPull,
-    GitAutoFetch,
-    GitSecretScan,
-}
-
-impl Ctl {
-    /// On/off settings, drawn as a switch (their `choices` are [on, off]); the others keep
-    /// the segmented control.
-    fn is_toggle(self) -> bool {
-        matches!(
-            self,
-            Ctl::Motion
-                | Ctl::Ligatures
-                | Ctl::GridStripes
-                | Ctl::Count
-                | Ctl::AutoPlan
-                | Ctl::ConfirmNonprod
-                | Ctl::ProdManualTx
-                | Ctl::UpdateCheck
-                | Ctl::UpdateDownload
-                | Ctl::UpdateBeta
-                | Ctl::ParamEnabled
-                | Ctl::ParamColon
-                | Ctl::ParamAt
-                | Ctl::ParamDollar
-                | Ctl::ParamAnon
-                | Ctl::GitSecretScan
-        )
-    }
-}
-
-/// (category, label key, description key, control)
-const DEFS: &[(Cat, &str, &str, Ctl)] = &[
-    (Cat::General, "lang.label", "sp.d_language", Ctl::Language),
-    (Cat::General, "settings.theme", "sp.d_theme", Ctl::Theme),
-    (Cat::General, "settings.motion", "sp.d_motion", Ctl::Motion),
-    (
-        Cat::General,
-        "sp.new_tab_pos",
-        "sp.d_new_tab_pos",
-        Ctl::NewTabPos,
-    ),
-    (
-        Cat::Appearance,
-        "settings.material",
-        "sp.d_material",
-        Ctl::Material,
-    ),
-    (
-        Cat::Appearance,
-        "t0.translucency",
-        "t3.d_translucency",
-        Ctl::Translucency,
-    ),
-    (
-        Cat::Appearance,
-        "shell.space_tint",
-        "shell.space_tint_note",
-        Ctl::SpaceTint,
-    ),
-    (
-        Cat::Appearance,
-        "settings.stripes",
-        "sp.d_stripes",
-        Ctl::GridStripes,
-    ),
-    (
-        Cat::Editor,
-        "format.setting_keywords",
-        "sp.d_fmt_case",
-        Ctl::FormatCase,
-    ),
-    (
-        Cat::Editor,
-        "format.setting_indent",
-        "sp.d_fmt_indent",
-        Ctl::FormatIndent,
-    ),
-    (
-        Cat::Queries,
-        "settings.row_limit",
-        "settings.row_limit_note",
-        Ctl::RowLimit,
-    ),
-    (Cat::Queries, "settings.rows_cap", "sp.d_cap", Ctl::RowsCap),
-    (
-        Cat::Queries,
-        "settings.page_idle",
-        "sp.d_idle",
-        Ctl::PageIdle,
-    ),
-    (Cat::Queries, "settings.count", "sp.d_count", Ctl::Count),
-    (
-        Cat::Queries,
-        "sp.param_enabled",
-        "sp.d_param_enabled",
-        Ctl::ParamEnabled,
-    ),
-    (
-        Cat::Queries,
-        "sp.param_colon",
-        "sp.d_param_colon",
-        Ctl::ParamColon,
-    ),
-    (Cat::Queries, "sp.param_at", "sp.d_param_at", Ctl::ParamAt),
-    (
-        Cat::Queries,
-        "sp.param_dollar",
-        "sp.d_param_dollar",
-        Ctl::ParamDollar,
-    ),
-    (
-        Cat::Queries,
-        "sp.param_anon",
-        "sp.d_param_anon",
-        Ctl::ParamAnon,
-    ),
-    (
-        Cat::Queries,
-        "settings.auto_plan",
-        "sp.d_auto_plan",
-        Ctl::AutoPlan,
-    ),
-    (
-        Cat::Production,
-        "prod.setting_confirm",
-        "prod.setting_note",
-        Ctl::ConfirmNonprod,
-    ),
-    (
-        Cat::Production,
-        "txn.setting_prod_manual",
-        "txn.setting_prod_manual_note",
-        Ctl::ProdManualTx,
-    ),
-    (
-        Cat::Queries,
-        "txn.setting_idle",
-        "txn.setting_idle_note",
-        Ctl::TxIdle,
-    ),
-    (Cat::Git, "git.set_path", "git.set_path_note", Ctl::GitPath),
-    (Cat::Git, "git.set_pull", "git.set_pull_note", Ctl::GitPull),
-    (
-        Cat::Git,
-        "git.set_fetch",
-        "git.set_fetch_note",
-        Ctl::GitAutoFetch,
-    ),
-    (
-        Cat::Git,
-        "git.set_scan",
-        "git.set_scan_note",
-        Ctl::GitSecretScan,
-    ),
-];
 
 /// Every word of `query` appears in `hay` (case-insensitive). Empty matches all.
 pub(crate) fn matches_query(hay: &str, query: &str) -> bool {
@@ -279,6 +73,12 @@ pub(crate) struct SettingsPage {
     search: Entity<InputState>,
     cat: Cat,
     query: String,
+    /// The settings that differ from their defaults are shown instead of `cat`.
+    changed_view: bool,
+    /// Settings whose long explanation is open.
+    more: Vec<Ctl>,
+    /// Width of the page in the last frame.
+    width: Rc<Cell<f32>>,
     /// Settings › Fonts: the list of each of [`fonts::PLACES`].
     fonts: [fonts::FontPicker; 3],
     /// Settings › Git: path of the git executable.
@@ -312,6 +112,7 @@ impl SettingsPage {
         let sub = cx.subscribe(&search, |this: &mut Self, input, ev: &InputEvent, cx| {
             if let InputEvent::Change = ev {
                 this.query = input.read(cx).value().to_string();
+                this.scroll.set_offset(Default::default());
                 cx.notify();
             }
         });
@@ -358,6 +159,10 @@ impl SettingsPage {
             _git_sub: git_sub,
             cat: Cat::General,
             query: String::new(),
+            changed_view: false,
+            more: Vec::new(),
+            // Wide until measured.
+            width: Rc::new(Cell::new(f32::MAX)),
             scroll: ScrollHandle::new(),
             notes_scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
@@ -376,6 +181,8 @@ impl SettingsPage {
     /// Switches to `cat` (clears the search).
     pub(crate) fn show_cat(&mut self, cat: Cat, window: &mut Window, cx: &mut Context<Self>) {
         self.cat = cat;
+        self.changed_view = false;
+        self.scroll.set_offset(Default::default());
         self.query.clear();
         self.search.update(cx, |s, cx| s.set_value("", window, cx));
         self.entered(cat, cx);
@@ -389,6 +196,15 @@ impl SettingsPage {
         {
             u.update(cx, |u, cx| u.ensure_notes(cx));
         }
+    }
+
+    /// The page as after typing `q` in its search box.
+    #[cfg(test)]
+    pub(crate) fn search_for(&mut self, q: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.search
+            .update(cx, |s, cx| s.set_value(q.to_string(), window, cx));
+        self.query = q.into();
+        cx.notify();
     }
 
     pub fn focus_handle(&self, _cx: &App) -> FocusHandle {
@@ -409,47 +225,6 @@ mod tests {
         assert!(matches_query("Row limit of new tabs", "TABS row"));
         assert!(!matches_query("Row limit of new tabs", "row cap"));
         assert!(matches_query("anything", "   "));
-    }
-
-    #[::core::prelude::v1::test]
-    fn about_is_in_the_nav() {
-        let e = CATS
-            .iter()
-            .find(|c| c.0 == Cat::About)
-            .expect("About entry");
-        assert_eq!(e.1, "sp.cat_about");
-        assert_eq!(CATS.iter().filter(|c| c.0 == Cat::About).count(), 1);
-        for k in ["sp.cat_about", "sp.about_version", "sp.about_license"] {
-            assert_ne!(t!(k), k, "missing string {k}");
-        }
-    }
-
-    #[::core::prelude::v1::test]
-    fn every_setting_is_listed_once() {
-        for ctl in [
-            Ctl::Language,
-            Ctl::Theme,
-            Ctl::Motion,
-            Ctl::NewTabPos,
-            Ctl::Material,
-            Ctl::Translucency,
-            Ctl::SpaceTint,
-            Ctl::GridStripes,
-            Ctl::RowLimit,
-            Ctl::RowsCap,
-            Ctl::PageIdle,
-            Ctl::Count,
-            Ctl::AutoPlan,
-            Ctl::ConfirmNonprod,
-            Ctl::FormatCase,
-            Ctl::FormatIndent,
-            Ctl::GitPath,
-            Ctl::GitPull,
-            Ctl::GitAutoFetch,
-            Ctl::GitSecretScan,
-        ] {
-            assert_eq!(DEFS.iter().filter(|d| d.3 == ctl).count(), 1, "{ctl:?}");
-        }
     }
 }
 
@@ -547,7 +322,7 @@ mod about_update_tests {
     }
 
     /// The hero, support row and notes answer to "about", "star", "github" and "version"; the
-    /// update rows to their own words only.
+    /// update rows to their own words.
     #[gpui_kit::test]
     fn about_search_finds_hero_support_and_notes(cx: &mut TestAppContext) {
         cx.update(|cx| {
@@ -555,16 +330,26 @@ mod about_update_tests {
             Updates::for_test(Install::Installer, None, Dl::Idle).set_global_for_test(cx);
         });
         let (page, vcx) = cx.add_window_view(SettingsPage::new);
-        let count = |q: &str, cx: &mut gpui_kit::VisualTestContext| {
-            cx.update(|_, cx| page.update(cx, |p, cx| p.about_rows(q, cx).len()))
+        // (bare rows: hero, support row, notes; rows of the update box)
+        let found = |q: &str, cx: &mut gpui_kit::VisualTestContext| {
+            let all = cx.update(|_, cx| {
+                page.update(cx, |p, cx| p.sections(Cat::About, Show::Search(q), cx))
+            });
+            let rows = |bare: bool| {
+                all.iter()
+                    .filter(|s| s.bare == bare)
+                    .map(|s| s.rows.len())
+                    .sum::<usize>()
+            };
+            (rows(true), rows(false))
         };
-        // Hero, support row, notes (+ the four update rows when they match).
         for q in ["about", "star", "github", "version", "issue", "STAR GitHub"] {
-            assert!(count(q, vcx) >= 3, "{q:?} finds the hero and support row");
+            assert_eq!(found(q, vcx).0, 3, "{q:?} finds the hero and support row");
         }
-        assert_eq!(count("beta", vcx), 4, "only the update rows");
-        assert_eq!(count("zzz-nothing", vcx), 0);
+        assert_eq!(found("beta", vcx), (0, 1), "only its row");
+        assert_eq!(found("zzz-nothing", vcx), (0, 0));
     }
+
     #[test]
     fn buttons_per_offer() {
         use render::update_buttons as b;

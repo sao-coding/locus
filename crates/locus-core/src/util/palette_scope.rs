@@ -1,4 +1,4 @@
-//! Command palette logic that needs no UI: the scopes (`>` `@` `#` `!` `$` `*`),
+//! Command palette logic that needs no UI: the scopes (`>` `@` `/` `#` `!` `$` `*`),
 //! splitting a typed query into scope + text, and the fuzzy matcher that
 //! reports which characters matched (for the highlight).
 
@@ -7,6 +7,7 @@ pub enum Scope {
     All,
     Commands,
     Tabs,
+    Spaces,
     Objects,
     History,
     Connections,
@@ -15,10 +16,11 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub const ALL: [Scope; 7] = [
+    pub const ALL: [Scope; 8] = [
         Scope::All,
         Scope::Commands,
         Scope::Tabs,
+        Scope::Spaces,
         Scope::Objects,
         Scope::History,
         Scope::Connections,
@@ -31,6 +33,7 @@ impl Scope {
             Scope::All => None,
             Scope::Commands => Some('>'),
             Scope::Tabs => Some('@'),
+            Scope::Spaces => Some('/'),
             Scope::Objects => Some('#'),
             Scope::History => Some('!'),
             Scope::Connections => Some('$'),
@@ -44,6 +47,7 @@ impl Scope {
             Scope::All => "pal.s_all",
             Scope::Commands => "pal.s_commands",
             Scope::Tabs => "pal.s_tabs",
+            Scope::Spaces => "pal.s_spaces",
             Scope::Objects => "pal.s_objects",
             Scope::History => "pal.s_history",
             Scope::Connections => "pal.s_connections",
@@ -179,6 +183,7 @@ mod tests {
             parse_query("$ prod", Scope::Tabs),
             (Scope::Connections, "prod")
         );
+        assert_eq!(parse_query("/rep", Scope::All), (Scope::Spaces, "rep"));
         // No prefix: the chip decides.
         assert_eq!(parse_query("orders ", Scope::Tabs), (Scope::Tabs, "orders"));
         assert_eq!(parse_query("", Scope::All), (Scope::All, ""));
@@ -190,7 +195,7 @@ mod tests {
     fn tab_cycles_through_every_scope_and_back() {
         let mut s = Scope::All;
         let mut seen = vec![s];
-        for _ in 0..6 {
+        for _ in 1..Scope::ALL.len() {
             s = s.cycle(false);
             seen.push(s);
         }
