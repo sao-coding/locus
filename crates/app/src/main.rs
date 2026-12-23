@@ -134,14 +134,10 @@ fn main() {
     #[cfg(feature = "dev")]
     let (initial_sql, extra, load_ms) = match &scene {
         Some(s) => dev::bench::initial_sql(s, &fixtures),
-        None => (
-            "SELECT * FROM student_real;".to_string(),
-            String::new(),
-            0.0,
-        ),
+        None => (String::new(), String::new(), 0.0),
     };
     #[cfg(not(feature = "dev"))]
-    let initial_sql = "SELECT * FROM student_real;".to_string();
+    let initial_sql = String::new();
 
     gpui_kit::application()
         .with_assets(shell::icons::AppAssets)
