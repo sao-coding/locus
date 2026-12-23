@@ -105,6 +105,7 @@ Generated from the action list
 | `locus::PrevPane` | `shift-f6` | `Workspace` |
 | `locus::NextSpace` | `ctrl-pagedown` | `Workspace` |
 | `locus::PrevSpace` | `ctrl-pageup` | `Workspace` |
+| `locus::FindSpace` | `ctrl-shift-o` | `Workspace` |
 | `locus::Space1` | `ctrl-shift-!`, `ctrl-!`, `ctrl-shift-1`, `ctrl-1` | `Workspace` |
 | `locus::Space2` | `ctrl-shift-@`, `ctrl-@`, `ctrl-shift-2`, `ctrl-2` | `Workspace` |
 | `locus::Space3` | `ctrl-shift-#`, `ctrl-#`, `ctrl-shift-3`, `ctrl-3` | `Workspace` |

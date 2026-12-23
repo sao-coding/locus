@@ -203,6 +203,7 @@ column as one observation, not a benchmark.
 | `Ctrl+\` / `Ctrl+Shift+\` | Split right / split down |
 | `Ctrl+Shift+M` | Zoom the current pane |
 | `Ctrl+1…9` | Switch Space |
+| `Ctrl+Shift+O` | Find a Space; `Enter` returns to the last one |
 | `Ctrl+B` / `Ctrl+J` | Sidebar / right panel |
 | `Ctrl+Shift+E` | Export the result |
 | `Ctrl+,` | Settings |

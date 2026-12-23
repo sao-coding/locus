@@ -69,7 +69,10 @@ space:
   delete_title: "删除“%{name}”？"
   delete_body: "空间里的标签页会关闭，正在执行的查询会取消。连接仍会保留，可以添加到其他空间。"
   delete: 删除空间
-  switch_tip: "%{name}（Ctrl+PgUp／Ctrl+PgDn：上一个／下一个空间）"
+  switch_tip: "%{name}（%{keys}）"
+  find: "搜索空间…"
+  current: "当前"
+  n_tabs: "%{n} 个标签页"
 tab:
   new: 新建标签页（Ctrl+T）
   untitled: 未命名查询
@@ -909,12 +912,14 @@ pal:
   s_all: 全部
   s_commands: 命令
   s_tabs: 标签页
+  s_spaces: "空间"
   s_objects: 表
   s_history: 历史
   s_connections: 连接
   g_recent: 最近使用
   g_commands: 命令
   g_tabs: 已打开的标签页
+  g_spaces: "空间"
   g_tables: 表
   g_views: 视图
   g_schemas: Schema

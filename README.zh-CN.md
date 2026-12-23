@@ -188,6 +188,7 @@ Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在
 | `Ctrl+\` / `Ctrl+Shift+\` | 向右分屏 / 向下分屏 |
 | `Ctrl+Shift+M` | 临时放大当前窗格 |
 | `Ctrl+1…9` | 切换 Space |
+| `Ctrl+Shift+O` | 搜索 Space，按 `Enter` 回到上一个 |
 | `Ctrl+B` / `Ctrl+J` | 侧边栏 / 右侧面板 |
 | `Ctrl+Shift+E` | 导出结果 |
 | `Ctrl+,` | 设置 |

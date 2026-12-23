@@ -69,7 +69,10 @@ space:
   delete_title: "Delete “%{name}”?"
   delete_body: "Its tabs are closed and running queries in them are cancelled. The connections stay saved and can be added to another Space."
   delete: Delete Space
-  switch_tip: "%{name} (Ctrl+PgUp / Ctrl+PgDn: previous / next Space)"
+  switch_tip: "%{name} (%{keys})"
+  find: "Find a Space…"
+  current: "current"
+  n_tabs: "%{n} tabs"
 tab:
   new: New tab (Ctrl+T)
   untitled: Untitled query
@@ -909,12 +912,14 @@ pal:
   s_all: All
   s_commands: Commands
   s_tabs: Tabs
+  s_spaces: "Spaces"
   s_objects: Tables
   s_history: History
   s_connections: Connections
   g_recent: Recent
   g_commands: Commands
   g_tabs: Open tabs
+  g_spaces: "Spaces"
   g_tables: Tables
   g_views: Views
   g_schemas: Schemas

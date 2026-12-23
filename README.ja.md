@@ -187,6 +187,7 @@ Intel Core i5-14400F、RAM 15.8 GB、Windows 11、MariaDB 11.8.5 を同じマシ
 | `Ctrl+\` / `Ctrl+Shift+\` | 右に分割 / 下に分割 |
 | `Ctrl+Shift+M` | 現在のペインを拡大 |
 | `Ctrl+1…9` | スペースを切り替え |
+| `Ctrl+Shift+O` | スペースを検索。`Enter` で直前のスペースに戻る |
 | `Ctrl+B` / `Ctrl+J` | サイドバー / 右パネル |
 | `Ctrl+Shift+E` | 結果をエクスポート |
 | `Ctrl+,` | 設定 |

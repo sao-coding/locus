@@ -65,6 +65,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("shift-f6", "PrevPane"),
     ("ctrl-pagedown", "NextSpace"),
     ("ctrl-pageup", "PrevSpace"),
+    ("ctrl-shift-o", "FindSpace"),
     // Spaces: see `space_keys`.
 ];
 

@@ -69,7 +69,10 @@ space:
   delete_title: "「%{name}」を削除しますか？"
   delete_body: "スペース内のタブは閉じられ、実行中のクエリはキャンセルされます。接続は保存されたままで、別のスペースに追加できます。"
   delete: スペースを削除
-  switch_tip: "%{name}（Ctrl+PgUp / Ctrl+PgDn：前 / 次のスペース）"
+  switch_tip: "%{name}（%{keys}）"
+  find: "スペースを検索…"
+  current: "現在"
+  n_tabs: "%{n} 個のタブ"
 tab:
   new: 新しいタブ (Ctrl+T)
   untitled: 無題のクエリ
@@ -909,12 +912,14 @@ pal:
   s_all: すべて
   s_commands: コマンド
   s_tabs: タブ
+  s_spaces: "スペース"
   s_objects: テーブル
   s_history: 履歴
   s_connections: 接続
   g_recent: 最近
   g_commands: コマンド
   g_tabs: 開いているタブ
+  g_spaces: "スペース"
   g_tables: テーブル
   g_views: ビュー
   g_schemas: スキーマ

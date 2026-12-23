@@ -188,6 +188,7 @@ Intel Core i5-14400F、15.8 GB RAM、Windows 11、MariaDB 11.8.5 與程式在同
 | `Ctrl+\` / `Ctrl+Shift+\` | 向右分割 / 向下分割 |
 | `Ctrl+Shift+M` | 暫時放大目前的窗格 |
 | `Ctrl+1…9` | 切換 Space |
+| `Ctrl+Shift+O` | 搜尋 Space，按 `Enter` 回到上一個 |
 | `Ctrl+B` / `Ctrl+J` | 側欄 / 右側面板 |
 | `Ctrl+Shift+E` | 匯出結果 |
 | `Ctrl+,` | 設定 |
