@@ -196,13 +196,14 @@ column as one observation, not a benchmark.
 | Keys | Action |
 |---|---|
 | `Ctrl+K` / `Ctrl+Shift+P` | Command palette |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | Run the statement at the cursor / the whole script |
+| `Ctrl+Enter` / `Ctrl+Shift+Enter` | Run everything / only the statement at the cursor (or the selection, if there is one) |
 | `Ctrl+E` | Explain the statement at the cursor |
 | `Ctrl+S` | Save query |
 | `Ctrl+T` / `Ctrl+W` | New tab / close tab |
 | `Ctrl+\` / `Ctrl+Shift+\` | Split right / split down |
 | `Ctrl+Shift+M` | Zoom the current pane |
 | `Ctrl+1…9` | Switch Space |
+| `Ctrl+Shift+O` | Find a Space; `Enter` returns to the last one |
 | `Ctrl+B` / `Ctrl+J` | Sidebar / right panel |
 | `Ctrl+Shift+E` | Export the result |
 | `Ctrl+,` | Settings |

@@ -196,6 +196,8 @@ pub struct Locus {
     pub(crate) git: Entity<crate::git::GitPanel>,
     /// Tabs most recently shown, newest first (palette "recent").
     pub(crate) recent: Vec<String>,
+    /// Ids of the Spaces left, the last one first.
+    pub(crate) left_spaces: Vec<String>,
     /// Catalog cache of autocomplete, shared by all tabs.
     pub(crate) completions: crate::query::completion::Cache,
     pub(crate) save_task: Option<Task<()>>,
@@ -416,6 +418,7 @@ impl Locus {
             persist_spaces: first,
             viewer,
             recent: Vec::new(),
+            left_spaces: Vec::new(),
             completions: Default::default(),
             save_task: None,
             tab_subs: Vec::new(),

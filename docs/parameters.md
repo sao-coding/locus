@@ -19,7 +19,8 @@ cannot hide a `DROP` or an `UPDATE` without `WHERE` from them.
 A statement with placeholders opens the **Run dialog**: one row per name, with a
 type (text, number, date, NULL). Values are remembered per tab. Enter runs, Esc
 cancels, Tab moves between the rows and the first empty row has the focus.
-Parameters work with one statement at a time.
+Parameters work with one statement at a time: in a script of several, put the
+cursor in one and press Ctrl+Shift+Enter.
 
 Settings › Editor decides what counts as a placeholder (like DBeaver's
 "Named parameter prefix"):
@@ -73,7 +74,7 @@ An undefined `${name}` opens the Run dialog with a **Variable** row for it
 (parameters are marked **Parameter**), instead of failing. What you type is kept
 for the tab.
 
-Run (Ctrl+Enter) on an `@set` line defines just that variable. Typing `${` in the
+Ctrl+Shift+Enter on an `@set` line defines just that variable. Typing `${` in the
 editor suggests the variable names (kept ones and the `@set` lines of the text).
 
 **Show variables** in the command palette lists the tab's variables: edit a

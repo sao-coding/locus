@@ -74,6 +74,7 @@ macro_rules! commands {
 
 commands!(
     Run,
+    RunStatement,
     RunScript,
     Cancel,
     NewTab,
@@ -91,6 +92,7 @@ commands!(
     ImportData,
     ImportDbeaver,
     PrevSpace,
+    FindSpace,
     ToggleSidebar,
     IconSidebar,
     SplitRight,
@@ -288,6 +290,19 @@ pub(crate) fn first_key(s: Shortcut, cx: &App) -> String {
         .next()
         .unwrap_or_default()
         .to_string()
+}
+
+/// The keys of Space `i` ("Ctrl+2 / Ctrl+Shift+2"), without the symbols Ctrl+Shift+digit
+/// arrives as. Empty from the tenth on.
+pub(crate) fn space_keys(i: usize, cx: &App) -> String {
+    if i >= 9 {
+        return String::new();
+    }
+    keys_text(&[space_action(i).as_ref()], cx)
+        .split(" / ")
+        .filter(|k| k.ends_with(|c: char| c.is_alphanumeric()))
+        .collect::<Vec<_>>()
+        .join(" / ")
 }
 
 /// Key text of a palette command (Cancel also lists Esc).

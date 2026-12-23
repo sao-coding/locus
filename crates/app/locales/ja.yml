@@ -69,7 +69,10 @@ space:
   delete_title: "「%{name}」を削除しますか？"
   delete_body: "スペース内のタブは閉じられ、実行中のクエリはキャンセルされます。接続は保存されたままで、別のスペースに追加できます。"
   delete: スペースを削除
-  switch_tip: "%{name}（Ctrl+PgUp / Ctrl+PgDn：前 / 次のスペース）"
+  switch_tip: "%{name}（%{keys}）"
+  find: "スペースを検索…"
+  current: "現在"
+  n_tabs: "%{n} 個のタブ"
 tab:
   new: 新しいタブ (Ctrl+T)
   untitled: 無題のクエリ
@@ -102,8 +105,7 @@ pane:
   close: ペインを閉じる (Ctrl+Shift+W)
 toolbar:
   run: 実行
-  run_hint: 選択範囲、またはカーソル位置の文を実行 (Ctrl+Enter)
-  run_script_hint: スクリプト全体を実行 (Ctrl+Shift+Enter)
+  run_hint: 選択範囲、またはエディターの内容をすべて実行 (Ctrl+Enter)
   cancel_hint: 実行中のクエリをサーバー上で停止 (Esc または Shift+F5)
   pick_connection: 接続を選択
   pick_connection_hint: このタブが使う接続
@@ -334,7 +336,8 @@ objects:
     events: イベント
     synonyms: シノニム
 actions:
-  run: 文を実行
+  run: すべて、または選択範囲を実行
+  run_statement: カーソル位置の文を実行
   run_script: スクリプト全体を実行
   cancel: 実行中のクエリをキャンセル
   new_tab: 新しいタブ
@@ -481,7 +484,7 @@ shell:
   stop: 停止
   run_options: 実行オプション
   run_current: 現在の文 / 選択範囲を実行
-  run_all: すべて実行
+  run_all: すべて / 選択範囲を実行
   save: クエリを保存 (Ctrl+S)
   right_panel: 右パネル (Ctrl+J)
   rail_schema: スキーマ (Ctrl+J)
@@ -909,12 +912,14 @@ pal:
   s_all: すべて
   s_commands: コマンド
   s_tabs: タブ
+  s_spaces: "スペース"
   s_objects: テーブル
   s_history: 履歴
   s_connections: 接続
   g_recent: 最近
   g_commands: コマンド
   g_tabs: 開いているタブ
+  g_spaces: "スペース"
   g_tables: テーブル
   g_views: ビュー
   g_schemas: スキーマ
@@ -1417,7 +1422,7 @@ qp:
   kind_var: 変数
   kind_param: パラメーター
   run: 実行
-  one_statement: パラメーターは 1 つの文ずつ使えます。文を 1 つだけ選択して、もう一度実行してください。
+  one_statement: パラメーターは 1 つの文ずつ使えます。実行する文にカーソルを置いて Ctrl+Shift+Enter を押してください。
   type_tip: "クリックで型を変更：テキスト、数値、日付、NULL"
   not_number: 数値ではありません
   t_text: テキスト

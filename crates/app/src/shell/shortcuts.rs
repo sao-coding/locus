@@ -4,7 +4,11 @@ use super::*;
 /// Shortcuts the shell takes before the editor's own key bindings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Shortcut {
+    /// Ctrl+Enter: the selection, or everything in the editor.
     Run,
+    /// Ctrl+Shift+Enter: the selection, or the statement at the cursor.
+    RunStatement,
+    /// Everything, whatever is selected (palette only).
     RunScript,
     Cancel,
     NewTab,
@@ -15,6 +19,8 @@ pub(crate) enum Shortcut {
     PrevTab,
     Space(usize),
     NextSpace,
+    /// Ctrl+Shift+O: the palette on the Spaces, the one used before first.
+    FindSpace,
     OpenFile,
     Save,
     SaveAs,
@@ -134,7 +140,9 @@ impl Locus {
         // A pop-out window has no sidebar to toggle; Ctrl+W closes the window (it is the only tab).
         if self.viewer {
             match s {
-                Shortcut::ToggleSidebar | Shortcut::IconSidebar => return false,
+                Shortcut::ToggleSidebar | Shortcut::IconSidebar | Shortcut::FindSpace => {
+                    return false;
+                }
                 Shortcut::CloseTab => {
                     if self.should_close(window, cx) {
                         window.remove_window();
@@ -150,6 +158,7 @@ impl Locus {
             && matches!(
                 s,
                 Shortcut::Run
+                    | Shortcut::RunStatement
                     | Shortcut::RunScript
                     | Shortcut::Cancel
                     | Shortcut::Save
@@ -161,7 +170,8 @@ impl Locus {
             return false;
         }
         match s {
-            Shortcut::Run => self.run_tab(tab, RunMode::Current, None, window, cx),
+            Shortcut::Run => self.run_tab(tab, RunMode::All, None, window, cx),
+            Shortcut::RunStatement => self.run_tab(tab, RunMode::Current, None, window, cx),
             Shortcut::RunScript => self.run_tab(tab, RunMode::Script, None, window, cx),
             Shortcut::Cancel => {
                 // A diagram first closes its search, then clears its selection.
@@ -268,6 +278,7 @@ impl Locus {
             Shortcut::Save => self.save_tab(tab, false, false, window, cx),
             Shortcut::SaveAs => self.save_tab(tab, true, false, window, cx),
             Shortcut::Palette => self.open_palette(window, cx),
+            Shortcut::FindSpace => self.open_space_search(window, cx),
             Shortcut::Settings => self.open_settings(window, cx),
             Shortcut::Export => tab.update(cx, |t, cx| t.export_current(window, cx)),
             Shortcut::ImportData => {
@@ -315,16 +326,16 @@ impl Shortcut {
     fn group(self) -> &'static str {
         use Shortcut::*;
         match self {
-            Run | RunScript | Cancel | Explain | ExplainAnalyze | TxCommit | TxRollback
-            | TxMode => "set.k_run",
+            Run | RunStatement | RunScript | Cancel | Explain | ExplainAnalyze | TxCommit
+            | TxRollback | TxMode => "set.k_run",
             Format | Find | Replace | SaveQuery | ShowVariables => "set.k_edit",
             NewTab | NewWindow | CloseTab | NextTab | PrevTab | OpenFile | Save | SaveAs
             | Export | ImportData | OpenSaved | History => "set.k_files",
             Palette | Settings | SplitRight | SplitLeft | SplitUp | SplitDown | ClosePane
             | NextPane | PrevPane | ToggleZoom | NewSplit | Unsplit | ToggleSidebar
             | IconSidebar | ToggleSchema | OpenDiagram => "set.k_view",
-            Space(_) | NextSpace | PrevSpace | BindFolder | UnbindFolder | ImportDbeaver
-            | LockAllProd | RenameObject => "set.k_spaces",
+            Space(_) | NextSpace | PrevSpace | FindSpace | BindFolder | UnbindFolder
+            | ImportDbeaver | LockAllProd | RenameObject => "set.k_spaces",
             ToggleGit | GitCommit | GitPull | GitPush | GitFetch | GitSwitchBranch | GitRefresh => {
                 "git.set_cat"
             }

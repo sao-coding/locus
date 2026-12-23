@@ -180,13 +180,14 @@ Intel Core i5-14400F、RAM 15.8 GB、Windows 11、MariaDB 11.8.5 を同じマシ
 | キー | 操作 |
 |---|---|
 | `Ctrl+K` / `Ctrl+Shift+P` | コマンドパレット |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | カーソル位置の文 / スクリプト全体を実行 |
+| `Ctrl+Enter` / `Ctrl+Shift+Enter` | すべて / カーソル位置の文だけを実行（選択範囲があればその部分） |
 | `Ctrl+E` | カーソル位置の文を Explain |
 | `Ctrl+S` | クエリを保存 |
 | `Ctrl+T` / `Ctrl+W` | 新しいタブ / タブを閉じる |
 | `Ctrl+\` / `Ctrl+Shift+\` | 右に分割 / 下に分割 |
 | `Ctrl+Shift+M` | 現在のペインを拡大 |
 | `Ctrl+1…9` | スペースを切り替え |
+| `Ctrl+Shift+O` | スペースを検索。`Enter` で直前のスペースに戻る |
 | `Ctrl+B` / `Ctrl+J` | サイドバー / 右パネル |
 | `Ctrl+Shift+E` | 結果をエクスポート |
 | `Ctrl+,` | 設定 |

@@ -69,7 +69,10 @@ space:
   delete_title: "刪除「%{name}」？"
   delete_body: "空間裡的分頁會關閉，執行中的查詢會取消。連線仍會保留，可以加到其他空間。"
   delete: 刪除空間
-  switch_tip: "%{name}（Ctrl+PgUp／Ctrl+PgDn：上一個／下一個空間）"
+  switch_tip: "%{name}（%{keys}）"
+  find: "搜尋空間…"
+  current: "目前"
+  n_tabs: "%{n} 個分頁"
 tab:
   new: 新增分頁（Ctrl+T）
   untitled: 未命名查詢
@@ -102,8 +105,7 @@ pane:
   close: 關閉窗格（Ctrl+Shift+W）
 toolbar:
   run: 執行
-  run_hint: 執行選取的文字，沒有選取時執行游標所在的陳述式（Ctrl+Enter）
-  run_script_hint: 執行整個指令碼（Ctrl+Shift+Enter）
+  run_hint: 執行選取的文字，沒有選取時執行編輯器的全部內容（Ctrl+Enter）
   cancel_hint: 在伺服器上停止執行中的查詢（Esc 或 Shift+F5）
   pick_connection: 選擇連線
   pick_connection_hint: 這個分頁使用的連線
@@ -334,7 +336,8 @@ objects:
     events: 事件
     synonyms: 同義字
 actions:
-  run: 執行陳述式
+  run: 執行全部或選取的文字
+  run_statement: 執行游標所在的陳述式
   run_script: 執行整個指令碼
   cancel: 取消執行中的查詢
   new_tab: 新增分頁
@@ -481,7 +484,7 @@ shell:
   stop: 停止
   run_options: 執行選項
   run_current: 執行目前語句 / 選取
-  run_all: 執行全部
+  run_all: 執行全部 / 選取
   save: 儲存查詢（Ctrl+S）
   right_panel: 右側面板（Ctrl+J）
   rail_schema: Schema（Ctrl+J）
@@ -909,12 +912,14 @@ pal:
   s_all: 全部
   s_commands: 指令
   s_tabs: 分頁
+  s_spaces: "空間"
   s_objects: 資料表
   s_history: 歷史
   s_connections: 連線
   g_recent: 最近使用
   g_commands: 指令
   g_tabs: 已開啟分頁
+  g_spaces: "空間"
   g_tables: 資料表
   g_views: 檢視表
   g_schemas: Schema
@@ -1418,7 +1423,7 @@ qp:
   kind_var: 變數
   kind_param: 參數
   run: 執行
-  one_statement: 參數一次只能搭配一個陳述式。請選取單一陳述式後再執行。
+  one_statement: 參數一次只能搭配一個陳述式。請把游標放在要執行的陳述式裡，再按 Ctrl+Shift+Enter。
   type_tip: "點一下切換類型：文字、數字、日期、NULL"
   not_number: 不是數字
   t_text: 文字
