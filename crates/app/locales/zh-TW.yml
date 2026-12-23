@@ -78,7 +78,7 @@ space:
 tab:
   new: 新增分頁（Ctrl+T）
   untitled: 未命名查詢
-  close: 關閉分頁（Ctrl+W）
+  close: 關閉分頁
   rename: 重新命名
   pin: 釘選到最上方
   unpin: 取消釘選
@@ -104,11 +104,11 @@ pane:
   split_left: 向左分割（Ctrl+Shift+K ←）
   split_up: 向上分割（Ctrl+Shift+K ↑）
   unsplit: 關閉這個窗格（取消分割）
-  close: 關閉窗格（Ctrl+Shift+W）
+  close: 關閉窗格
 toolbar:
   run: 執行
-  run_hint: 執行選取的文字，沒有選取時執行編輯器的全部內容（Ctrl+Enter）
-  cancel_hint: 在伺服器上停止執行中的查詢（Esc 或 Shift+F5）
+  run_hint: 執行選取的文字，沒有選取時執行編輯器的全部內容
+  cancel_hint: 在伺服器上停止執行中的查詢
   pick_connection: 選擇連線
   pick_connection_hint: 這個分頁使用的連線
   no_space_connections: 這個空間還沒有連線
@@ -409,7 +409,7 @@ history:
   empty: 在這個連線上執行的查詢會列在這裡。按一下插入，雙擊在新分頁開啟。
 export:
   button: 匯出
-  tooltip: 將這個結果匯出成 CSV 或 JSON（Ctrl+Shift+E）
+  tooltip: 將這個結果匯出成 CSV 或 JSON
   title: 匯出結果
   body: "匯出目前結果的每一列，依目前的排序。NULL 在 CSV 中寫成空欄位，在 JSON 中寫成 null。"
   csv: CSV
@@ -462,8 +462,8 @@ shell:
   move_window_busy: 有執行中查詢或未結束交易的分頁無法移到其他視窗。
   pop_out: 在新視窗開啟
   search: 搜尋…
-  search_tip: 搜尋與指令（Ctrl+K）
-  toggle_sidebar: 顯示 / 收合側欄（Ctrl+B）
+  search_tip: 搜尋與指令
+  toggle_sidebar: 顯示 / 收合側欄
   no_conns: 此 Space 沒有連線 — 新增…
   new_query: 新增查詢
   new_query_here: 在此連線新增查詢
@@ -489,13 +489,13 @@ shell:
   run_options: 執行選項
   run_current: 執行目前語句 / 選取
   run_all: 執行全部 / 選取
-  save: 儲存查詢（Ctrl+S）
-  right_panel: 右側面板（Ctrl+J）
-  rail_schema: Schema（Ctrl+J）
+  save: 儲存查詢
+  right_panel: 右側面板
+  rail_schema: Schema
   rail_history: 查詢紀錄
-  settings: 設定（Ctrl+,）
+  settings: 設定
   panel_schema: Schema
-  rail_git: Git（Ctrl+Shift+G）
+  rail_git: Git
   panel_git: Git
   panel_history: 查詢紀錄
   schema_search: 搜尋已載入的資料表、欄位、函式
@@ -565,6 +565,18 @@ prod:
 
 # --- results-tools: editor tools and the result area -----------------------------
 tools:
+  cat: '工具列'
+  label: '工具列按鈕'
+  desc: '顯示在「執行」右邊的按鈕，由上到下就是從左到右。在工具列上按右鍵也能勾選。'
+  add: '可以加入'
+  full: '最多 %{n} 個。要加入別的，請先移除一個。'
+  none: '沒有任何按鈕，從下面加入。'
+  up: '往左移'
+  down: '往右移'
+  remove: '移除'
+  more: '更多按鈕'
+  put: '加到工具列'
+  customize: '自訂工具列…'
   format: 格式化 SQL
   find: 在編輯器中尋找
   replace: 在編輯器中取代
@@ -595,7 +607,7 @@ copy:
   nothing: 沒有可複製的內容
 plan:
   idle_title: 尚無查詢計畫
-  idle_body: "按 Explain（Ctrl+E）查看游標所在語句的計畫；從「執行」選單選 Explain Analyze 可看實測時間（會實際執行該語句）。"
+  idle_body: "按 Explain%{key}查看游標所在語句的計畫；從「執行」選單選 Explain Analyze 可看實測時間（會實際執行該語句）。"
   running: 正在讀取計畫…
   running_analyze: 正在執行語句並量測…
   failed: 無法讀取查詢計畫
@@ -623,14 +635,14 @@ stats:
   footer: "%{phase} · %{elapsed}"
 explain:
   button: Explain
-  tooltip: "顯示游標所在語句的查詢計畫（Ctrl+E）"
+  tooltip: "顯示游標所在語句的查詢計畫"
   menu: Explain
   menu_analyze: Explain Analyze
   unsupported_engine: Oracle 目前不支援 Explain。
   unsupported_statement: Explain 只適用於 SELECT、INSERT、UPDATE、DELETE 語句。
   no_statement: 沒有可以 Explain 的語句。
 format:
-  tooltip: "格式化 SQL（Shift+Alt+F）"
+  tooltip: "格式化 SQL"
   done: 已格式化 SQL
   done_selection: 已格式化選取範圍
   unchanged: "沒有變更：SQL 已是格式化後的樣子，或格式化器無法確定地讀懂它（字串未結束、括號不成對、預存程序本體、DELIMITER…）。"
@@ -639,7 +651,7 @@ format:
   setting_keywords: "關鍵字"
   setting_indent: "縮排（空格數）"
 find:
-  tooltip: "尋找 / 取代（編輯器內 Ctrl+F、Ctrl+H）"
+  tooltip: "尋找 / 取代"
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: 自動排列
@@ -696,7 +708,7 @@ erv3:
   copied_mermaid: 已複製 Mermaid
   copied_ddl: "已複製 %{n} 張表的 CREATE TABLE"
   counts: "%{n} 張表 · %{fk} 個外部索引鍵"
-  hint: 拖曳表頭移動 · 雙擊開啟查詢 · 點連線插入 JOIN · Ctrl+F 尋找資料表 · Ctrl+滾輪縮放
+  hint: 拖曳表頭移動 · 雙擊開啟查詢 · 點連線插入 JOIN · 尋找資料表%{find} · Ctrl+滾輪縮放
   m_centre: 以此表為中心
   m_query: 開啟查詢
   m_schema: 在結構描述面板顯示
@@ -780,7 +792,7 @@ sp:
   cat_appearance: 外觀
   cat_queries: 查詢與結果
   cat_editor: 編輯器
-  d_fmt_case: 格式化 SQL（Shift+Alt+F）時關鍵字的大小寫。
+  d_fmt_case: 格式化 SQL 時關鍵字的大小寫。
   d_fmt_indent: 格式化 SQL 時每層縮排的空格數。
   cat_production: "寫入與交易"
   cat_mcp: MCP
@@ -859,7 +871,19 @@ set:
   k_files: "分頁與檔案"
   k_view: "檢視與窗格"
   k_spaces: "Space 與連線"
-  k_note: "可在 Locus 資料夾中的 keymap.json 修改，重新啟動後生效。"
+  k_note: '點一下快捷鍵可以換成別的，按「＋」再加一個。立刻生效，存在資料夾裡的 keymap.json。'
+  k_add: '新增快捷鍵'
+  k_change: '點一下換成別的鍵'
+  k_remove: '移除 %{key}'
+  k_press: '請按下新的快捷鍵，按 Esc 取消。'
+  k_plain: '%{key} 要搭配 Ctrl 或 Alt，或改用 F1–F12。'
+  k_win: '不能使用 Windows 鍵。'
+  k_typing: '%{key} 已經用在打字、表格或系統，請換一個。'
+  k_start: '%{key}（%{name}）用這個鍵開頭，請換一個。'
+  k_taken: '%{key} 目前是「%{name}」。改用後，那個功能就沒有這個快捷鍵了。按 Enter 也可以確認。'
+  k_take: '改用在這裡'
+  k_cancel: '取消'
+  k_reset_none: '重設為預設值：沒有快捷鍵'
   changed: "已變更"
   changed_title: "已變更的設定"
   changed_n: "%{n} 項已變更"
@@ -945,8 +969,8 @@ split2:
   act_zoom: 暫時放大目前格子 / 還原
   act_new: "分割：在右側開新查詢"
   act_unsplit: "分割：解除目前分割（保留分頁）"
-  zoom_tip: 暫時放大這一格（Ctrl+Shift+M）
-  restore_tip: 還原分割（Ctrl+Shift+M、Esc）
+  zoom_tip: 暫時放大這一格
+  restore_tip: 還原分割
   row_tip: 點擊切換焦點；把分頁拖到這裡可加為一格
   expand: 展開各格
   collapse: 收合
@@ -972,7 +996,7 @@ t3:
 
 t2:
   editor_placeholder: "輸入 SQL…"
-  run_hint: "按 Ctrl+Enter 執行"
+  run_hint: "按 %{key} 執行"
   diagram_fit: "符合視窗"
   diagram_fit_tip: "將整張圖縮放到視窗大小"
 
@@ -994,7 +1018,7 @@ t4:
   find_case: "區分大小寫"
   find_prev: "上一個"
   find_next: "下一個（Enter）"
-  find_replace_toggle: "取代（Ctrl+H）"
+  find_replace_toggle: "取代"
   find_close: "關閉（Esc）"
   replace_one: "取代此項"
   replace_all: "全部取代"
@@ -1197,14 +1221,14 @@ structure:
 txn:
   mode_auto: 自動認可
   mode_manual: 手動
-  mode_tip: "此分頁的交易模式（Ctrl+Alt+T）。自動認可：每個陳述式各自認可。手動：第一個變更會在此分頁自己的連線上開始交易，以認可或復原結束。"
+  mode_tip: "此分頁的交易模式%{key}。自動認可：每個陳述式各自認可。手動：第一個變更會在此分頁自己的連線上開始交易，以認可或復原結束。"
   pill_open: "交易進行中 · %{n} 個陳述式 · %{conn}"
   pill_aborted: "交易失敗 · %{n} 個陳述式 · %{conn} · 只能復原"
   commit: 認可
   rollback: 復原
   cancel: 取消
-  commit_tip: 認可進行中的交易（Ctrl+Alt+Enter）
-  rollback_tip: 復原進行中的交易（Ctrl+Alt+Z）
+  commit_tip: 認可進行中的交易
+  rollback_tip: 復原進行中的交易
   act_commit: 認可交易
   act_rollback: 復原交易
   act_mode: "交易模式：自動認可 / 手動"
@@ -1429,7 +1453,7 @@ qp:
   kind_var: 變數
   kind_param: 參數
   run: 執行
-  one_statement: 參數一次只能搭配一個陳述式。請把游標放在要執行的陳述式裡，再按 Ctrl+Shift+Enter。
+  one_statement: 參數一次只能搭配一個陳述式。請把游標放在要執行的陳述式裡，再用「執行游標所在的陳述式」%{key}。
   type_tip: "點一下切換類型：文字、數字、日期、NULL"
   not_number: 不是數字
   t_text: 文字
@@ -1582,6 +1606,7 @@ dataerr:
 
 keymap:
   invalid: "keymap.json：有 %{n} 個項目無法使用，已略過（詳情請見記錄檔）。"
+  not_changed: 'keymap.json 無法修改：%{msg}'
 
 colmenu:
   tip: "篩選／排序"
@@ -1731,7 +1756,7 @@ git:
   commit_all: 全部提交
   commit_anyway: 仍要提交
   commit_files: "%{n} 個檔案"
-  commit_tip: 提交（Ctrl+Enter）。沒有暫存任何檔案時，會提交已追蹤檔案的變更。
+  commit_tip: 提交%{key}。沒有暫存任何檔案時，會提交已追蹤檔案的變更。
   create_branch: "建立分支「%{name}」"
   detached: 分離的 HEAD
   diff_bad_spec: 無法讀取這個差異分頁。
@@ -1767,7 +1792,7 @@ git:
   loading: 載入中…
   missing: 找不到 Git
   missing_note: "Locus 會執行你安裝的 git（%{program}）。請先安裝，或在「設定 › Git」指定路徑。"
-  msg_placeholder: 提交訊息（Ctrl+Enter 提交）
+  msg_placeholder: 提交訊息
   n_files: "%{n} 個檔案"
   no_commits: 還沒有提交。
   no_folder: 這個 Space 沒有綁定資料夾

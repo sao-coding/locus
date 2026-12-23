@@ -145,44 +145,11 @@ impl SettingsPage {
         }
     }
 
-    /// Every key binding, read only.
-    fn shortcut_sections(&self, show: Show, cx: &mut Context<Self>) -> Vec<Section> {
-        let t = crate::shell::theme::tokens(cx);
-        let cat = Self::cat_name(Cat::Shortcuts);
-        let mut out = Vec::new();
-        for (group, keys) in crate::shell::shortcuts::listing(cx) {
-            let title = t!(group).into_owned();
-            let mut s = Section::new(title.clone());
-            for (i, (label, keys)) in keys.into_iter().enumerate() {
-                if !show.has(&format!("{label} {keys} {title} {cat}")) {
-                    continue;
-                }
-                let chip = div()
-                    .px(px(S4))
-                    .py(px(S1))
-                    .rounded(px(R_SM))
-                    .bg(t.hv)
-                    .font_family(crate::shell::theme::ui_mono(cx))
-                    .text_size(text_rem(TX_MONO))
-                    .text_color(t.tx2)
-                    .child(keys);
-                let row = Row::new(format!("key-{group}-{i}"), label)
-                    .tight()
-                    .control(chip);
-                s.rows.push(self.draw(row, cx));
-            }
-            if !s.rows.is_empty() {
-                out.push(s);
-            }
-        }
-        out
-    }
-
     /// Title of the page with how many settings are changed on it, or were found.
     fn render_head(&self, show: Show, count: usize, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let changed = match show {
-            Show::Page => self.changed(Some(self.cat), cx).len(),
+            Show::Page => self.changed_in(self.cat, cx),
             _ => 0,
         };
         let (title, info) = match show {
@@ -373,7 +340,7 @@ impl SettingsPage {
             }
             let cat = *cat;
             let on = show == Show::Page && cat == self.cat;
-            let changed = self.changed(Some(cat), cx).len();
+            let changed = self.changed_in(cat, cx);
             nav = nav.child(
                 h_flex()
                     .id(SharedString::from(format!("cat-{cat:?}")))
@@ -422,10 +389,7 @@ impl SettingsPage {
     fn render_menu(&self, show: Show, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let me = cx.entity().downgrade();
         let cur = (show == Show::Page).then_some(self.cat);
-        let counts: Vec<usize> = CATS
-            .iter()
-            .map(|c| self.changed(Some(c.0), cx).len())
-            .collect();
+        let counts: Vec<usize> = CATS.iter().map(|c| self.changed_in(c.0, cx)).collect();
         btn::secondary("settings-cat-menu")
             .label(Self::cat_name(self.cat))
             .dropdown_caret(true)

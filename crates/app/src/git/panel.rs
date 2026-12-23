@@ -412,7 +412,16 @@ impl GitPanel {
                         btn::primary("git-commit")
                             .label(label)
                             .disabled(!can)
-                            .tooltip(t!("git.commit_tip").to_string())
+                            .tooltip(
+                                t!(
+                                    "git.commit_tip",
+                                    key = crate::shell::keymap::key_note(
+                                        crate::shell::Shortcut::Run,
+                                        cx
+                                    )
+                                )
+                                .to_string(),
+                            )
                             .on_click(cx.listener(|this, _, window, cx| this.commit(window, cx))),
                     ),
             )

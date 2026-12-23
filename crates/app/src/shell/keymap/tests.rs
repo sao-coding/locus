@@ -14,7 +14,7 @@ fn old_shortcut(k: &Keystroke) -> Option<Shortcut> {
     }
     let (c, s, a) = (m.control, m.shift, m.alt);
     Some(match (k.key.as_str(), c, s, a) {
-        ("enter", true, false, false) => Shortcut::Run,
+        ("enter", true, false, false) | ("f5", false, false, false) => Shortcut::Run,
         ("enter", true, false, true) => Shortcut::TxCommit,
         ("z", true, false, true) => Shortcut::TxRollback,
         ("t", true, false, true) => Shortcut::TxMode,
@@ -325,5 +325,5 @@ fn user_keymap_overrides_and_reports_bad_entries(cx: &mut TestAppContext) {
     assert_eq!(got, ["Run"]);
     // The key text follows the user's keymap.
     let text = vcx.update(|_, cx| command_keys(Shortcut::Run, cx));
-    assert_eq!(text, "Ctrl+R");
+    assert_eq!(text, "Ctrl+R / F5");
 }

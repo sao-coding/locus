@@ -30,9 +30,15 @@ pub fn grid_menu(
         &mut Context<TableState<ResultGrid>>,
     )| {
         let me = me.clone();
-        crate::ui::menu::row(label, None, kbd, false, move |window, cx| {
-            let _ = me.update(cx, |t, cx| f(t.delegate_mut(), r, col, window, cx));
-        })
+        crate::ui::menu::row(
+            label,
+            None,
+            kbd.map(SharedString::from),
+            false,
+            move |window, cx| {
+                let _ = me.update(cx, |t, cx| f(t.delegate_mut(), r, col, window, cx));
+            },
+        )
     };
     let mut menu = menu
         .item(item(
@@ -148,7 +154,7 @@ pub fn grid_menu(
                     } else {
                         t!("grid.delete_row").into_owned()
                     };
-                    crate::ui::menu::row(label, None, Some("Del"), true, move |_, cx| {
+                    crate::ui::menu::row(label, None, Some("Del".into()), true, move |_, cx| {
                         let _ = me.update(cx, |t, cx| {
                             let g = t.delegate_mut();
                             if picked > 1 {

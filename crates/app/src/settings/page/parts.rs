@@ -75,6 +75,8 @@ pub(crate) struct Row {
     more: String,
     /// The setting it changes: its mark, "Reset" and (i) state.
     ctl: Option<Ctl>,
+    /// The command whose keys it lists, and whether they are not the default ones.
+    keys: Option<(Shortcut, bool)>,
     /// Belongs to the setting above it.
     child: bool,
     /// Lower: lists of short facts (shortcuts).
@@ -96,6 +98,7 @@ impl Row {
             desc: String::new(),
             more: String::new(),
             ctl: None,
+            keys: None,
             child: false,
             tight: false,
             why: None,
@@ -117,6 +120,11 @@ impl Row {
 
     pub(super) fn ctl(mut self, ctl: Ctl) -> Self {
         self.ctl = Some(ctl);
+        self
+    }
+
+    pub(super) fn keys(mut self, cmd: Shortcut, changed: bool) -> Self {
+        self.keys = Some((cmd, changed));
         self
     }
 
@@ -195,6 +203,7 @@ impl SettingsPage {
         let t = crate::shell::theme::tokens(cx);
         let ctl = row.ctl;
         let changed = ctl.is_some_and(|c| self.differs(c, cx));
+        let new_keys = row.keys.filter(|k| k.1).map(|k| k.0);
         let opened = ctl.is_some_and(|c| self.more.contains(&c));
         let small = |text: AnyElement, color: Hsla| {
             div()
@@ -211,7 +220,7 @@ impl SettingsPage {
             .gap(px(S2))
             .items_center()
             .flex_wrap()
-            .children(changed.then(|| {
+            .children((changed || new_keys.is_some()).then(|| {
                 div()
                     .absolute()
                     .left(px(-11.))
@@ -254,7 +263,17 @@ impl SettingsPage {
                     .label(t!("set.reset").into_owned())
                     .tooltip(t!("set.reset_to", v = self.default_text(c, cx)).into_owned())
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.reset(vec![c], window, cx);
+                        this.reset(vec![c], vec![], window, cx);
+                    }))
+            }))
+            .children(new_keys.map(|cmd| {
+                btn::ghost(SharedString::from(format!("reset-key-{}", cmd.name())))
+                    .compact()
+                    .icon(crate::shell::icons::icon("undo"))
+                    .label(t!("set.reset").into_owned())
+                    .tooltip(Self::default_keys_text(cmd))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.reset(vec![], vec![cmd], window, cx);
                     }))
             }));
         let line = h_flex()
@@ -266,7 +285,8 @@ impl SettingsPage {
             .child(
                 v_flex()
                     .flex_grow_1()
-                    .flex_basis(px(ROW_TEXT_W))
+                    // A lone name needs no more than its own width.
+                    .when(!row.tight, |d| d.flex_basis(px(ROW_TEXT_W)))
                     .min_w_0()
                     .child(head)
                     .children(
@@ -274,7 +294,13 @@ impl SettingsPage {
                             .then(|| small(self.marked(row.desc, cx).into_any_element(), t.tx3)),
                     ),
             )
-            .children(row.control.map(|c| div().flex_none().max_w_full().child(c)));
+            .children(row.control.map(|c| {
+                div()
+                    .flex_none()
+                    .max_w_full()
+                    .when(row.tight, |d| d.ml_auto())
+                    .child(c)
+            }));
         let id = row.id.clone();
         v_flex()
             .id(row.id)

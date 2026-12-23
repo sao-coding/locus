@@ -156,7 +156,11 @@ impl QueryTab {
             .on_click(cx.listener(|this, _, w, cx| this.find_step(true, w, cx)));
         let toggle = btn::icon("find-replace-toggle", crate::shell::icons::icon("replace"))
             .selected(f.replace_mode)
-            .tooltip(t!("t4.find_replace_toggle").into_owned())
+            .tooltip(crate::shell::keymap::with_key(
+                t!("t4.find_replace_toggle"),
+                crate::shell::Shortcut::Replace,
+                cx,
+            ))
             .on_click(cx.listener(|this, _, _, cx| {
                 if let Some(f) = this.find.as_mut() {
                     f.replace_mode = !f.replace_mode;

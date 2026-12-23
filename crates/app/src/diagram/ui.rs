@@ -216,7 +216,11 @@ impl Locus {
                 h.child(
                     btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
                         .selected(self.right_panel.is_some())
-                        .tooltip(t!("shell.right_panel").into_owned())
+                        .tooltip(crate::shell::keymap::with_key(
+                            t!("shell.right_panel"),
+                            crate::shell::Shortcut::ToggleSchema,
+                            cx,
+                        ))
                         .on_click(cx.listener(|this, _, _, cx| {
                             let p = if this.right_panel.is_some() {
                                 None
@@ -555,11 +559,13 @@ impl Locus {
                     }),
             )
             .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(t.tx4)
-                    .child(t!("erv3.hint").into_owned()),
+                div().min_w_0().truncate().text_color(t.tx4).child(
+                    t!(
+                        "erv3.hint",
+                        find = crate::shell::keymap::key_note(crate::shell::Shortcut::Find, cx)
+                    )
+                    .into_owned(),
+                ),
             )
             .child(
                 h_flex()

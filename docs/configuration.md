@@ -41,7 +41,7 @@ by connection, not by folder. For the same reason, removing a connection that ex
 | File | Contents |
 |---|---|
 | `settings.json` | User preferences described below. |
-| `keymap.json` | Optional keyboard bindings. |
+| `keymap.json` | Changed keyboard bindings, see [keymap.md](keymap.md). |
 | `connections.json` | Saved connection metadata; passwords are in Windows Credential Manager. |
 | `history.json` | Recent query history, not result rows. |
 | `spaces.json` | Spaces, tabs, split layout, and diagram state. |
@@ -75,6 +75,7 @@ are ignored, so older settings files remain usable. The `"log"` field uses the s
 | `page_idle_minutes` | integer | `10` | How long a paused, paged query keeps its server cursor. |
 | `reduce_motion` | boolean | `false` | Turns UI transitions off. |
 | `new_tab_position` | string | `bottom` | Where a newly opened tab goes in the tab list: `bottom` (after the others) or `top` (before them, below pinned tabs). |
+| `toolbar` | list of strings | `["Explain", "Format", "Find", "Save"]` | The buttons to the right of Run, from left to right, by the name of their action in [keymap.md](keymap.md). At most 10; an empty list shows none. |
 | `no_count` | boolean | `false` | Do not count rows of a paused query in the background. |
 | `no_auto_plan` | boolean | `false` | Do not produce a query plan automatically after a `SELECT`. |
 | `material` | string | `mica` on Windows 11 22H2, else `blur` | Window material: `opaque`, `mica`, `blur`, or `mica_alt`. One that the system cannot show falls back to the default; opaque while Windows has "Transparency effects" off. |

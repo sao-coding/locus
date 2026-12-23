@@ -14,11 +14,13 @@ mod cards;
 mod controls;
 mod defs;
 mod fonts;
+mod keys;
 mod manage;
 mod parts;
 mod preview;
 mod render;
 mod reset;
+mod tools;
 pub(crate) use defs::{CATS, Cat};
 use defs::{Ctl, DEFS, Def, def};
 pub(crate) use manage::ManageEvent;
@@ -86,6 +88,9 @@ pub(crate) struct SettingsPage {
     scroll: ScrollHandle,
     /// The release notes card in About.
     notes_scroll: ScrollHandle,
+    /// Settings › Shortcuts: the command a new key is awaited for.
+    recording: Option<keys::Recording>,
+    record_focus: FocusHandle,
     /// Page focus target: the search box is not focused when the tab opens (audit S2).
     focus: FocusHandle,
     _git_sub: Subscription,
@@ -112,6 +117,7 @@ impl SettingsPage {
         let sub = cx.subscribe(&search, |this: &mut Self, input, ev: &InputEvent, cx| {
             if let InputEvent::Change = ev {
                 this.query = input.read(cx).value().to_string();
+                this.stop_recording(cx);
                 this.scroll.set_offset(Default::default());
                 cx.notify();
             }
@@ -165,6 +171,8 @@ impl SettingsPage {
             width: Rc::new(Cell::new(f32::MAX)),
             scroll: ScrollHandle::new(),
             notes_scroll: ScrollHandle::new(),
+            recording: None,
+            record_focus: cx.focus_handle(),
             focus: cx.focus_handle(),
             _sub: sub,
             _upd: crate::update::entity(cx).map(|u| cx.observe(&u, |_, _, cx| cx.notify())),
@@ -181,6 +189,7 @@ impl SettingsPage {
     /// Switches to `cat` (clears the search).
     pub(crate) fn show_cat(&mut self, cat: Cat, window: &mut Window, cx: &mut Context<Self>) {
         self.cat = cat;
+        self.stop_recording(cx);
         self.changed_view = false;
         self.scroll.set_offset(Default::default());
         self.query.clear();

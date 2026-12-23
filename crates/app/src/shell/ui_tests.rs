@@ -119,6 +119,7 @@ pub(crate) fn open<V: Render>(
             ..Settings::default()
         };
         crate::settings::init(settings, cx);
+        crate::shell::keymap::init(cx);
     });
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(

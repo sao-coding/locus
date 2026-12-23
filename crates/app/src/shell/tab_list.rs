@@ -326,7 +326,7 @@ impl Locus {
                     .child(
                         btn::icon(("close-tab", i), crate::shell::icons::icon("close"))
                             .compact()
-                            .tooltip(t!("tab.close").into_owned())
+                            .tooltip(keymap::with_key(t!("tab.close"), Shortcut::CloseTab, cx))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.close_tab(&close_id, window, cx);

@@ -78,7 +78,7 @@ space:
 tab:
   new: 新しいタブ (Ctrl+T)
   untitled: 無題のクエリ
-  close: タブを閉じる (Ctrl+W)
+  close: タブを閉じる
   rename: 名前を変更
   pin: 先頭に固定
   unpin: 固定を解除
@@ -104,11 +104,11 @@ pane:
   split_left: 左に分割 (Ctrl+Shift+K ←)
   split_up: 上に分割 (Ctrl+Shift+K ↑)
   unsplit: このペインを閉じる（分割解除）
-  close: ペインを閉じる (Ctrl+Shift+W)
+  close: ペインを閉じる
 toolbar:
   run: 実行
-  run_hint: 選択範囲、またはエディターの内容をすべて実行 (Ctrl+Enter)
-  cancel_hint: 実行中のクエリをサーバー上で停止 (Esc または Shift+F5)
+  run_hint: 選択範囲、またはエディターの内容をすべて実行
+  cancel_hint: 実行中のクエリをサーバー上で停止
   pick_connection: 接続を選択
   pick_connection_hint: このタブが使う接続
   no_space_connections: このスペースにはまだ接続がありません
@@ -409,7 +409,7 @@ history:
   empty: この接続で実行したクエリがここに表示されます。クリックで挿入、ダブルクリックで新しいタブで開きます。
 export:
   button: エクスポート
-  tooltip: この結果を CSV または JSON にエクスポート (Ctrl+Shift+E)
+  tooltip: この結果を CSV または JSON にエクスポート
   title: 結果をエクスポート
   body: "表示中の結果のすべての行を、現在の並び順でエクスポートします。NULL は空のフィールド (CSV) または null (JSON) として書き込まれます。"
   csv: CSV
@@ -462,8 +462,8 @@ shell:
   move_window_busy: 実行中のクエリまたは未完了のトランザクションがあるタブは別のウィンドウへ移動できません。
   pop_out: 新しいウィンドウで開く
   search: 検索…
-  search_tip: 検索とコマンド (Ctrl+K)
-  toggle_sidebar: サイドバーの表示 / 非表示 (Ctrl+B)
+  search_tip: 検索とコマンド
+  toggle_sidebar: サイドバーの表示 / 非表示
   no_conns: このスペースに接続がありません — 追加…
   new_query: 新しいクエリ
   new_query_here: この接続で新しいクエリ
@@ -489,13 +489,13 @@ shell:
   run_options: 実行オプション
   run_current: 現在の文 / 選択範囲を実行
   run_all: すべて / 選択範囲を実行
-  save: クエリを保存 (Ctrl+S)
-  right_panel: 右パネル (Ctrl+J)
-  rail_schema: スキーマ (Ctrl+J)
+  save: クエリを保存
+  right_panel: 右パネル
+  rail_schema: スキーマ
   rail_history: 履歴
-  settings: 設定 (Ctrl+,)
+  settings: 設定
   panel_schema: スキーマ
-  rail_git: Git (Ctrl+Shift+G)
+  rail_git: Git
   panel_git: Git
   panel_history: 履歴
   schema_search: 読み込み済みのテーブル、列、ルーチンを検索
@@ -565,6 +565,18 @@ prod:
 
 # --- results-tools: editor tools and the result area -----------------------------
 tools:
+  cat: 'ツールバー'
+  label: 'ツールバーのボタン'
+  desc: '「実行」の右に並ぶボタンです。上から下の順に、左から右へ並びます。ツールバーの右クリックでも切り替えられます。'
+  add: '追加できるボタン'
+  full: '最大 %{n} 個です。追加するには先に 1 つ削除してください。'
+  none: 'ボタンがありません。下から追加してください。'
+  up: '左へ移動'
+  down: '右へ移動'
+  remove: '削除'
+  more: 'その他のボタン'
+  put: 'ツールバーに追加'
+  customize: 'ツールバーをカスタマイズ…'
   format: SQL を整形
   find: エディターで検索
   replace: エディターで置換
@@ -595,7 +607,7 @@ copy:
   nothing: コピーするものがありません
 plan:
   idle_title: プランはまだありません
-  idle_body: "Explain (Ctrl+E) でカーソル位置の文のプランを表示するか、実行メニューの Explain Analyze で実測時間を表示します（文を実行します）。"
+  idle_body: "Explain%{key} でカーソル位置の文のプランを表示するか、実行メニューの Explain Analyze で実測時間を表示します（文を実行します）。"
   running: プランを読み取り中…
   running_analyze: 文を実行して計測中…
   failed: プランを読み取れませんでした
@@ -623,14 +635,14 @@ stats:
   footer: "%{phase} · %{elapsed}"
 explain:
   button: Explain
-  tooltip: "カーソル位置の文のクエリプランを表示 (Ctrl+E)"
+  tooltip: "カーソル位置の文のクエリプランを表示"
   menu: Explain
   menu_analyze: Explain Analyze
   unsupported_engine: Oracle ではまだ Explain を利用できません。
   unsupported_statement: Explain は SELECT、INSERT、UPDATE、DELETE 文で使えます。
   no_statement: Explain する文がありません。
 format:
-  tooltip: "SQL を整形 (Shift+Alt+F)"
+  tooltip: "SQL を整形"
   done: SQL を整形しました
   done_selection: 選択範囲を整形しました
   unchanged: "変更なし：SQL はすでに整形済みか、整形ツールが確実に読み取れませんでした（閉じていない文字列、括弧の不一致、プロシージャ本体、DELIMITER など）。"
@@ -639,7 +651,7 @@ format:
   setting_keywords: "キーワード"
   setting_indent: "インデント（スペース数）"
 find:
-  tooltip: "検索 / 置換（エディターで Ctrl+F、Ctrl+H）"
+  tooltip: "検索 / 置換"
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: 自動配置
@@ -696,7 +708,7 @@ erv3:
   copied_mermaid: Mermaid をコピーしました
   copied_ddl: "%{n} 個のテーブルの CREATE TABLE をコピーしました"
   counts: "%{n} テーブル · 外部キー %{fk} 件"
-  hint: ヘッダーをドラッグで移動 · ダブルクリックでクエリを開く · 線をクリックで JOIN を挿入 · Ctrl+F でテーブルを検索 · Ctrl+ホイールでズーム
+  hint: ヘッダーをドラッグで移動 · ダブルクリックでクエリを開く · 線をクリックで JOIN を挿入 · 検索%{find}でテーブルを探す · Ctrl+ホイールでズーム
   m_centre: このテーブルを中心にする
   m_query: クエリを開く
   m_schema: スキーマパネルで表示
@@ -780,7 +792,7 @@ sp:
   cat_appearance: 外観
   cat_queries: クエリと結果
   cat_editor: エディター
-  d_fmt_case: SQL の整形 (Shift+Alt+F) で使うキーワードの大文字・小文字。
+  d_fmt_case: SQL の整形で使うキーワードの大文字・小文字。
   d_fmt_indent: SQL の整形で 1 段階のインデントに使うスペースの数。
   cat_production: "書き込みとトランザクション"
   cat_mcp: MCP
@@ -859,7 +871,19 @@ set:
   k_files: "タブとファイル"
   k_view: "表示とペイン"
   k_spaces: "スペースと接続"
-  k_note: "データフォルダーの keymap.json で変更できます。再起動後に反映されます。"
+  k_note: 'ショートカットをクリックすると変更、「＋」で追加できます。すぐに反映され、データフォルダーの keymap.json に保存されます。'
+  k_add: 'ショートカットを追加'
+  k_change: 'クリックして変更'
+  k_remove: '%{key} を削除'
+  k_press: '新しいショートカットを押してください。Esc でキャンセルします。'
+  k_plain: '%{key} は Ctrl か Alt と組み合わせてください。F1～F12 は単独で使えます。'
+  k_win: 'Windows キーは使えません。'
+  k_typing: '%{key} は入力、表、またはシステムで使われています。別のキーにしてください。'
+  k_start: '%{key} (%{name}) がこのキーで始まります。別のキーにしてください。'
+  k_taken: '%{key} は現在「%{name}」です。変更すると、そちらでは使えなくなります。Enter でも確定できます。'
+  k_take: 'こちらで使う'
+  k_cancel: 'キャンセル'
+  k_reset_none: '既定値に戻す：ショートカットなし'
   changed: "変更済み"
   changed_title: "変更した設定"
   changed_n: "%{n} 件変更済み"
@@ -944,8 +968,8 @@ split2:
   act_zoom: フォーカス中のペインを一時的に最大化 / 元に戻す
   act_new: "分割：右に新しいクエリ"
   act_unsplit: "分割：この分割を解除（タブは残ります）"
-  zoom_tip: このペインを一時的に最大化 (Ctrl+Shift+M)
-  restore_tip: 分割を元に戻す (Ctrl+Shift+M、Esc)
+  zoom_tip: このペインを一時的に最大化
+  restore_tip: 分割を元に戻す
   row_tip: クリックでフォーカス。タブをここにドロップするとペインとして追加します
   expand: 各ペインを表示
   collapse: 折りたたむ
@@ -971,7 +995,7 @@ t3:
 
 t2:
   editor_placeholder: "SQL を入力…"
-  run_hint: "Ctrl+Enter で実行"
+  run_hint: "%{key} で実行"
   diagram_fit: "全体"
   diagram_fit_tip: "図全体をウィンドウに収める"
 
@@ -993,7 +1017,7 @@ t4:
   find_case: "大文字と小文字を区別"
   find_prev: "前の一致"
   find_next: "次の一致 (Enter)"
-  find_replace_toggle: "置換 (Ctrl+H)"
+  find_replace_toggle: "置換"
   find_close: "閉じる (Esc)"
   replace_one: "この一致を置換"
   replace_all: "すべて置換"
@@ -1196,14 +1220,14 @@ structure:
 txn:
   mode_auto: 自動コミット
   mode_manual: 手動
-  mode_tip: "このタブのトランザクションモード (Ctrl+Alt+T)。自動コミット：各文がコミットされます。手動：最初の変更でタブ専用の接続上でトランザクションが始まり、コミットまたはロールバックで終了します。"
+  mode_tip: "このタブのトランザクションモード%{key}。自動コミット：各文がコミットされます。手動：最初の変更でタブ専用の接続上でトランザクションが始まり、コミットまたはロールバックで終了します。"
   pill_open: "トランザクション中 · %{n} 件の文 · %{conn}"
   pill_aborted: "トランザクション失敗 · %{n} 件の文 · %{conn} · ロールバックのみ可能"
   commit: コミット
   rollback: ロールバック
   cancel: キャンセル
-  commit_tip: 開いているトランザクションをコミット (Ctrl+Alt+Enter)
-  rollback_tip: 開いているトランザクションをロールバック (Ctrl+Alt+Z)
+  commit_tip: 開いているトランザクションをコミット
+  rollback_tip: 開いているトランザクションをロールバック
   act_commit: トランザクションをコミット
   act_rollback: トランザクションをロールバック
   act_mode: "トランザクションモード：自動コミット / 手動"
@@ -1428,7 +1452,7 @@ qp:
   kind_var: 変数
   kind_param: パラメーター
   run: 実行
-  one_statement: パラメーターは 1 つの文ずつ使えます。実行する文にカーソルを置いて Ctrl+Shift+Enter を押してください。
+  one_statement: パラメーターは 1 つの文ずつ使えます。実行する文にカーソルを置いて「カーソル位置の文を実行」%{key}を使ってください。
   type_tip: "クリックで型を変更：テキスト、数値、日付、NULL"
   not_number: 数値ではありません
   t_text: テキスト
@@ -1581,6 +1605,7 @@ dataerr:
 
 keymap:
   invalid: "keymap.json：%{n} 件のエントリが使用できずスキップされました（詳細はログを参照）。"
+  not_changed: 'keymap.json を変更できません：%{msg}'
 
 colmenu:
   tip: "絞り込み / 並べ替え"
@@ -1730,7 +1755,7 @@ git:
   commit_all: すべてコミット
   commit_anyway: このままコミット
   commit_files: "%{n} ファイル"
-  commit_tip: コミット (Ctrl+Enter)。何もステージされていない場合は、追跡中のファイルの変更がコミットされます。
+  commit_tip: コミット%{key}。何もステージされていない場合は、追跡中のファイルの変更がコミットされます。
   create_branch: "ブランチ「%{name}」を作成"
   detached: 切り離された HEAD
   diff_bad_spec: この差分タブは読み取れません。
@@ -1766,7 +1791,7 @@ git:
   loading: 読み込み中…
   missing: Git が見つかりません
   missing_note: "Locus はインストール済みの git (%{program}) を実行します。インストールするか、設定 › Git でパスを指定してください。"
-  msg_placeholder: メッセージ（Ctrl+Enter でコミット）
+  msg_placeholder: メッセージ
   n_files: "%{n} ファイル"
   no_commits: まだコミットがありません。
   no_folder: このスペースにはフォルダーが関連付けられていません
