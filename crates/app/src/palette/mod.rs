@@ -1,5 +1,5 @@
 //! Command palette ("Strata v3"): scopes `>` commands, `@` open tabs (all
-//! Spaces), `#` tables / views / schemas of the Space's open connections
+//! Spaces), `/` Spaces (last used first), `#` tables / views / schemas of the Space's open connections
 //! (from the completion code's catalog cache, never a new connection), `!`
 //! history, `$` connections. A chip row shows the scope; Tab / Shift+Tab cycle
 //! it. Fuzzy match with highlighted characters; an empty query shows recent
@@ -18,6 +18,7 @@ mod render;
 /// from the live keymap (`keymap::command_keys`).
 pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::Run, "actions.run"),
+    (Shortcut::RunStatement, "actions.run_statement"),
     (Shortcut::RunScript, "actions.run_script"),
     (Shortcut::TxCommit, "txn.act_commit"),
     (Shortcut::TxRollback, "txn.act_rollback"),
@@ -41,6 +42,7 @@ pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::ImportDbeaver, "conn.dbeaver_palette"),
     (Shortcut::NextSpace, "actions.next_space"),
     (Shortcut::PrevSpace, "actions.prev_space"),
+    (Shortcut::FindSpace, "space.find"),
     (Shortcut::SplitRight, "actions.split_right"),
     (Shortcut::SplitDown, "actions.split_down"),
     (Shortcut::SplitLeft, "actions.split_left"),
@@ -82,6 +84,8 @@ pub(crate) enum Target {
         space: usize,
         tab: String,
     },
+    /// Switch to the Space with this id.
+    Space(String),
     /// `SELECT * FROM` a table or view.
     Table {
         conn: String,
@@ -120,6 +124,7 @@ enum Group {
     Recent,
     Commands,
     Tabs,
+    Spaces,
     Tables,
     Views,
     Schemas,
@@ -134,6 +139,7 @@ impl Group {
             Group::Recent => "pal.g_recent",
             Group::Commands => "pal.g_commands",
             Group::Tabs => "pal.g_tabs",
+            Group::Spaces => "pal.g_spaces",
             Group::Tables => "pal.g_tables",
             Group::Views => "pal.g_views",
             Group::Schemas => "pal.g_schemas",
@@ -149,6 +155,7 @@ impl Group {
             Group::Recent => Scope::All,
             Group::Commands => Scope::Commands,
             Group::Tabs => Scope::Tabs,
+            Group::Spaces => Scope::Spaces,
             Group::Tables | Group::Views | Group::Schemas => Scope::Objects,
             Group::History => Scope::History,
             Group::Connections => Scope::Connections,
@@ -167,7 +174,7 @@ pub(crate) struct PalItem {
     icon: String,
     badge: Option<(DbKind, bool)>,
     env: Option<Env>,
-    /// Space colour (open tabs).
+    /// Space colour (Spaces and open tabs).
     hue: Option<locus_core::workspace::space_theme::SpaceColor>,
     /// Space icon (open tabs), shown instead of the hue dot when set.
     space_icon: Option<IconName>,
@@ -243,6 +250,7 @@ impl Palette {
         items: Vec<PalItem>,
         recent: Vec<PalItem>,
         no_catalog: bool,
+        chip: Scope,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -262,14 +270,14 @@ impl Palette {
             items,
             recent,
             input,
-            chip: Scope::All,
+            chip,
             results: Vec::new(),
             sel: 0,
             scroll: ScrollHandle::new(),
             no_catalog,
             _sub: sub,
         };
-        p.recompute_with("", Scope::All);
+        p.recompute_with("", chip);
         p
     }
 
@@ -480,11 +488,48 @@ impl Locus {
         );
         recent.extend(history.iter().take(3).cloned());
         items.extend(tabs);
+        items.extend(self.space_items(cx));
         items.extend(objects);
         items.extend(history);
         items.extend(conns);
         items.extend(self.saved_items(cx));
         (items, recent, no_catalog)
+    }
+
+    /// Every Space with its connections and number of tabs, in the order of use.
+    fn space_items(&self, cx: &App) -> Vec<PalItem> {
+        let sep = t!("sp.m_list_sep");
+        self.spaces_by_use()
+            .into_iter()
+            .map(|i| {
+                let s = &self.spaces[i];
+                let mut it = PalItem::new(
+                    Group::Spaces,
+                    s.name.clone(),
+                    "layers",
+                    Target::Space(s.id.clone()),
+                );
+                let conns = s
+                    .connections
+                    .iter()
+                    .filter_map(|id| self.conns.iter().find(|c| &c.id == id))
+                    .map(|c| c.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(&sep);
+                let here = (i == self.active_space).then(|| t!("space.current").into_owned());
+                it.detail = here
+                    .into_iter()
+                    .chain((!conns.is_empty()).then_some(conns))
+                    .chain([t!("space.n_tabs", n = s.tabs.len().to_string()).into_owned()])
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                it.hue = Some(s.theme.primary());
+                it.space_icon = crate::shell::space_popover::space_icon(s.icon.as_deref());
+                let keys = crate::shell::keymap::space_keys(i, cx);
+                it.keys = keys.split(" / ").next().unwrap_or_default().into();
+                it
+            })
+            .collect()
     }
 
     /// Tabs of all Spaces.
@@ -699,8 +744,17 @@ impl Locus {
     }
 
     pub(crate) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_palette_on(Scope::All, window, cx);
+    }
+
+    /// The palette on the Spaces: Enter goes back to the one used before.
+    pub(crate) fn open_space_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_palette_on(Scope::Spaces, window, cx);
+    }
+
+    fn open_palette_on(&mut self, scope: Scope, window: &mut Window, cx: &mut Context<Self>) {
         let (items, recent, no_catalog) = self.palette_items(cx);
-        let pal = cx.new(|cx| Palette::new(items, recent, no_catalog, window, cx));
+        let pal = cx.new(|cx| Palette::new(items, recent, no_catalog, scope, window, cx));
         let sub = cx.subscribe_in(
             &pal,
             window,
@@ -731,6 +785,17 @@ impl Locus {
         });
     }
 
+    /// Names of the entries `scope` lists before anything is typed.
+    #[cfg(test)]
+    pub(crate) fn palette_names(&self, scope: Scope, cx: &mut Context<Self>) -> Vec<String> {
+        let (items, ..) = self.palette_items(cx);
+        items
+            .into_iter()
+            .filter(|i| i.group.scope() == scope)
+            .map(|i| i.label)
+            .collect()
+    }
+
     /// Enter on a palette entry.
     pub(crate) fn run_target(
         &mut self,
@@ -744,6 +809,13 @@ impl Locus {
             }
             Target::Command(s) => {
                 self.perform(s, false, window, cx);
+            }
+            Target::Space(id) => {
+                if let Some(i) = self.spaces.iter().position(|s| s.id == id)
+                    && i != self.active_space
+                {
+                    self.switch_space(i, window, cx);
+                }
             }
             Target::Tab { space, tab } => {
                 if space < self.spaces.len() && space != self.active_space {

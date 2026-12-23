@@ -2264,6 +2264,75 @@ mod tests {
         });
     }
 
+    /// The Space search lists the Space used before first and the active one last; Enter
+    /// without typing goes back to it, and again returns.
+    #[gpui_kit::test]
+    fn the_space_search_returns_to_the_space_used_before(cx: &mut TestAppContext) {
+        use locus_core::util::palette_scope::Scope;
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        let names = |cx: &mut TestAppContext| {
+            in_window(cx, h, |_, cx| {
+                view.update(cx, |l, cx| l.palette_names(Scope::Spaces, cx))
+            })
+        };
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                for n in ["B", "C", "D"] {
+                    let i = l.push_space(window, cx);
+                    l.spaces[i].name = n.into();
+                }
+                l.spaces[0].name = "A".into();
+            })
+        });
+        // Nothing visited yet: in their order.
+        assert_eq!(names(cx), ["B", "C", "D", "A"]);
+        in_window(cx, h, |window, cx| {
+            view.update(cx, |l, cx| {
+                l.switch_space(3, window, cx);
+                l.switch_space(1, window, cx);
+            })
+        });
+        assert_eq!(names(cx), ["D", "A", "C", "B"]);
+        for want in ["D", "B"] {
+            in_window(cx, h, |window, cx| {
+                view.update(cx, |l, cx| l.open_space_search(window, cx))
+            });
+            for _ in 0..3 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+            in_window(cx, h, |w, _| {
+                dump_to_file(w, "space-search");
+                assert_clean(w, "space-search");
+                let palette = bounds(w, "palette");
+                for i in 0..Scope::ALL.len() {
+                    assert_inset(palette, w.find(("pal-chip", i)).bounds(), 4., "scope chip");
+                }
+            });
+            cx.simulate_keystrokes(h, "enter");
+            crate::shell::ui_tests::frame(cx, h);
+            assert_eq!(cx.update(|cx| view.read(cx).space().name.clone()), want);
+        }
+    }
+
+    /// A label without a translation shows its key ("pal.s_…") in the search panel.
+    #[test]
+    fn every_search_scope_has_a_name() {
+        use locus_core::util::palette_scope::Scope;
+        for lang in ["en", "ja", "zh-CN", "zh-TW"] {
+            for s in Scope::ALL {
+                let key = s.label_key();
+                let name = rust_i18n::t!(key, locale = lang);
+                assert!(!name.contains(key), "{lang}: {key}");
+            }
+        }
+    }
+
     /// Every setting changed that has a mark, a "Reset" and what depends on it.
     fn busy_settings() -> locus_settings::Settings {
         locus_settings::Settings {

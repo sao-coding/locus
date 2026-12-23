@@ -44,6 +44,7 @@ impl Render for Palette {
         v_flex()
             .key_context("Palette")
             .id("palette")
+            .test_support()
             .w_full()
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
                 let k = &ev.keystroke;
@@ -110,6 +111,7 @@ impl Palette {
         let mono = crate::shell::theme::ui_mono(cx);
         let mut chips = h_flex()
             .flex_none()
+            .flex_wrap()
             .gap(px(4.))
             .px(px(S5))
             .py(px(S4))
@@ -136,7 +138,8 @@ impl Palette {
                             .opacity(0.6)
                             .child(c.to_string())
                     }))
-                    .on_click(cx.listener(move |this, _, window, cx| this.set_chip(s, window, cx))),
+                    .on_click(cx.listener(move |this, _, window, cx| this.set_chip(s, window, cx)))
+                    .test_support(),
             );
         }
         chips
@@ -202,11 +205,29 @@ impl Palette {
         item: &PalItem,
         label_hits: &[usize],
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> impl IntoElement + use<> {
         let t = crate::shell::theme::tokens(cx);
         let mono = crate::shell::theme::ui_mono(cx);
         let it = item;
         let on = ri == self.sel;
+        // The Space of a tab goes on the right; a Space has its mark in place of the icon.
+        let space = it.hue.map(|h| match it.space_icon.clone() {
+            Some(i) => Icon::new(i)
+                .size(px(12.))
+                .text_color(crate::shell::style::tint_color(h, cx))
+                .into_any_element(),
+            None => div()
+                .flex_none()
+                .size(px(7.))
+                .rounded_full()
+                .bg(crate::shell::style::tint_color(h, cx))
+                .into_any_element(),
+        });
+        let (own, space) = if it.group == Group::Spaces {
+            (space, None)
+        } else {
+            (None, space)
+        };
         let icon: AnyElement = match it.badge {
             Some((kind, maria)) => {
                 let size = crate::shell::theme::ChipSize {
@@ -217,10 +238,12 @@ impl Palette {
                 };
                 crate::shell::theme::engine_chip(kind, maria, size, cx)
             }
-            None => crate::shell::icons::icon(&it.icon)
-                .size(px(14.))
-                .text_color(t.tx3)
-                .into_any_element(),
+            None => own.unwrap_or_else(|| {
+                crate::shell::icons::icon(&it.icon)
+                    .size(px(14.))
+                    .text_color(t.tx3)
+                    .into_any_element()
+            }),
         };
         h_flex()
             .id(("pal-item", ri))
@@ -263,20 +286,7 @@ impl Palette {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(e.badge())
             }))
-            .children(it.hue.map(|h| {
-                match it.space_icon.clone() {
-                    Some(i) => Icon::new(i)
-                        .size(px(12.))
-                        .text_color(crate::shell::style::tint_color(h, cx))
-                        .into_any_element(),
-                    None => div()
-                        .flex_none()
-                        .size(px(7.))
-                        .rounded_full()
-                        .bg(crate::shell::style::tint_color(h, cx))
-                        .into_any_element(),
-                }
-            }))
+            .children(space)
             .child(
                 div()
                     .flex_none()
@@ -304,5 +314,6 @@ impl Palette {
                 this.sel = ri;
                 this.pick(cx);
             }))
+            .test_support()
     }
 }

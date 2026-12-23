@@ -181,13 +181,14 @@ Intel Core i5-14400F、15.8 GB RAM、Windows 11、MariaDB 11.8.5 與程式在同
 | 按鍵 | 動作 |
 |---|---|
 | `Ctrl+K` / `Ctrl+Shift+P` | 指令面板 |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | 執行游標所在的語句 / 整個腳本 |
+| `Ctrl+Enter` / `Ctrl+Shift+Enter` | 執行全部 / 只執行游標所在的語句（有選取時執行選取的部分） |
 | `Ctrl+E` | 顯示游標所在語句的執行計畫 |
 | `Ctrl+S` | 儲存查詢 |
 | `Ctrl+T` / `Ctrl+W` | 新增分頁 / 關閉分頁 |
 | `Ctrl+\` / `Ctrl+Shift+\` | 向右分割 / 向下分割 |
 | `Ctrl+Shift+M` | 暫時放大目前的窗格 |
 | `Ctrl+1…9` | 切換 Space |
+| `Ctrl+Shift+O` | 搜尋 Space，按 `Enter` 回到上一個 |
 | `Ctrl+B` / `Ctrl+J` | 側欄 / 右側面板 |
 | `Ctrl+Shift+E` | 匯出結果 |
 | `Ctrl+,` | 設定 |

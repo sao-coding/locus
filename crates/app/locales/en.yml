@@ -69,7 +69,10 @@ space:
   delete_title: "Delete “%{name}”?"
   delete_body: "Its tabs are closed and running queries in them are cancelled. The connections stay saved and can be added to another Space."
   delete: Delete Space
-  switch_tip: "%{name} (Ctrl+PgUp / Ctrl+PgDn: previous / next Space)"
+  switch_tip: "%{name} (%{keys})"
+  find: "Find a Space…"
+  current: "current"
+  n_tabs: "%{n} tabs"
 tab:
   new: New tab (Ctrl+T)
   untitled: Untitled query
@@ -102,8 +105,7 @@ pane:
   close: Close pane (Ctrl+Shift+W)
 toolbar:
   run: Run
-  run_hint: Run the selection, or the statement at the cursor (Ctrl+Enter)
-  run_script_hint: Run the whole script (Ctrl+Shift+Enter)
+  run_hint: Run the selection, or everything in the editor (Ctrl+Enter)
   cancel_hint: Stop the running query on the server (Esc or Shift+F5)
   pick_connection: Choose a connection
   pick_connection_hint: Connection this tab uses
@@ -336,7 +338,8 @@ objects:
     events: Events
     synonyms: Synonyms
 actions:
-  run: Run statement
+  run: Run all, or the selection
+  run_statement: Run the statement at the cursor
   run_script: Run whole script
   cancel: Cancel the running query
   new_tab: New tab
@@ -483,7 +486,7 @@ shell:
   stop: Stop
   run_options: Run options
   run_current: Run current statement / selection
-  run_all: Run all
+  run_all: Run all / selection
   save: Save query (Ctrl+S)
   right_panel: Right panel (Ctrl+J)
   rail_schema: Schema (Ctrl+J)
@@ -911,12 +914,14 @@ pal:
   s_all: All
   s_commands: Commands
   s_tabs: Tabs
+  s_spaces: "Spaces"
   s_objects: Tables
   s_history: History
   s_connections: Connections
   g_recent: Recent
   g_commands: Commands
   g_tabs: Open tabs
+  g_spaces: "Spaces"
   g_tables: Tables
   g_views: Views
   g_schemas: Schemas
@@ -1421,7 +1426,7 @@ qp:
   kind_var: Variable
   kind_param: Parameter
   run: Run
-  one_statement: Parameters work with one statement at a time. Select a single statement and run again.
+  one_statement: Parameters work with one statement at a time. Put the cursor in the statement and press Ctrl+Shift+Enter.
   type_tip: "Click to change the type: text, number, date, NULL"
   not_number: Not a number
   t_text: Text
