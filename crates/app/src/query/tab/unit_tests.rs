@@ -275,3 +275,36 @@ fn printed_text_is_kept_per_statement_and_capped() {
     }
     assert!(long.notices_dropped > 400 && long.all_notices().len() < 17 << 20);
 }
+
+/// Run takes everything, Ctrl+Shift+Enter the statement at the cursor; a selection wins in both.
+#[gpui_kit::test]
+fn run_takes_everything_unless_something_is_selected(cx: &mut TestAppContext) {
+    const SQL: &str = "SELECT 1;\nSELECT 2;\nSELECT 3;";
+    let (h, view) = locus(
+        cx,
+        1300.,
+        vec![sqlite("d1", "demo", Env::Dev)],
+        &["d1"],
+        Some("d1"),
+    );
+    let mut picked = |range: std::ops::Range<usize>, mode: RunMode| {
+        in_window(cx, h, |window, cx| {
+            let tab = view.read(cx).active_tab(cx);
+            let state = tab.read(cx).editor.read(cx).state.clone();
+            state.update(cx, |s, cx| {
+                s.set_value(SQL, window, cx);
+                s.set_selected_range(range, cx);
+            });
+            let (sql, stmts) = tab.read(cx).sql_for(mode, cx);
+            (sql, stmts.len())
+        })
+    };
+    // The cursor in the second statement.
+    assert_eq!(picked(14..14, RunMode::All), (SQL.into(), 3));
+    assert_eq!(picked(14..14, RunMode::Current), ("SELECT 2".into(), 1));
+    assert_eq!(picked(14..14, RunMode::Script), (SQL.into(), 3));
+    // The third one selected.
+    assert_eq!(picked(20..28, RunMode::All), ("SELECT 3".into(), 1));
+    assert_eq!(picked(20..28, RunMode::Current), ("SELECT 3".into(), 1));
+    assert_eq!(picked(20..28, RunMode::Script), (SQL.into(), 3));
+}

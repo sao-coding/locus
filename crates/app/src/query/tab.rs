@@ -32,9 +32,11 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunMode {
-    /// Selection if any, else the statement at the cursor (Ctrl+Enter).
+    /// Selection if any, else the whole editor (the Run button, Ctrl+Enter).
+    All,
+    /// Selection if any, else the statement at the cursor (Ctrl+Shift+Enter, Explain).
     Current,
-    /// The whole editor, as one call (Ctrl+Shift+Enter).
+    /// The whole editor whatever is selected, as one call.
     Script,
 }
 

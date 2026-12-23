@@ -351,24 +351,24 @@ impl Locus {
             let (m1, m2, t1, t2) = (me.clone(), me.clone(), tab_m.clone(), tab_m.clone());
             let (m3, m4) = (me.clone(), me.clone());
             menu.item(crate::ui::menu::row(
-                t!("shell.run_current").to_string(),
+                t!("shell.run_all").to_string(),
                 Some("play"),
                 Some("Ctrl+Enter"),
                 false,
                 move |window, cx| {
                     let _ = m1.update(cx, |this, cx| {
-                        this.run_tab(t1.clone(), RunMode::Current, None, window, cx)
+                        this.run_tab(t1.clone(), RunMode::All, None, window, cx)
                     });
                 },
             ))
             .item(crate::ui::menu::row(
-                t!("shell.run_all").to_string(),
+                t!("shell.run_current").to_string(),
                 Some("script"),
                 Some("Ctrl+Shift+Enter"),
                 false,
                 move |window, cx| {
                     let _ = m2.update(cx, |this, cx| {
-                        this.run_tab(t2.clone(), RunMode::Script, None, window, cx)
+                        this.run_tab(t2.clone(), RunMode::Current, None, window, cx)
                     });
                 },
             ))
@@ -426,7 +426,7 @@ impl Locus {
                     })
                     .when(can_run, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
-                            this.run_tab(tab_a.clone(), RunMode::Current, None, window, cx)
+                            this.run_tab(tab_a.clone(), RunMode::All, None, window, cx)
                         }))
                     })
                     .test_support(),

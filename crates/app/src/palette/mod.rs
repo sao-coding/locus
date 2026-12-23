@@ -18,6 +18,7 @@ mod render;
 /// from the live keymap (`keymap::command_keys`).
 pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::Run, "actions.run"),
+    (Shortcut::RunStatement, "actions.run_statement"),
     (Shortcut::RunScript, "actions.run_script"),
     (Shortcut::TxCommit, "txn.act_commit"),
     (Shortcut::TxRollback, "txn.act_rollback"),

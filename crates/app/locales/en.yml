@@ -105,8 +105,7 @@ pane:
   close: Close pane (Ctrl+Shift+W)
 toolbar:
   run: Run
-  run_hint: Run the selection, or the statement at the cursor (Ctrl+Enter)
-  run_script_hint: Run the whole script (Ctrl+Shift+Enter)
+  run_hint: Run the selection, or everything in the editor (Ctrl+Enter)
   cancel_hint: Stop the running query on the server (Esc or Shift+F5)
   pick_connection: Choose a connection
   pick_connection_hint: Connection this tab uses
@@ -337,7 +336,8 @@ objects:
     events: Events
     synonyms: Synonyms
 actions:
-  run: Run statement
+  run: Run all, or the selection
+  run_statement: Run the statement at the cursor
   run_script: Run whole script
   cancel: Cancel the running query
   new_tab: New tab
@@ -484,7 +484,7 @@ shell:
   stop: Stop
   run_options: Run options
   run_current: Run current statement / selection
-  run_all: Run all
+  run_all: Run all / selection
   save: Save query (Ctrl+S)
   right_panel: Right panel (Ctrl+J)
   rail_schema: Schema (Ctrl+J)
@@ -1422,7 +1422,7 @@ qp:
   kind_var: Variable
   kind_param: Parameter
   run: Run
-  one_statement: Parameters work with one statement at a time. Select a single statement and run again.
+  one_statement: Parameters work with one statement at a time. Put the cursor in the statement and press Ctrl+Shift+Enter.
   type_tip: "Click to change the type: text, number, date, NULL"
   not_number: Not a number
   t_text: Text

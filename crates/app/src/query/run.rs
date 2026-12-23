@@ -7,7 +7,7 @@ impl Locus {
     #[cfg(feature = "dev")]
     pub fn run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.active_tab(cx);
-        self.run_tab(tab, RunMode::Current, None, window, cx);
+        self.run_tab(tab, RunMode::All, None, window, cx);
     }
 
     /// Runs `sql` in the active tab (the editor is not touched).
