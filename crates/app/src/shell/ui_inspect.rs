@@ -971,7 +971,7 @@ mod tests {
         m.item(menu::row(
             "Copy".into(),
             Some("copy"),
-            Some("Ctrl+C"),
+            Some("Ctrl+C".into()),
             false,
             |_, _| {},
         ))
@@ -2695,7 +2695,7 @@ mod tests {
             ("@name", "set-ParamAt", Some("set-ParamAt-why")),
             ("colour", "set-SpaceTint", None),
             ("token", "mcp-token", Some("mcp-token-why")),
-            ("ctrl", "key-set.k_spaces-0", None),
+            ("ctrl", "key-NextSpace", None),
             ("zzz-nothing", "settings-head", None),
         ] {
             let s = locus_settings::Settings {

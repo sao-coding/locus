@@ -181,7 +181,7 @@ Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在
 | 按键 | 操作 |
 |---|---|
 | `Ctrl+K` / `Ctrl+Shift+P` | 命令面板 |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | 执行全部 / 只执行光标所在的语句（有选中内容时执行选中的部分） |
+| `Ctrl+Enter` / `Ctrl+Shift+Enter` | 执行全部（也可以按 `F5`） / 只执行光标所在的语句（有选中内容时执行选中的部分） |
 | `Ctrl+E` | 显示光标所在语句的执行计划 |
 | `Ctrl+S` | 保存查询 |
 | `Ctrl+T` / `Ctrl+W` | 新建标签页 / 关闭标签页 |
@@ -193,7 +193,7 @@ Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在
 | `Ctrl+Shift+E` | 导出结果 |
 | `Ctrl+,` | 设置 |
 
-完整列表在设置页。要修改快捷键，请编辑 `%APPDATA%\Locus\keymap.json`，说明见 [docs/keymap.md](docs/keymap.md)。
+完整列表在「设置 › 快捷键」，也在那里修改。改过的快捷键存在 `%APPDATA%\Locus\keymap.json`，说明见 [docs/keymap.md](docs/keymap.md)。
 
 ## 常见问题
 

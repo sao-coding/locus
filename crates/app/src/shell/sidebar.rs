@@ -150,7 +150,7 @@ impl Locus {
             .hover(|st| st.bg(t.on))
             .child(crate::shell::icons::icon("search").size(px(14.)))
             .child(div().flex_1().child(t!("shell.search").into_owned()))
-            .child(kbd("Ctrl K", cx))
+            .children(keymap::menu_key(Shortcut::Palette, cx).map(|k| kbd(k.replace('+', " "), cx)))
             .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
     }
 
@@ -330,7 +330,7 @@ impl Locus {
             .hover(|st| st.bg(t.on))
             .child(crate::shell::icons::icon("plus").size(px(14.)))
             .child(div().flex_1().child(t!("shell.new_query").into_owned()))
-            .child(kbd("Ctrl T", cx))
+            .children(keymap::menu_key(Shortcut::NewTab, cx).map(|k| kbd(k.replace('+', " "), cx)))
             .on_click(cx.listener(|this, _, window, cx| this.new_tab(window, cx)))
     }
 
@@ -603,7 +603,11 @@ impl Locus {
             .overflow_y_scroll();
         col = col.child(
             btn::icon("sb-search", crate::shell::icons::icon("search"))
-                .tooltip(t!("shell.search_tip").into_owned())
+                .tooltip(keymap::with_key(
+                    t!("shell.search_tip"),
+                    Shortcut::Palette,
+                    cx,
+                ))
                 .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))),
         );
         let members: Vec<SavedConnection> = s

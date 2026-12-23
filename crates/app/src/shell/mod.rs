@@ -2,6 +2,8 @@
 //! list, Space switcher) and the work area (one or more split panes, each a
 //! query tab with its own editor, results and status bar).
 
+#[cfg(test)]
+mod custom_tests;
 pub(crate) mod dnd;
 pub(crate) mod files;
 pub(crate) mod glass;
@@ -30,6 +32,7 @@ pub(crate) mod theme;
 pub(crate) mod titlebar;
 #[cfg(test)]
 mod toggle_tests;
+pub(crate) mod toolbar;
 #[cfg(test)]
 pub(crate) mod ui_inspect;
 #[cfg(test)]

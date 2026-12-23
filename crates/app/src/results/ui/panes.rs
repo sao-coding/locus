@@ -81,7 +81,14 @@ impl QueryTab {
             PlanState::Idle => (
                 centered(
                     t!("plan.idle_title").into_owned(),
-                    Some(t!("plan.idle_body").into_owned()),
+                    Some(
+                        t!(
+                            "plan.idle_body",
+                            key =
+                                crate::shell::keymap::key_note(crate::shell::Shortcut::Explain, cx)
+                        )
+                        .into_owned(),
+                    ),
                     t.tx2,
                 )
                 .into_any_element(),

@@ -78,7 +78,7 @@ space:
 tab:
   new: New tab (Ctrl+T)
   untitled: Untitled query
-  close: Close tab (Ctrl+W)
+  close: Close tab
   rename: Rename
   pin: Pin to top
   unpin: Unpin
@@ -104,11 +104,11 @@ pane:
   split_left: Split left (Ctrl+Shift+K ←)
   split_up: Split up (Ctrl+Shift+K ↑)
   unsplit: Close this pane (un-split)
-  close: Close pane (Ctrl+Shift+W)
+  close: Close pane
 toolbar:
   run: Run
-  run_hint: Run the selection, or everything in the editor (Ctrl+Enter)
-  cancel_hint: Stop the running query on the server (Esc or Shift+F5)
+  run_hint: Run the selection, or everything in the editor
+  cancel_hint: Stop the running query on the server
   pick_connection: Choose a connection
   pick_connection_hint: Connection this tab uses
   no_space_connections: This Space has no connections yet
@@ -409,7 +409,7 @@ history:
   empty: Queries run on this connection appear here. Click inserts one, double-click opens it in a new tab.
 export:
   button: Export
-  tooltip: Export this result to CSV or JSON (Ctrl+Shift+E)
+  tooltip: Export this result to CSV or JSON
   title: Export result
   body: "Every row of the result in front, in the current sort order. NULL is written as an empty field (CSV) or null (JSON)."
   csv: CSV
@@ -462,8 +462,8 @@ shell:
   move_window_busy: A tab with a running query or an open transaction cannot move to another window.
   pop_out: Open in new window
   search: Search…
-  search_tip: Search and commands (Ctrl+K)
-  toggle_sidebar: Show / hide the sidebar (Ctrl+B)
+  search_tip: Search and commands
+  toggle_sidebar: Show / hide the sidebar
   no_conns: No connections in this Space — add one…
   new_query: New query
   new_query_here: New query on this connection
@@ -489,13 +489,13 @@ shell:
   run_options: Run options
   run_current: Run current statement / selection
   run_all: Run all / selection
-  save: Save query (Ctrl+S)
-  right_panel: Right panel (Ctrl+J)
-  rail_schema: Schema (Ctrl+J)
+  save: Save query
+  right_panel: Right panel
+  rail_schema: Schema
   rail_history: History
-  settings: Settings (Ctrl+,)
+  settings: Settings
   panel_schema: Schema
-  rail_git: Git (Ctrl+Shift+G)
+  rail_git: Git
   panel_git: Git
   panel_history: History
   schema_search: Search loaded tables, columns, routines
@@ -565,6 +565,18 @@ prod:
 
 # --- results-tools: editor tools and the result area -----------------------------
 tools:
+  cat: 'Toolbar'
+  label: 'Toolbar buttons'
+  desc: 'The buttons beside Run; top to bottom here is left to right there. A right-click on the toolbar switches them too.'
+  add: 'Can be added'
+  full: '%{n} at most. Remove one to add another.'
+  none: 'No buttons. Add some below.'
+  up: 'Move left'
+  down: 'Move right'
+  remove: 'Remove'
+  more: 'More buttons'
+  put: 'Add to the toolbar'
+  customize: 'Customize toolbar…'
   format: Format SQL
   find: Find in editor
   replace: Replace in editor
@@ -595,7 +607,7 @@ copy:
   nothing: Nothing to copy
 plan:
   idle_title: No plan yet
-  idle_body: "Run Explain (Ctrl+E) to see the plan of the statement at the cursor, or Explain Analyze from the Run menu to see measured times (it runs the statement)."
+  idle_body: "Run Explain%{key} to see the plan of the statement at the cursor, or Explain Analyze from the Run menu to see measured times (it runs the statement)."
   running: Reading the plan…
   running_analyze: Running the statement and measuring…
   failed: The plan could not be read
@@ -623,14 +635,14 @@ stats:
   footer: "%{phase} · %{elapsed}"
 explain:
   button: Explain
-  tooltip: "Show the query plan of the statement at the cursor (Ctrl+E)"
+  tooltip: "Show the query plan of the statement at the cursor"
   menu: Explain
   menu_analyze: Explain Analyze
   unsupported_engine: Explain is not available for Oracle yet.
   unsupported_statement: Explain works on SELECT, INSERT, UPDATE and DELETE statements.
   no_statement: There is no statement to explain.
 format:
-  tooltip: "Format SQL (Shift+Alt+F)"
+  tooltip: "Format SQL"
   done: SQL formatted
   done_selection: Selection formatted
   unchanged: "Nothing changed: the SQL is already formatted, or the formatter could not read it with confidence (unterminated string, unbalanced brackets, procedure body, DELIMITER…)."
@@ -639,7 +651,7 @@ format:
   setting_keywords: "Keywords"
   setting_indent: "Indent (spaces)"
 find:
-  tooltip: "Find / Replace (Ctrl+F, Ctrl+H in the editor)"
+  tooltip: "Find / Replace"
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: Auto arrange
@@ -696,7 +708,7 @@ erv3:
   copied_mermaid: Mermaid copied
   copied_ddl: "CREATE TABLE of %{n} tables copied"
   counts: "%{n} tables · %{fk} foreign keys"
-  hint: Drag a header to move · double-click opens a query · click a line to insert a JOIN · Ctrl+F finds a table · Ctrl+wheel zooms
+  hint: Drag a header to move · double-click opens a query · click a line to insert a JOIN · Find%{find} looks for a table · Ctrl+wheel zooms
   m_centre: Centre on this table
   m_query: Open query
   m_schema: Show in Schema panel
@@ -780,7 +792,7 @@ sp:
   cat_appearance: Appearance
   cat_queries: Queries and results
   cat_editor: Editor
-  d_fmt_case: Keyword case used by Format SQL (Shift+Alt+F).
+  d_fmt_case: Keyword case used by Format SQL.
   d_fmt_indent: Spaces per indent level used by Format SQL.
   cat_production: "Writes and transactions"
   cat_mcp: MCP
@@ -859,7 +871,19 @@ set:
   k_files: "Tabs and files"
   k_view: "View and panes"
   k_spaces: "Spaces and connections"
-  k_note: "Change them in keymap.json in the data folder; it is read when Locus starts."
+  k_note: 'Click a shortcut to change it, + to add one. It works at once and is kept in keymap.json in the data folder.'
+  k_add: 'Add a shortcut'
+  k_change: 'Click to change it'
+  k_remove: 'Remove %{key}'
+  k_press: 'Press the new shortcut, or Esc to cancel.'
+  k_plain: '%{key} needs Ctrl or Alt with it. F1 to F12 work alone.'
+  k_win: 'The Windows key cannot be used.'
+  k_typing: '%{key} is already used for typing, in tables or by the system. Try another.'
+  k_start: '%{key} (%{name}) starts with this key. Try another.'
+  k_taken: '%{key} is now "%{name}", which would lose it. Enter confirms too.'
+  k_take: 'Use it here'
+  k_cancel: 'Cancel'
+  k_reset_none: 'Reset to the default: no shortcut'
   changed: "Changed"
   changed_title: "Changed settings"
   changed_n: "%{n} changed"
@@ -944,8 +968,8 @@ split2:
   act_zoom: Maximise the focused pane for now / restore
   act_new: "Split: new query on the right"
   act_unsplit: "Split: dissolve this split (keeps the tabs)"
-  zoom_tip: Maximise this pane for now (Ctrl+Shift+M)
-  restore_tip: Restore the split (Ctrl+Shift+M, Esc)
+  zoom_tip: Maximise this pane for now
+  restore_tip: Restore the split
   row_tip: Click to focus; drop a tab here to add it as a pane
   expand: Show each pane
   collapse: Collapse
@@ -971,7 +995,7 @@ t3:
 
 t2:
   editor_placeholder: "Type SQL…"
-  run_hint: "Ctrl+Enter to run"
+  run_hint: "%{key} to run"
   diagram_fit: "Fit"
   diagram_fit_tip: "Fit the whole diagram in the window"
 
@@ -993,7 +1017,7 @@ t4:
   find_case: "Match case"
   find_prev: "Previous match"
   find_next: "Next match (Enter)"
-  find_replace_toggle: "Replace (Ctrl+H)"
+  find_replace_toggle: "Replace"
   find_close: "Close (Esc)"
   replace_one: "Replace this match"
   replace_all: "Replace all"
@@ -1196,14 +1220,14 @@ structure:
 txn:
   mode_auto: Auto-commit
   mode_manual: Manual
-  mode_tip: "Transaction mode of this tab (Ctrl+Alt+T). Auto-commit: every statement commits. Manual: the first change starts a transaction on the tab's own connection; end it with Commit or Rollback."
+  mode_tip: "Transaction mode of this tab%{key}. Auto-commit: every statement commits. Manual: the first change starts a transaction on the tab's own connection; end it with Commit or Rollback."
   pill_open: "Transaction open · %{n} statements · %{conn}"
   pill_aborted: "Transaction failed · %{n} statements · %{conn} · only Rollback works"
   commit: Commit
   rollback: Rollback
   cancel: Cancel
-  commit_tip: Commit the open transaction (Ctrl+Alt+Enter)
-  rollback_tip: Roll back the open transaction (Ctrl+Alt+Z)
+  commit_tip: Commit the open transaction
+  rollback_tip: Roll back the open transaction
   act_commit: Commit transaction
   act_rollback: Roll back transaction
   act_mode: "Transaction mode: Auto-commit / Manual"
@@ -1428,7 +1452,7 @@ qp:
   kind_var: Variable
   kind_param: Parameter
   run: Run
-  one_statement: Parameters work with one statement at a time. Put the cursor in the statement and press Ctrl+Shift+Enter.
+  one_statement: Parameters work with one statement at a time. Put the cursor in the statement and use "Run the statement at the cursor"%{key}.
   type_tip: "Click to change the type: text, number, date, NULL"
   not_number: Not a number
   t_text: Text
@@ -1581,6 +1605,7 @@ dataerr:
 
 keymap:
   invalid: "keymap.json: %{n} entries could not be used and were skipped (details in the log)."
+  not_changed: 'keymap.json could not be changed: %{msg}'
 
 colmenu:
   tip: "Filter / order"
@@ -1730,7 +1755,7 @@ git:
   commit_all: Commit all
   commit_anyway: Commit anyway
   commit_files: "%{n} files"
-  commit_tip: Commit (Ctrl+Enter). With nothing staged, changes to tracked files are committed.
+  commit_tip: Commit%{key}. With nothing staged, changes to tracked files are committed.
   create_branch: "Create branch “%{name}”"
   detached: detached HEAD
   diff_bad_spec: This diff tab cannot be read.
@@ -1766,7 +1791,7 @@ git:
   loading: Loading…
   missing: Git was not found
   missing_note: "Locus runs your installed git (%{program}). Install it, or set its path in Settings › Git."
-  msg_placeholder: Message (Ctrl+Enter to commit)
+  msg_placeholder: Message
   n_files: "%{n} files"
   no_commits: No commits yet.
   no_folder: No folder bound to this Space

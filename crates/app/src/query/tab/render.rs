@@ -11,7 +11,12 @@ impl QueryTab {
                 Phase::Running | Phase::Cancelling => t!("results.waiting"),
                 _ => t!("grid.empty"),
             };
-            let hint = matches!(phase, Phase::Idle).then(|| t!("t2.run_hint").into_owned());
+            let hint = Some(crate::shell::keymap::first_key(
+                crate::shell::Shortcut::Run,
+                cx,
+            ))
+            .filter(|k| matches!(phase, Phase::Idle) && !k.is_empty())
+            .map(|k| t!("t2.run_hint", key = k).into_owned());
             return empty_with_hint(text.into_owned(), hint, cx);
         }
         // Relations of the tables this query uses: a diagram limited to them.

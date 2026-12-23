@@ -246,7 +246,7 @@ impl ObjectTree {
                 m.separator().item(row(
                     t!("rename.menu").to_string(),
                     Some("pencil"),
-                    Some("F2"),
+                    Some("F2".into()),
                     false,
                     move |window, cx| {
                         let _ = me.update(cx, |t, cx| {

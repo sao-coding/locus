@@ -9,6 +9,9 @@ pub(crate) enum Cat {
     Appearance,
     /// Font and size of the editor, the result grid and the interface (`fonts`).
     Fonts,
+    /// The buttons beside Run (`tools`).
+    Toolbar,
+    /// Every command and its keys (`keys`).
     Shortcuts,
     Editor,
     Queries,
@@ -35,6 +38,7 @@ pub(crate) const CATS: &[(Cat, &str, &str, &str)] = &[
         "set.g_personal",
     ),
     (Cat::Fonts, "font.cat", "case-sensitive", "set.g_personal"),
+    (Cat::Toolbar, "tools.cat", "shapes", "set.g_personal"),
     (Cat::Shortcuts, "sp.cat_shortcuts", "zap", "set.g_personal"),
     (Cat::Editor, "sp.cat_editor", "query", "set.g_query"),
     (Cat::Queries, "sp.cat_queries", "table", "set.g_query"),
@@ -65,6 +69,7 @@ pub(super) enum Ctl {
     FontFamily(Place),
     FontSize(Place),
     Ligatures,
+    Toolbar,
     FormatCase,
     FormatIndent,
     ParamEnabled,
@@ -152,6 +157,8 @@ pub(super) const DEFS: &[Def] = &[
     d(Cat::Fonts, "font.grid_name", Ctl::FontSize(Place::Grid), "font.size", "", "font size 字體 字型大小"),
     d(Cat::Fonts, "font.ui_name", Ctl::FontFamily(Place::Ui), "font.family", "font.ui_desc", "font 字體"),
     d(Cat::Fonts, "font.ui_name", Ctl::FontSize(Place::Ui), "font.size", "", "font size 字體 字型大小"),
+
+    d(Cat::Toolbar, "", Ctl::Toolbar, "tools.label", "tools.desc", "toolbar buttons customize 按鈕 按钮"),
 
     d(Cat::Editor, "set.s_format", Ctl::FormatCase, "format.setting_keywords", "sp.d_fmt_case", "format upper case"),
     d(Cat::Editor, "set.s_format", Ctl::FormatIndent, "format.setting_indent", "sp.d_fmt_indent", "format indent"),
@@ -297,6 +304,10 @@ impl Ctl {
                 _ => String::new(),
             },
             Ctl::Ligatures => s.editor_ligatures().to_string(),
+            Ctl::Toolbar => {
+                let on = crate::shell::toolbar::chosen(s);
+                on.iter().map(|t| t.name).collect::<Vec<_>>().join(" ")
+            }
             Ctl::FormatCase => format.uppercase_keywords.to_string(),
             Ctl::FormatIndent => format.indent.to_string(),
             Ctl::ParamEnabled => params.enabled.to_string(),
@@ -351,6 +362,7 @@ impl Ctl {
             Ctl::FontSize(Place::Grid) => copy!(from, to, grid_font_size),
             Ctl::FontSize(Place::Ui) => copy!(from, to, font_size),
             Ctl::Ligatures => copy!(from, to, editor_ligatures),
+            Ctl::Toolbar => copy!(from, to, toolbar),
             Ctl::FormatCase => copy!(from, to, format_uppercase),
             Ctl::FormatIndent => copy!(from, to, format_indent),
             Ctl::ParamEnabled => copy!(from, to, param_enabled),
@@ -408,6 +420,7 @@ mod tests {
             reduce_motion: true,
             grid_stripes: Some(false),
             editor_ligatures: Some(true),
+            toolbar: Some(vec!["History".into()]),
             format_uppercase: Some(false),
             format_indent: Some(2),
             param_enabled: Some(false),

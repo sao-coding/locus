@@ -2,7 +2,7 @@
 use gpui_kit::{App, Div, FontWeight, ParentElement, Styled, div};
 
 /// A keyboard hint (`kbd`).
-pub fn kbd(text: &'static str, cx: &App) -> Div {
+pub fn kbd(text: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
     let t = crate::theme::tokens(cx);
     div()
         .flex_none()
@@ -10,5 +10,5 @@ pub fn kbd(text: &'static str, cx: &App) -> Div {
         .font_weight(FontWeight::MEDIUM)
         .font_family(crate::theme::ui_mono(cx))
         .text_color(t.tx4)
-        .child(text)
+        .child(text.into())
 }

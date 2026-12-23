@@ -347,45 +347,43 @@ impl Shortcut {
     }
 }
 
-/// Every key binding for the Settings tab's read-only Shortcuts list, as (group, [(command,
-/// keys)]): the palette's commands that have keys, then the bindings that have no palette
-/// entry. Read from the live keymap (user keymap included).
-pub(crate) fn listing(cx: &App) -> Vec<(&'static str, Vec<(String, String)>)> {
-    use crate::shell::keymap::{act, command_keys, keys_text};
-    let mut out: Vec<(&'static str, Vec<(String, String)>)> = [
+/// Every command with its group in Settings › Shortcuts (a locale key), a group's commands
+/// together: the palette itself, then what it lists.
+pub(crate) fn commands() -> impl Iterator<Item = (Shortcut, &'static str)> {
+    const GROUPS: [&str; 6] = [
         "set.k_run",
         "set.k_edit",
         "set.k_files",
         "set.k_view",
         "set.k_spaces",
         "git.set_cat",
-    ]
-    .map(|g| (g, Vec::new()))
-    .into();
-    let mut add = |group: &str, label: String, keys: String| {
-        if let Some((_, rows)) = out.iter_mut().find(|(g, _)| *g == group)
-            && !keys.is_empty()
-        {
-            rows.push((label, keys));
-        }
+    ];
+    let all = || {
+        let listed = crate::palette::ACTIONS.iter().map(|(s, _)| *s);
+        std::iter::once(Shortcut::Palette).chain(listed)
     };
-    add(
-        "set.k_view",
-        t!("sp.k_palette").into_owned(),
-        command_keys(Shortcut::Palette, cx),
-    );
-    add(
-        "set.k_spaces",
-        t!("sp.k_space").into_owned(),
-        "Ctrl+1…9 / Ctrl+Shift+1…9".into(),
-    );
-    for (s, k) in crate::palette::ACTIONS {
-        add(s.group(), t!(*k).into_owned(), command_keys(*s, cx));
+    GROUPS
+        .into_iter()
+        .flat_map(move |g| all().filter(move |s| s.group() == g).map(move |s| (s, g)))
+}
+
+/// What the palette and Settings call it.
+pub(crate) fn command_name(s: Shortcut) -> String {
+    let listed = crate::palette::ACTIONS.iter().find(|(a, _)| *a == s);
+    match (s, listed) {
+        (Shortcut::Palette, _) => t!("sp.k_palette").into_owned(),
+        (Shortcut::Space(i), _) => format!("{} {}", t!("sp.k_space"), i + 1),
+        (_, Some((_, k))) => t!(*k).into_owned(),
+        _ => s.name().into(),
     }
-    add(
-        "set.k_edit",
-        t!("sp.k_copy").into_owned(),
-        keys_text(&[&act::GridCopy], cx),
-    );
-    out
+}
+
+/// [`command_name`] of the action `name` (without `locus::`).
+pub(crate) fn name_of(name: &str) -> String {
+    let spaces = (0..9).map(Shortcut::Space);
+    let found = commands()
+        .map(|(s, _)| s)
+        .chain(spaces)
+        .find(|s| s.name() == name);
+    found.map_or_else(|| name.to_string(), command_name)
 }

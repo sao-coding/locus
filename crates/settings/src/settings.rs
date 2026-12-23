@@ -84,6 +84,10 @@ pub struct Settings {
     /// `new_tabs_on_top()`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_tab_position: Option<String>,
+    /// The buttons beside Run in the header, by the names of their actions ("Format", ...),
+    /// from left to right; missing = the default ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolbar: Option<Vec<String>>,
     /// Alternate the tone of odd and even result rows (default on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid_stripes: Option<bool>,

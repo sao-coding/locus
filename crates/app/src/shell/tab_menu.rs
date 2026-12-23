@@ -148,14 +148,15 @@ fn icon(cmd: &Cmd) -> Option<&'static str> {
     })
 }
 
-/// Shortcut shown on the right; matches `docs/keymap.md`.
-fn kbd(cmd: &Cmd) -> Option<&'static str> {
-    match cmd {
-        Cmd::Close(CloseScope::This) => Some("Ctrl+W"),
-        Cmd::Split(SplitAxis::Row, false) => Some("Ctrl+\\"),
-        Cmd::Split(SplitAxis::Column, false) => Some("Ctrl+Shift+\\"),
-        _ => None,
-    }
+/// Shortcut shown on the right.
+fn kbd(cmd: &Cmd, cx: &App) -> Option<SharedString> {
+    let s = match cmd {
+        Cmd::Close(CloseScope::This) => Shortcut::CloseTab,
+        Cmd::Split(SplitAxis::Row, false) => Shortcut::SplitRight,
+        Cmd::Split(SplitAxis::Column, false) => Shortcut::SplitDown,
+        _ => return None,
+    };
+    keymap::menu_key(s, cx)
 }
 
 impl Locus {
@@ -278,7 +279,7 @@ impl Locus {
                 menu = match e {
                     Entry::Sep => menu.separator(),
                     Entry::Item { cmd, enabled } => {
-                        let (l, ic, k) = (label(&cmd), icon(&cmd), kbd(&cmd));
+                        let (l, ic, k) = (label(&cmd), icon(&cmd), kbd(&cmd, cx));
                         if enabled {
                             menu.item(row(l, ic, k, false, run(cmd)))
                         } else {
@@ -297,7 +298,7 @@ impl Locus {
                             t!("t4.menu_split").to_string(),
                             window,
                             cx,
-                            move |mut sub, _, _| {
+                            move |mut sub, _, cx| {
                                 for (axis, before) in [
                                     (SplitAxis::Row, false),
                                     (SplitAxis::Column, false),
@@ -308,7 +309,7 @@ impl Locus {
                                     sub = sub.item(row(
                                         label(&cmd),
                                         None,
-                                        kbd(&cmd),
+                                        kbd(&cmd, cx),
                                         false,
                                         run(cmd),
                                     ));

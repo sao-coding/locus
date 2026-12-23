@@ -196,7 +196,7 @@ column as one observation, not a benchmark.
 | Keys | Action |
 |---|---|
 | `Ctrl+K` / `Ctrl+Shift+P` | Command palette |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | Run everything / only the statement at the cursor (or the selection, if there is one) |
+| `Ctrl+Enter` / `Ctrl+Shift+Enter` | Run everything (also `F5`) / only the statement at the cursor (or the selection, if there is one) |
 | `Ctrl+E` | Explain the statement at the cursor |
 | `Ctrl+S` | Save query |
 | `Ctrl+T` / `Ctrl+W` | New tab / close tab |
@@ -208,8 +208,8 @@ column as one observation, not a benchmark.
 | `Ctrl+Shift+E` | Export the result |
 | `Ctrl+,` | Settings |
 
-Settings has the full list. To change a shortcut, edit `%APPDATA%\Locus\keymap.json`; see
-[docs/keymap.md](docs/keymap.md).
+Settings > Shortcuts has the full list, and changes them. They are kept in
+`%APPDATA%\Locus\keymap.json`; see [docs/keymap.md](docs/keymap.md).
 
 ## FAQ
 

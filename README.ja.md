@@ -180,7 +180,7 @@ Intel Core i5-14400F、RAM 15.8 GB、Windows 11、MariaDB 11.8.5 を同じマシ
 | キー | 操作 |
 |---|---|
 | `Ctrl+K` / `Ctrl+Shift+P` | コマンドパレット |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | すべて / カーソル位置の文だけを実行（選択範囲があればその部分） |
+| `Ctrl+Enter` / `Ctrl+Shift+Enter` | すべて（`F5` も可） / カーソル位置の文だけを実行（選択範囲があればその部分） |
 | `Ctrl+E` | カーソル位置の文を Explain |
 | `Ctrl+S` | クエリを保存 |
 | `Ctrl+T` / `Ctrl+W` | 新しいタブ / タブを閉じる |
@@ -192,7 +192,7 @@ Intel Core i5-14400F、RAM 15.8 GB、Windows 11、MariaDB 11.8.5 を同じマシ
 | `Ctrl+Shift+E` | 結果をエクスポート |
 | `Ctrl+,` | 設定 |
 
-すべてのショートカットは設定画面で確認できます。ショートカットを変更するには `%APPDATA%\Locus\keymap.json` を編集してください。詳しくは [docs/keymap.md](docs/keymap.md) を参照してください。
+すべてのショートカットは「設定 › ショートカット」で確認・変更できます。変更した内容は `%APPDATA%\Locus\keymap.json` に保存されます。詳しくは [docs/keymap.md](docs/keymap.md) を参照してください。
 
 ## FAQ
 

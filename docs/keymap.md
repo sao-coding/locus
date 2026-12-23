@@ -1,9 +1,15 @@
 # Key bindings
 
 Every shortcut in Locus is a GPUI action (`locus::<Name>`) bound to keys in a
-key context. You can add, change or remove bindings in `keymap.json` in the
-data folder (`%APPDATA%\Locus\keymap.json`, or `LOCUS_DATA_DIR`). It is read
-once at start-up, after the defaults; entries that cannot be used are skipped,
+key context. Settings › Shortcuts lists the commands: click a key to replace it,
+"+" to add one, the cross to remove it. A change works at once, and Locus asks
+before it takes a key from another command.
+
+What you change is kept in `keymap.json` in the data folder
+(`%APPDATA%\Locus\keymap.json`, or `LOCUS_DATA_DIR`). You can also write the
+file yourself, for example for a sequence of keys or a binding in another
+context than `Workspace`; Settings leaves those entries alone. The file is read
+at start-up, after the defaults; entries that cannot be used are skipped,
 logged, and reported once in a toast.
 
 The file has the same shape as Zed's keymap:
@@ -76,7 +82,7 @@ Generated from the action list
 
 | Action | Default keys | Context |
 |---|---|---|
-| `locus::Run` | `ctrl-enter` | `Workspace` |
+| `locus::Run` | `f5`, `ctrl-enter` | `Workspace` |
 | `locus::RunStatement` | `ctrl-shift-enter` | `Workspace` |
 | `locus::TxCommit` | `ctrl-alt-enter` | `Workspace` |
 | `locus::TxRollback` | `ctrl-alt-z` | `Workspace` |
@@ -92,9 +98,10 @@ Generated from the action list
 | `locus::OpenFile` | `ctrl-o` | `Workspace` |
 | `locus::Save` | `ctrl-s` | `Workspace` |
 | `locus::SaveAs` | `ctrl-shift-s` | `Workspace` |
-| `locus::Palette` | `ctrl-k`, `ctrl-shift-p` | `Workspace` |
+| `locus::Palette` | `ctrl-shift-p`, `ctrl-k` | `Workspace` |
 | `locus::ToggleSchema` | `ctrl-j` | `Workspace` |
 | `locus::History` | `ctrl-shift-h` | `Workspace` |
+| `locus::ToggleGit` | `ctrl-shift-g` | `Workspace` |
 | `locus::Settings` | `ctrl-,` | `Workspace` |
 | `locus::Export` | `ctrl-shift-e` | `Workspace` |
 | `locus::OpenDiagram` | `ctrl-shift-r` | `Workspace` |
@@ -104,10 +111,10 @@ Generated from the action list
 | `locus::PrevTab` | `ctrl-shift-tab` | `Workspace` |
 | `locus::ToggleSidebar` | `ctrl-b` | `Workspace` |
 | `locus::IconSidebar` | `ctrl-shift-b` | `Workspace` |
-| `locus::SplitRight` | `ctrl-\`, `ctrl-shift-k right` | `Workspace` |
-| `locus::SplitDown` | `ctrl-shift-\|`, `ctrl-shift-\`, `ctrl-shift-k down` | `Workspace` |
 | `locus::SplitLeft` | `ctrl-shift-k left` | `Workspace` |
+| `locus::SplitRight` | `ctrl-shift-k right`, `ctrl-\` | `Workspace` |
 | `locus::SplitUp` | `ctrl-shift-k up` | `Workspace` |
+| `locus::SplitDown` | `ctrl-shift-k down`, `ctrl-shift-\|`, `ctrl-shift-\` | `Workspace` |
 | `locus::ClosePane` | `ctrl-shift-w` | `Workspace` |
 | `locus::OpenObject` | `f4` | `Workspace` |
 | `locus::NextPane` | `f6` | `Workspace` |
@@ -134,9 +141,6 @@ Generated from the action list
 | `locus::GridDeleteRows` | `delete` | `Grid` |
 | `locus::GridShowValue` | `shift-enter` | `Grid` |
 | `locus::RenameObject` | `f2` | `ObjectTree` |
-| `locus::AcceptCompletion` | `tab` | `Editor > Input` |
-| `locus::PrevSnippetStop` | `shift-tab` | `SnippetMode > Input` |
-| `locus::ExitSnippet` | `escape` | `SnippetMode > Input` |
 | `locus::RunScript` | (palette only) | `Workspace` |
 | `locus::ImportData` | (palette only) | `Workspace` |
 | `locus::ImportDbeaver` | (palette only) | `Workspace` |
@@ -155,4 +159,6 @@ Generated from the action list
 | `locus::GitFetch` | (palette only) | `Workspace` |
 | `locus::GitSwitchBranch` | (palette only) | `Workspace` |
 | `locus::GitRefresh` | (palette only) | `Workspace` |
-| `locus::ToggleGit` | `ctrl-shift-g` | `Workspace` |
+| `locus::AcceptCompletion` | `tab` | `Editor > Input` |
+| `locus::PrevSnippetStop` | `shift-tab` | `SnippetMode > Input` |
+| `locus::ExitSnippet` | `escape` | `SnippetMode > Input` |

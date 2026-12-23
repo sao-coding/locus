@@ -420,14 +420,15 @@ impl Locus {
                             crate::shell::icons::icon(if zoomed { "restore" } else { "maximize" }),
                         )
                         .compact()
-                        .tooltip(
+                        .tooltip(keymap::with_key(
                             if zoomed {
                                 t!("split2.restore_tip")
                             } else {
                                 t!("split2.zoom_tip")
-                            }
-                            .into_owned(),
-                        )
+                            },
+                            Shortcut::ToggleZoom,
+                            cx,
+                        ))
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
                                 this.space_mut().focused = ix;
@@ -439,7 +440,7 @@ impl Locus {
                     .child(
                         btn::icon(("close-pane", ix), crate::shell::icons::icon("close"))
                             .compact()
-                            .tooltip(t!("pane.close").into_owned())
+                            .tooltip(keymap::with_key(t!("pane.close"), Shortcut::ClosePane, cx))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.close_pane(ix, window, cx)
                             })),

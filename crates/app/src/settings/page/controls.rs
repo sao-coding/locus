@@ -403,7 +403,9 @@ impl SettingsPage {
                     ),
                 ]
             }
-            Ctl::GitPath | Ctl::McpPort | Ctl::FontFamily(_) | Ctl::FontSize(_) => Vec::new(),
+            Ctl::GitPath | Ctl::McpPort | Ctl::FontFamily(_) | Ctl::FontSize(_) | Ctl::Toolbar => {
+                Vec::new()
+            }
             Ctl::Mcp => Self::on_off("mcp", s.mcp_enabled, |s, on| s.mcp_enabled = on),
             Ctl::GitPull => {
                 let cur = s.git_pull();
@@ -562,7 +564,9 @@ impl SettingsPage {
             .child(page && ctl.parent().is_some())
             .why(why)
             .notes(self.notes_of(ctl, cx));
-        row = if ctl.is_picture() {
+        row = if ctl == Ctl::Toolbar {
+            row.below(self.tools_editor(cx))
+        } else if ctl.is_picture() {
             row.below(self.cards(ctl, cx))
         } else {
             row.control(self.control(ctl, cx))

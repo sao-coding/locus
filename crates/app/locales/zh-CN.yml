@@ -78,7 +78,7 @@ space:
 tab:
   new: 新建标签页（Ctrl+T）
   untitled: 未命名查询
-  close: 关闭标签页（Ctrl+W）
+  close: 关闭标签页
   rename: 重命名
   pin: 固定到顶部
   unpin: 取消固定
@@ -104,11 +104,11 @@ pane:
   split_left: 向左拆分（Ctrl+Shift+K ←）
   split_up: 向上拆分（Ctrl+Shift+K ↑）
   unsplit: 关闭这个窗格（取消拆分）
-  close: 关闭窗格（Ctrl+Shift+W）
+  close: 关闭窗格
 toolbar:
   run: 执行
-  run_hint: 执行选中的文本，没有选中时执行编辑器的全部内容（Ctrl+Enter）
-  cancel_hint: 在服务器上终止正在执行的查询（Esc 或 Shift+F5）
+  run_hint: 执行选中的文本，没有选中时执行编辑器的全部内容
+  cancel_hint: 在服务器上终止正在执行的查询
   pick_connection: 选择连接
   pick_connection_hint: 这个标签页使用的连接
   no_space_connections: 这个空间还没有连接
@@ -409,7 +409,7 @@ history:
   empty: 在这个连接上执行的查询会列在这里。单击插入，双击在新标签页打开。
 export:
   button: 导出
-  tooltip: 将这个结果导出为 CSV 或 JSON（Ctrl+Shift+E）
+  tooltip: 将这个结果导出为 CSV 或 JSON
   title: 导出结果
   body: "导出当前结果的每一行，按当前的排序。NULL 在 CSV 中写成空字段，在 JSON 中写成 null。"
   csv: CSV
@@ -462,8 +462,8 @@ shell:
   move_window_busy: 有正在执行的查询或未结束事务的标签页无法移到其他窗口。
   pop_out: 在新窗口中打开
   search: 搜索…
-  search_tip: 搜索与命令（Ctrl+K）
-  toggle_sidebar: 显示 / 收起侧边栏（Ctrl+B）
+  search_tip: 搜索与命令
+  toggle_sidebar: 显示 / 收起侧边栏
   no_conns: 此空间没有连接 — 新建…
   new_query: 新建查询
   new_query_here: 在此连接新建查询
@@ -489,13 +489,13 @@ shell:
   run_options: 执行选项
   run_current: 执行当前语句 / 选中内容
   run_all: 执行全部 / 选中内容
-  save: 保存查询（Ctrl+S）
-  right_panel: 右侧面板（Ctrl+J）
-  rail_schema: Schema（Ctrl+J）
+  save: 保存查询
+  right_panel: 右侧面板
+  rail_schema: Schema
   rail_history: 查询历史
-  settings: 设置（Ctrl+,）
+  settings: 设置
   panel_schema: Schema
-  rail_git: Git（Ctrl+Shift+G）
+  rail_git: Git
   panel_git: Git
   panel_history: 查询历史
   schema_search: 搜索已加载的表、列、函数
@@ -565,6 +565,18 @@ prod:
 
 # --- results-tools: editor tools and the result area -----------------------------
 tools:
+  cat: '工具栏'
+  label: '工具栏按钮'
+  desc: '显示在“执行”右边的按钮，从上到下就是从左到右。在工具栏上点右键也能勾选。'
+  add: '可以加入'
+  full: '最多 %{n} 个。要加入别的，请先移除一个。'
+  none: '没有任何按钮，从下面加入。'
+  up: '往左移'
+  down: '往右移'
+  remove: '移除'
+  more: '更多按钮'
+  put: '加到工具栏'
+  customize: '自定义工具栏…'
   format: 格式化 SQL
   find: 在编辑器中查找
   replace: 在编辑器中替换
@@ -595,7 +607,7 @@ copy:
   nothing: 没有可复制的内容
 plan:
   idle_title: 暂无执行计划
-  idle_body: "按 Explain（Ctrl+E）查看光标所在语句的计划；从“执行”菜单选 Explain Analyze 可看实测耗时（会实际执行该语句）。"
+  idle_body: "按 Explain%{key}查看光标所在语句的计划；从“执行”菜单选 Explain Analyze 可看实测耗时（会实际执行该语句）。"
   running: 正在读取计划…
   running_analyze: 正在执行语句并测量…
   failed: 无法读取执行计划
@@ -623,14 +635,14 @@ stats:
   footer: "%{phase} · %{elapsed}"
 explain:
   button: Explain
-  tooltip: "显示光标所在语句的执行计划（Ctrl+E）"
+  tooltip: "显示光标所在语句的执行计划"
   menu: Explain
   menu_analyze: Explain Analyze
   unsupported_engine: Oracle 目前不支持 Explain。
   unsupported_statement: Explain 只适用于 SELECT、INSERT、UPDATE、DELETE 语句。
   no_statement: 没有可以 Explain 的语句。
 format:
-  tooltip: "格式化 SQL（Shift+Alt+F）"
+  tooltip: "格式化 SQL"
   done: 已格式化 SQL
   done_selection: 已格式化选中内容
   unchanged: "没有更改：SQL 已是格式化后的样子，或格式化器无法确定地读懂它（字符串未结束、括号不成对、存储过程体、DELIMITER…）。"
@@ -639,7 +651,7 @@ format:
   setting_keywords: "关键字"
   setting_indent: "缩进（空格数）"
 find:
-  tooltip: "查找 / 替换（编辑器内 Ctrl+F、Ctrl+H）"
+  tooltip: "查找 / 替换"
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: 自动排列
@@ -696,7 +708,7 @@ erv3:
   copied_mermaid: 已复制 Mermaid
   copied_ddl: "已复制 %{n} 张表的 CREATE TABLE"
   counts: "%{n} 张表 · %{fk} 个外键"
-  hint: 拖动表头移动 · 双击打开查询 · 点连线插入 JOIN · Ctrl+F 查找表 · Ctrl+滚轮缩放
+  hint: 拖动表头移动 · 双击打开查询 · 点连线插入 JOIN · 查找表%{find} · Ctrl+滚轮缩放
   m_centre: 以此表为核心
   m_query: 打开查询
   m_schema: 在模式面板显示
@@ -780,7 +792,7 @@ sp:
   cat_appearance: 外观
   cat_queries: 查询与结果
   cat_editor: 编辑器
-  d_fmt_case: 格式化 SQL（Shift+Alt+F）时关键字的大小写。
+  d_fmt_case: 格式化 SQL 时关键字的大小写。
   d_fmt_indent: 格式化 SQL 时每层缩进的空格数。
   cat_production: "写入与事务"
   cat_mcp: MCP
@@ -859,7 +871,19 @@ set:
   k_files: "标签页与文件"
   k_view: "视图与窗格"
   k_spaces: "Space 与连接"
-  k_note: "可在数据文件夹中的 keymap.json 修改，重启后生效。"
+  k_note: '点一下快捷键可以换成别的，按“＋”再加一个。立即生效，保存在数据文件夹的 keymap.json 中。'
+  k_add: '添加快捷键'
+  k_change: '点一下换成别的键'
+  k_remove: '移除 %{key}'
+  k_press: '请按下新的快捷键，按 Esc 取消。'
+  k_plain: '%{key} 需要搭配 Ctrl 或 Alt，或改用 F1–F12。'
+  k_win: '不能使用 Windows 键。'
+  k_typing: '%{key} 已用于输入、表格或系统，请换一个。'
+  k_start: '%{key}（%{name}）以这个键开头，请换一个。'
+  k_taken: '%{key} 目前是“%{name}”。改用后，那个功能就没有这个快捷键了。按 Enter 也可以确认。'
+  k_take: '改用在这里'
+  k_cancel: '取消'
+  k_reset_none: '重置为默认值：没有快捷键'
   changed: "已更改"
   changed_title: "已更改的设置"
   changed_n: "%{n} 项已更改"
@@ -945,8 +969,8 @@ split2:
   act_zoom: 临时放大当前格子 / 还原
   act_new: "拆分：在右侧新建查询"
   act_unsplit: "拆分：取消当前拆分（保留标签页）"
-  zoom_tip: 临时放大这一格（Ctrl+Shift+M）
-  restore_tip: 还原拆分（Ctrl+Shift+M、Esc）
+  zoom_tip: 临时放大这一格
+  restore_tip: 还原拆分
   row_tip: 点击切换焦点；把标签页拖到这里可加为一格
   expand: 展开各格
   collapse: 收起
@@ -972,7 +996,7 @@ t3:
 
 t2:
   editor_placeholder: "输入 SQL…"
-  run_hint: "按 Ctrl+Enter 执行"
+  run_hint: "按 %{key} 执行"
   diagram_fit: "适应窗口"
   diagram_fit_tip: "将整张图缩放到窗口大小"
 
@@ -994,7 +1018,7 @@ t4:
   find_case: "区分大小写"
   find_prev: "上一个"
   find_next: "下一个（Enter）"
-  find_replace_toggle: "替换（Ctrl+H）"
+  find_replace_toggle: "替换"
   find_close: "关闭（Esc）"
   replace_one: "替换此项"
   replace_all: "全部替换"
@@ -1197,14 +1221,14 @@ structure:
 txn:
   mode_auto: 自动提交
   mode_manual: 手动
-  mode_tip: "此标签页的事务模式（Ctrl+Alt+T）。自动提交：每条语句各自提交。手动：第一个更改会在此标签页自己的连接上开始事务，以提交或回滚结束。"
+  mode_tip: "此标签页的事务模式%{key}。自动提交：每条语句各自提交。手动：第一个更改会在此标签页自己的连接上开始事务，以提交或回滚结束。"
   pill_open: "事务进行中 · %{n} 条语句 · %{conn}"
   pill_aborted: "事务失败 · %{n} 条语句 · %{conn} · 只能回滚"
   commit: 提交
   rollback: 回滚
   cancel: 取消
-  commit_tip: 提交进行中的事务（Ctrl+Alt+Enter）
-  rollback_tip: 回滚进行中的事务（Ctrl+Alt+Z）
+  commit_tip: 提交进行中的事务
+  rollback_tip: 回滚进行中的事务
   act_commit: 提交事务
   act_rollback: 回滚事务
   act_mode: "事务模式：自动提交 / 手动"
@@ -1429,7 +1453,7 @@ qp:
   kind_var: 变量
   kind_param: 参数
   run: 执行
-  one_statement: 参数一次只能搭配一条语句。请把光标放在要执行的语句里，再按 Ctrl+Shift+Enter。
+  one_statement: 参数一次只能搭配一条语句。请把光标放在要执行的语句里，再用“执行光标所在的语句”%{key}。
   type_tip: "点击切换类型：文本、数字、日期、NULL"
   not_number: 不是数字
   t_text: 文本
@@ -1582,6 +1606,7 @@ dataerr:
 
 keymap:
   invalid: "keymap.json：有 %{n} 个条目无法使用，已跳过（详情见日志）。"
+  not_changed: 'keymap.json 无法修改：%{msg}'
 
 colmenu:
   tip: "筛选/排序"
@@ -1731,7 +1756,7 @@ git:
   commit_all: 全部提交
   commit_anyway: 仍然提交
   commit_files: "%{n} 个文件"
-  commit_tip: 提交（Ctrl+Enter）。没有暂存任何文件时，会提交已跟踪文件的更改。
+  commit_tip: 提交%{key}。没有暂存任何文件时，会提交已跟踪文件的更改。
   create_branch: "创建分支“%{name}”"
   detached: 分离的 HEAD
   diff_bad_spec: 无法读取这个差异标签页。
@@ -1767,7 +1792,7 @@ git:
   loading: 加载中…
   missing: 找不到 Git
   missing_note: "Locus 会运行你安装的 git（%{program}）。请先安装，或在“设置 › Git”中指定路径。"
-  msg_placeholder: 提交信息（Ctrl+Enter 提交）
+  msg_placeholder: 提交信息
   n_files: "%{n} 个文件"
   no_commits: 还没有提交。
   no_folder: 这个 Space 没有绑定文件夹

@@ -64,7 +64,7 @@ impl Locus {
             .dropdown_menu(move |mut menu, _, cx| {
                 use crate::ui::menu::Lead;
                 let t = crate::shell::theme::tokens(cx);
-                use crate::shell::keymap::{first_key, space_keys};
+                use crate::shell::keymap::{menu_key, space_keys};
                 for (i, name, key, c) in spaces.iter().cloned() {
                     let keys = space_keys(i, cx);
                     let keys = keys.split(" / ").next().filter(|k| !k.is_empty());
@@ -91,7 +91,7 @@ impl Locus {
                                     m0.update(cx, |this, cx| this.open_space_search(window, cx));
                             },
                         )
-                        .kbd(Some(first_key(Shortcut::FindSpace, cx)).filter(|k| !k.is_empty())),
+                        .kbd(menu_key(Shortcut::FindSpace, cx)),
                     )
                     .item(crate::ui::menu::lead_item(
                         t!("space.new").into_owned(),
@@ -126,7 +126,11 @@ impl Locus {
         let on = self.sidebar != SidebarMode::Hidden;
         btn::icon("toggle-sidebar", crate::shell::icons::icon("sidebar"))
             .selected(on)
-            .tooltip(t!("shell.toggle_sidebar").into_owned())
+            .tooltip(keymap::with_key(
+                t!("shell.toggle_sidebar"),
+                Shortcut::ToggleSidebar,
+                cx,
+            ))
             .on_click(cx.listener(|this, _, _, cx| {
                 let m = if this.sidebar == SidebarMode::Hidden {
                     SidebarMode::Full

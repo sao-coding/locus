@@ -1,5 +1,6 @@
 //! Which settings differ from their defaults, and putting them back (with "Undo").
 use super::*;
+use locus_core::util::keymap::edit::KeymapFile;
 
 impl SettingsPage {
     /// Marked as changed: another value than the default, and one that has an effect.
@@ -15,9 +16,30 @@ impl SettingsPage {
             .collect()
     }
 
+    /// How many settings of `cat` differ from their defaults.
+    pub(super) fn changed_in(&self, cat: Cat, cx: &App) -> usize {
+        match cat {
+            Cat::Shortcuts => self.changed_keys(cx).len(),
+            _ => self.changed(Some(cat), cx).len(),
+        }
+    }
+
     /// How many settings differ from their defaults.
     pub(crate) fn changed_count(&self, cx: &App) -> usize {
-        self.changed(None, cx).len()
+        self.changed(None, cx).len() + self.changed_keys(cx).len()
+    }
+
+    /// What "Reset" does to the keys of `cmd`.
+    pub(super) fn default_keys_text(cmd: Shortcut) -> String {
+        let all = locus_core::util::keymap::workspace_defaults();
+        let mine = all.iter().rev().filter(|(_, a)| a == cmd.name());
+        let keys: Vec<String> = mine
+            .map(|(k, _)| crate::shell::keymap::keys_label(k))
+            .collect();
+        match keys.is_empty() {
+            true => t!("set.k_reset_none").into_owned(),
+            false => t!("set.reset_to", v = keys.join(" / ")).into_owned(),
+        }
     }
 
     pub(crate) fn shows_changed(&self) -> bool {
@@ -59,14 +81,41 @@ impl SettingsPage {
         }
     }
 
-    /// Puts `ctls` back to their defaults and offers to undo it.
-    pub(super) fn reset(&mut self, ctls: Vec<Ctl>, window: &mut Window, cx: &mut Context<Self>) {
+    /// Puts `ctls` and the keys of `cmds` back to their defaults and offers to undo it.
+    pub(super) fn reset(
+        &mut self,
+        ctls: Vec<Ctl>,
+        cmds: Vec<Shortcut>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::shell::keymap;
+        use crate::shell::shortcuts::command_name;
+        self.stop_recording(cx);
         let old = self.s.clone();
-        self.put(&ctls, &Settings::default(), window, cx);
-        let text = match ctls[..] {
-            [] => return,
-            [one] => t!("set.reset_one", name = Self::full_name(one)),
-            _ => t!("set.reset_many", n = ctls.len().to_string()),
+        let old_keys = match cmds.is_empty() {
+            true => None,
+            false => {
+                let every = cmds.len() == self.changed_keys(cx).len();
+                let old = keymap::edit(cx, |f| match every {
+                    true => f.reset_all(),
+                    false => cmds.iter().for_each(|c| f.reset(c.name())),
+                });
+                if old.is_none() && ctls.is_empty() {
+                    return;
+                }
+                old
+            }
+        };
+        if !ctls.is_empty() {
+            self.put(&ctls, &Settings::default(), window, cx);
+        }
+        cx.notify();
+        let text = match (&ctls[..], &cmds[..]) {
+            ([], []) => return,
+            ([one], []) => t!("set.reset_one", name = Self::full_name(*one)),
+            ([], [one]) => t!("set.reset_one", name = command_name(*one)),
+            _ => t!("set.reset_many", n = (ctls.len() + cmds.len()).to_string()),
         }
         .into_owned();
         let me = cx.entity().downgrade();
@@ -74,7 +123,15 @@ impl SettingsPage {
             text,
             t!("set.undo"),
             move |window, cx| {
-                let _ = me.update(cx, |this, cx| this.put(&ctls, &old, window, cx));
+                if let Some(keys) = old_keys.as_deref().and_then(|t| KeymapFile::parse(t).ok()) {
+                    keymap::edit(cx, |f| *f = keys);
+                }
+                let _ = me.update(cx, |this, cx| {
+                    if !ctls.is_empty() {
+                        this.put(&ctls, &old, window, cx);
+                    }
+                    cx.notify();
+                });
             },
             cx,
         );
@@ -83,12 +140,17 @@ impl SettingsPage {
     /// Everything on the open category, also what is hidden while it has no effect.
     pub(super) fn reset_cat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ctls = self.changed(Some(self.cat), cx);
-        self.reset(self.with_children(ctls), window, cx);
+        let keys = match self.cat {
+            Cat::Shortcuts => self.changed_keys(cx),
+            _ => Vec::new(),
+        };
+        self.reset(self.with_children(ctls), keys, window, cx);
     }
 
     pub(super) fn reset_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ctls = self.changed(None, cx);
-        self.reset(self.with_children(ctls), window, cx);
+        let keys = self.changed_keys(cx);
+        self.reset(self.with_children(ctls), keys, window, cx);
     }
 
     /// `ctls` and the changed settings that would come back into effect with them.
