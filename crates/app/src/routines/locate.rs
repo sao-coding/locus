@@ -25,14 +25,7 @@ impl Locus {
         let password = match self.store.password(&conn.id) {
             Ok(p) => p.unwrap_or_default(),
             Err(e) => {
-                return toast(
-                    t!(
-                        "error.credential",
-                        store = crate::connections::store_name(),
-                        msg = e.to_string()
-                    ),
-                    cx,
-                );
+                return toast(crate::connections::credential_error(&e).into(), cx);
             }
         };
         let slot = self.pool.slot(&conn.id);

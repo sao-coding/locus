@@ -20,3 +20,13 @@ pub(crate) fn store_name() -> std::borrow::Cow<'static, str> {
         rust_i18n::t!("conn.store_linux")
     }
 }
+
+/// The message for a saved password that could not be read or written.
+pub(crate) fn credential_error(e: &locus_core::connection::store::StoreError) -> String {
+    rust_i18n::t!(
+        "error.credential",
+        store = store_name(),
+        msg = e.to_string()
+    )
+    .into_owned()
+}

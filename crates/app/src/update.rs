@@ -256,7 +256,7 @@ impl Updates {
     /// Whether Locus can update this copy itself (not Scoop's or a Linux one). Also whether Settings shows
     /// "Download updates automatically" and "Receive test versions".
     pub fn can_install(&self) -> bool {
-        !matches!(self.install, Install::Scoop | Install::ByHand)
+        self.install.can_update()
     }
 
     /// What Settings › About offers for the release on offer (the release page link and

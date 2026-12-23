@@ -69,7 +69,7 @@ The `test-support` feature keeps what `app`'s UI tests read (painted buttons, la
 
 | File | What it does |
 |---|---|
-| `connection/store.rs`, `connection/creds.rs` | `connections.json` (no password); passwords in Windows Credential Manager or the Secret Service (Linux) |
+| `connection/store.rs`, `connection/creds.rs` (one file per system in `creds/`) | `connections.json` (no password); passwords in Windows Credential Manager or the Secret Service (Linux) |
 | `workspace/spaces.rs`, `workspace/history.rs`, `workspace/saved.rs` | `spaces.json`, history entries and `history.json`, saved queries and snippets |
 | `redis/redis.rs` | Redis config from a saved connection, command classification (read / write / dangerous), console line splitter, key namespace tree, reply and value formatting, tab specs |
 | `connection/driver.rs`, `connection/pool.rs` | Driver dispatch per connection kind, shared lazy connections |

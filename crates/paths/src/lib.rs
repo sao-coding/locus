@@ -22,7 +22,18 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const APP_FOLDER: &str = if cfg!(windows) { "Locus" } else { "locus" };
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(not(windows))]
+use linux as system;
+#[cfg(windows)]
+use windows as system;
+
+use system::{APP_FOLDER, local_base};
+pub use system::{documents_dir, home_dir, roaming_base};
 
 /// The folder next to `locus.exe` that turns on portable mode and holds its data.
 pub const PORTABLE_FOLDER: &str = "data";
@@ -157,38 +168,6 @@ fn dirs() -> Dirs {
     })
 }
 
-/// The folder applications keep their data in: `%APPDATA%`.
-#[cfg(windows)]
-pub fn roaming_base() -> Option<PathBuf> {
-    env("APPDATA").map(PathBuf::from)
-}
-
-/// The folder applications keep their data in: `$XDG_DATA_HOME` or `~/.local/share`.
-#[cfg(not(windows))]
-pub fn roaming_base() -> Option<PathBuf> {
-    xdg_base(env("XDG_DATA_HOME"), home_dir(), ".local/share")
-}
-
-#[cfg(windows)]
-fn local_base() -> Option<PathBuf> {
-    env("LOCALAPPDATA").map(PathBuf::from)
-}
-
-#[cfg(not(windows))]
-fn local_base() -> Option<PathBuf> {
-    xdg_base(env("XDG_CACHE_HOME"), home_dir(), ".cache")
-}
-
-/// An XDG base folder: `value`, or `default` in the home folder. The specification says to
-/// ignore a relative path.
-#[cfg(not(windows))]
-fn xdg_base(value: Option<OsString>, home: Option<PathBuf>, default: &str) -> Option<PathBuf> {
-    value
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| home.map(|h| h.join(default)))
-}
-
 /// User data: `LOCUS_DATA_DIR`, `<exe>\data` (portable) or `%APPDATA%\Locus`
 /// (`~/.local/share/locus` on Linux).
 pub fn data_dir() -> Option<PathBuf> {
@@ -200,47 +179,6 @@ pub fn data_dir() -> Option<PathBuf> {
 /// Not moved by `LOCUS_DATA_DIR`.
 pub fn local_dir() -> Option<PathBuf> {
     dirs().local
-}
-
-/// The user's home folder (`USERPROFILE`, `HOME` on Linux).
-pub fn home_dir() -> Option<PathBuf> {
-    env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
-}
-
-/// The Documents folder, the starting folder of file dialogs; empty when unknown, so
-/// the dialog picks its own.
-#[cfg(windows)]
-pub fn documents_dir() -> PathBuf {
-    documents_dir_from(home_dir())
-}
-
-/// The Documents folder, the starting folder of file dialogs. On Linux its name follows the
-/// desktop's language (`~/文件`), kept in `user-dirs.dirs`.
-#[cfg(not(windows))]
-pub fn documents_dir() -> PathBuf {
-    let home = home_dir();
-    let named = xdg_base(env("XDG_CONFIG_HOME"), home.clone(), ".config")
-        .and_then(|c| std::fs::read_to_string(c.join("user-dirs.dirs")).ok())
-        .and_then(|text| documents_from_user_dirs(&text, home.as_deref()?));
-    let dir = named.unwrap_or_else(|| documents_dir_from(home.clone()));
-    if dir.is_dir() {
-        dir
-    } else {
-        home.unwrap_or_default()
-    }
-}
-
-/// `XDG_DOCUMENTS_DIR` of a `user-dirs.dirs` file: `"$HOME/..."` or an absolute path.
-#[cfg(not(windows))]
-fn documents_from_user_dirs(text: &str, home: &Path) -> Option<PathBuf> {
-    let value = text
-        .lines()
-        .find_map(|l| l.trim().strip_prefix("XDG_DOCUMENTS_DIR="))?
-        .trim_matches('"');
-    match value.strip_prefix("$HOME") {
-        Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
-        None => Some(PathBuf::from(value)).filter(|p| p.is_absolute()),
-    }
 }
 
 fn documents_dir_from(home: Option<PathBuf>) -> PathBuf {
@@ -487,30 +425,6 @@ mod tests {
             under(r"C:\Users\u", &["Documents"]).unwrap()
         );
         assert_eq!(documents_dir_from(None), PathBuf::new());
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn xdg_folder_is_absolute_or_the_default() {
-        let home = || p("/home/u");
-        let base = |v: &str| xdg_base(os(v), home(), ".local/share");
-        assert_eq!(base("/data"), p("/data"));
-        assert_eq!(base("relative"), p("/home/u/.local/share"));
-        assert_eq!(xdg_base(None, home(), ".cache"), p("/home/u/.cache"));
-        assert_eq!(xdg_base(None, None, ".cache"), None);
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn documents_folder_follows_the_desktop_language() {
-        let of = |t: &str| documents_from_user_dirs(t, Path::new("/home/u"));
-        assert_eq!(
-            of("# comment\nXDG_DOWNLOAD_DIR=\"$HOME/下載\"\nXDG_DOCUMENTS_DIR=\"$HOME/文件\"\n"),
-            p("/home/u/文件")
-        );
-        assert_eq!(of("XDG_DOCUMENTS_DIR=\"/mnt/docs\""), p("/mnt/docs"));
-        assert_eq!(of("XDG_DOCUMENTS_DIR=\"docs\""), None);
-        assert_eq!(of(""), None);
     }
 
     #[test]

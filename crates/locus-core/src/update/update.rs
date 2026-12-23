@@ -250,6 +250,11 @@ impl Install {
         }
     }
 
+    /// Locus can update this copy itself.
+    pub fn can_update(self) -> bool {
+        !matches!(self, Install::Scoop | Install::ByHand)
+    }
+
     /// Locus replaces its own files (single exe, portable zip), so their folder must be
     /// writable; the installer and Scoop do it themselves.
     pub fn swaps_in_place(self) -> bool {
@@ -283,7 +288,7 @@ impl State {
     pub fn save(&self) -> std::io::Result<()> {
         let dir = locus_paths::data_dir().ok_or_else(|| {
             std::io::Error::other(
-                "no data folder: APPDATA is not set and there is no portable data folder",
+                "no data folder: APPDATA (HOME on Linux) is not set and there is no portable data folder",
             )
         })?;
         std::fs::create_dir_all(&dir)?;
@@ -971,6 +976,7 @@ mod tests {
             assert_eq!(k.command(), None, "{k:?}");
         }
         assert_eq!(Install::ByHand.command(), None);
+        assert!(!Install::ByHand.can_update() && !Install::Scoop.can_update());
         assert!(!Install::ByHand.swaps_in_place());
         if !cfg!(windows) {
             assert_eq!(Install::detect(), Install::ByHand);

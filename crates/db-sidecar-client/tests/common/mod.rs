@@ -156,80 +156,12 @@ pub fn report(test: &str, metric: &str, unit: &str, v: &[f64]) -> Stats {
 
 // ---- process helpers ----
 
-/// `field` of `/proc/<pid>/status`; `None` once the process is gone.
 #[cfg(not(windows))]
-fn proc_status(pid: u32, field: &str) -> Option<String> {
-    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    let line = status.lines().find_map(|l| l.strip_prefix(field))?;
-    Some(line.trim_start_matches(':').trim().to_string())
-}
-
-#[cfg(not(windows))]
-pub fn working_set_mb(pid: u32) -> f64 {
-    let rss = proc_status(pid, "VmRSS").unwrap_or_else(|| panic!("cannot read process {pid}"));
-    let kb = rss.trim_end_matches("kB").trim();
-    kb.parse::<f64>().expect("VmRSS value") / 1024.0
-}
-
-#[cfg(not(windows))]
-pub fn alive(pid: u32) -> bool {
-    // A zombie has ended; its parent has just not read the exit code yet.
-    proc_status(pid, "State").is_some_and(|s| !s.starts_with('Z'))
-}
-
-#[cfg(not(windows))]
-pub fn terminate(pid: u32) {
-    let ok = std::process::Command::new("kill")
-        .args(["-9", &pid.to_string()])
-        .status()
-        .is_ok_and(|s| s.success());
-    assert!(ok, "cannot kill process {pid}");
-}
-
+#[path = "process_linux.rs"]
+pub mod process;
 #[cfg(windows)]
-pub fn working_set_mb(pid: u32) -> f64 {
-    use windows_sys::Win32::{
-        Foundation::CloseHandle,
-        System::{ProcessStatus::*, Threading::*},
-    };
-    // SAFETY: the handle is checked and closed here; `c` is a zeroed out-struct of the size passed.
-    unsafe {
-        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, 0, pid);
-        assert!(!h.is_null(), "cannot open process {pid}");
-        let mut c: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
-        c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-        GetProcessMemoryInfo(h, &mut c, c.cb);
-        CloseHandle(h);
-        c.WorkingSetSize as f64 / 1048576.0
-    }
-}
-
-#[cfg(windows)]
-pub fn alive(pid: u32) -> bool {
-    use windows_sys::Win32::{Foundation::*, System::Threading::*};
-    // SAFETY: the handle is checked before use and closed here.
-    unsafe {
-        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        if h.is_null() {
-            return false;
-        }
-        let r = WaitForSingleObject(h, 0);
-        CloseHandle(h);
-        r == WAIT_TIMEOUT
-    }
-}
-
-#[cfg(windows)]
-pub fn terminate(pid: u32) {
-    use windows_sys::Win32::{Foundation::CloseHandle, System::Threading::*};
-    // SAFETY: the handle is checked before use and closed here.
-    unsafe {
-        let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
-        assert!(!h.is_null(), "cannot open process {pid} for termination");
-        TerminateProcess(h, 1);
-        CloseHandle(h);
-    }
-}
+#[path = "process_windows.rs"]
+pub mod process;
 
 // ---- query helpers ----
 

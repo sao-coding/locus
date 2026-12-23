@@ -102,9 +102,7 @@ impl Locus {
                 return;
             }
         }
-        if self.should_close(window, cx) {
-            window.remove_window();
-        }
+        self.close_window(window, cx);
     }
 
     pub(crate) fn open_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -127,14 +127,7 @@ impl Locus {
         let password = self
             .store
             .password(conn_id)
-            .map_err(|e| {
-                t!(
-                    "error.credential",
-                    store = crate::connections::store_name(),
-                    msg = e.to_string()
-                )
-                .into_owned()
-            })?
+            .map_err(|e| crate::connections::credential_error(&e))?
             .unwrap_or_default();
         Ok(Ctx {
             conn_id: c.id.clone(),

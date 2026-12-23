@@ -48,7 +48,7 @@ password.
 |---|---|
 | `settings.json` | User preferences described below. |
 | `keymap.json` | Optional keyboard bindings. |
-| `connections.json` | Saved connection metadata; passwords are in Windows Credential Manager. |
+| `connections.json` | Saved connection metadata; passwords are in Windows Credential Manager (the keyring on Linux). |
 | `history.json` | Recent query history, not result rows. |
 | `spaces.json` | Spaces, tabs, split layout, and diagram state. |
 | `saved-queries.json`, `snippets.json` | Saved SQL and snippets. |
@@ -83,7 +83,7 @@ are ignored, so older settings files remain usable. The `"log"` field uses the s
 | `new_tab_position` | string | `bottom` | Where a newly opened tab goes in the tab list: `bottom` (after the others) or `top` (before them, below pinned tabs). |
 | `no_count` | boolean | `false` | Do not count rows of a paused query in the background. |
 | `no_auto_plan` | boolean | `false` | Do not produce a query plan automatically after a `SELECT`. |
-| `material` | string | `mica` on Windows 11 22H2, else `blur` | Window material: `opaque`, `mica`, `blur`, or `mica_alt`. One that the system cannot show falls back to the default; opaque while Windows has "Transparency effects" off. |
+| `material` | string | `mica` on Windows 11 22H2, else `blur`; `opaque` on Linux | Window material: `opaque`, `mica`, `blur`, or `mica_alt`. One that the system cannot show falls back to the default; opaque while Windows has "Transparency effects" off. |
 | `translucency` | number | `0` | Additional transparency: `0`, `0.1`, `0.2`, or `0.3`. Old values are migrated to the nearest choice. |
 | `space_tint` | number | `1` | Space-colour strength, clamped to `0` through `2`. |
 | `confirm_nonprod_writes` | boolean | `true` | Ask before writes on non-Production connections. |
@@ -138,7 +138,7 @@ listed for discoverability but are read by their owning lower-level crates.
 | `SCOOP` | path; unset | All | Optional Scoop root used to detect package-managed installation. |
 | `SCOOP_GLOBAL` | path; unset | All | Optional global Scoop root used for the same detection. |
 | `GODEBUG` | string; unset | All | Passed through to the sidecar process when set. |
-| `LOCUS_DATA_DIR` | path; `<exe>\data` if present, else `%APPDATA%\Locus` | All | Relocates user data, ahead of portable mode; an empty value is unset; read by `locus-paths`. |
+| `LOCUS_DATA_DIR` | path; `<exe>\data` if present, else `%APPDATA%\Locus` (`~/.local/share/locus` on Linux) | All | Relocates user data, ahead of portable mode; an empty value is unset; read by `locus-paths`. |
 | `LOCUS_LOG` | filter string; Locus `info`, dependencies `warn` | All | Log filter; read by `locus-log`. |
 | `RUST_LOG` | filter string; fallback only | All | Fallback log filter when `LOCUS_LOG` is unset; read by `locus-log`. |
 
@@ -169,7 +169,7 @@ configuration. Integration tests generally skip when their server settings are a
 | `LOCUS_STUDENT_TSV` | Optional student fixture TSV; otherwise tests generate fixtures. |
 | `LOCUS_BIG_SQL` | Optional SQL fixture for the database-core parser timing test. |
 | `DGM_SCHEMA` | MySQL schema used by the schema-column test; default `dgm_big`. |
-| `PG_TEST_HOST`, `PG_TEST_PORT`, `PG_TEST_USER`, `PG_TEST_DB`, `PG_TEST_TLS`, `PG_TEST_PASSWORD` | PostgreSQL live tests; host/port/user default to `127.0.0.1`/`5434`/`blog`, database tries `blog` then `postgres`, and password uses Windows Credential Manager entry `Locus/test/postgres` unless overridden. |
+| `PG_TEST_HOST`, `PG_TEST_PORT`, `PG_TEST_USER`, `PG_TEST_DB`, `PG_TEST_TLS`, `PG_TEST_PASSWORD` | PostgreSQL live tests; host/port/user default to `127.0.0.1`/`5434`/`blog`, database tries `blog` then `postgres`, and password uses Windows Credential Manager entry `Locus/test/postgres` unless overridden (Linux has no such entry: set `PG_TEST_PASSWORD`). |
 | `MSSQL_TEST_HOST`, `MSSQL_TEST_PORT`, `MSSQL_TEST_USER`, `MSSQL_TEST_PASSWORD`, `MSSQL_TEST_DATABASE`, `MSSQL_TEST_TLS` | SQL Server live tests; host/user/password required, port defaults to `1433`, and TLS defaults to `require-unverified`. |
 | `ORACLE_TEST_HOST`, `ORACLE_TEST_PORT`, `ORACLE_TEST_SERVICE`, `ORACLE_TEST_USER`, `ORACLE_TEST_PASSWORD`, `ORACLE_TEST_TLS`, `ORACLE_TEST_OWNER`, `ORACLE_TEST_WRITE` | Oracle live tests; connection values required, TLS defaults to disabled, owner defaults to the user. `ORACLE_TEST_WRITE=1` allows the tests that create and drop `WB_TEST_*` objects. |
 | `REDIS_URL` | Redis test server URL. |

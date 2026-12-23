@@ -29,7 +29,7 @@ oldest system CI builds on) or newer:
 
 ```sh
 sudo apt-get install clang cmake pkg-config libfontconfig-dev libxkbcommon-dev \
-  libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libssl-dev libdbus-1-dev
+  libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libssl-dev
 cargo build --release -p app     # target/release/locus, and sidecar/bin/sidecar when Go is on PATH
 cargo test --workspace --lib --bins
 ```
@@ -97,7 +97,7 @@ cargo nextest run --release -p db-redis --profile integration --run-ignored igno
 - `devenv/fixtures-real/student.tsv` is masked real data and never committed; without it
   `scripts/ci/gen-fixtures.ps1` writes a deterministic synthetic file with the same columns and row count.
 - `LOCUS_TEST_SLACK=4` multiplies every latency limit in the timing tests (CI sets it; default 1).
-- `PG_TEST_PASSWORD` overrides the Windows credential `Locus/test/postgres` for the PostgreSQL tests.
+- `PG_TEST_PASSWORD` overrides the Windows credential `Locus/test/postgres` for the PostgreSQL tests; on Linux it is the only way to give the password.
 - The SQL Server and Oracle tests (`mssql_*`, `oracle_live`, `routines_live`, `structure_live` and the `sql_server` ones in
   `locus-core`) need a server and the `MSSQL_TEST_*` / `ORACLE_TEST_*` variables (`docs/configuration.md`). CI runs them on
   Linux against containers (jobs `sidecar · SQL Server` and `sidecar · Oracle`).

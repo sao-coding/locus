@@ -66,12 +66,12 @@ async fn host_exit_kills_the_statement() {
                 }
             }
         };
-        assert!(obs.running(id).await && alive(spid));
+        assert!(obs.running(id).await && process::alive(spid));
         let t0 = Instant::now();
         child.kill().unwrap(); // TerminateProcess
         let (mut exit, mut gone) = (None, None);
         while t0.elapsed() < lim(Duration::from_secs(8)) && (exit.is_none() || gone.is_none()) {
-            if exit.is_none() && !alive(spid) {
+            if exit.is_none() && !process::alive(spid) {
                 exit = Some(ms(t0.elapsed()));
             }
             if gone.is_none() && !obs.running(id).await {
@@ -121,7 +121,7 @@ async fn sidecar_crash_is_recovered() {
         let old_pid = d.sidecar_pid().unwrap();
         assert_eq!(d.running_sessions(), vec![id]);
         let t0 = Instant::now();
-        terminate(old_pid);
+        process::terminate(old_pid);
         let (_, outcome) = drain(&mut h).await;
         failed_ms.push(ms(t0.elapsed()));
         let Outcome::Failed(e) = outcome else {
@@ -140,7 +140,7 @@ async fn sidecar_crash_is_recovered() {
         );
         let new_pid = d.sidecar_pid().unwrap();
         assert_ne!(new_pid, old_pid, "a fresh sidecar must be running");
-        assert!(!alive(old_pid));
+        assert!(!process::alive(old_pid));
     }
     report(
         "sidecar_crash",
@@ -179,7 +179,7 @@ async fn orderly_shutdown_with_a_running_query() {
             !report.forced,
             "the sidecar had to be terminated: {report:?}"
         );
-        assert!(!alive(pid), "sidecar still running after shutdown");
+        assert!(!process::alive(pid), "sidecar still running after shutdown");
         gone_ms.push(
             obs.gone(id, t0, lim(Duration::from_secs(5)))
                 .await

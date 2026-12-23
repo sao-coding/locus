@@ -300,6 +300,9 @@ fn extract_sidecar(dir: &Path, bytes: &[u8]) -> Result<PathBuf, DbError> {
                 return Err(fail("replacing", &target, e));
             }
         }
+    } else if let Err(e) = make_executable(&target) {
+        // A copied data folder can lose the permission; when it is still there this changes nothing.
+        locus_log::warn!(SIDECAR_LOG => "cannot make {} executable err={e}", target.display());
     }
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {

@@ -138,9 +138,7 @@ impl Locus {
             match s {
                 Shortcut::ToggleSidebar | Shortcut::IconSidebar => return false,
                 Shortcut::CloseTab => {
-                    if self.should_close(window, cx) {
-                        window.remove_window();
-                    }
+                    self.close_window(window, cx);
                     return true;
                 }
                 _ => {}

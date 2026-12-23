@@ -209,7 +209,7 @@ impl Settings {
     pub fn save(&self) -> std::io::Result<()> {
         let dir = locus_paths::data_dir().ok_or_else(|| {
             std::io::Error::other(
-                "no data folder: APPDATA is not set and there is no portable data folder",
+                "no data folder: APPDATA (HOME on Linux) is not set and there is no portable data folder",
             )
         })?;
         std::fs::create_dir_all(&dir)?;

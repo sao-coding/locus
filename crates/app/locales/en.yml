@@ -226,7 +226,7 @@ error:
   internal: Something went wrong inside Locus
   no_connection: Choose a connection for this tab first.
   driver_gone: The database driver stopped without finishing the query.
-  credential: "%{store} failed: %{msg}"
+  credential: "Could not access %{store}: %{msg}"
   save: "Could not save the connection list: %{msg}"
 conn:
   add_title: New connection
