@@ -15,66 +15,56 @@ fn repo_url() -> String {
 }
 
 impl SettingsPage {
-    /// Rows of About, filtered by the search text: hero, support row, update rows, notes.
-    pub(super) fn about_rows(&self, q: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let searching = !q.is_empty();
-        let mut rows = Vec::new();
+    /// Hero and support row, the update settings, the release notes.
+    pub(super) fn about_sections(&self, show: Show, cx: &mut Context<Self>) -> Vec<Section> {
+        #[cfg(test)]
+        self.shown.borrow_mut().clear();
+        let mut out = Vec::new();
         let (name, tag) = (t!("sp.about_name").into_owned(), t!("sp.about_tagline"));
-        let (lv, ll) = (t!("sp.about_version").into_owned(), t!("sp.about_license"));
-        let (support, star) = (t!("sp.about_support"), t!("sp.about_star"));
-        let (report, notes) = (t!("sp.about_report"), t!("sp.about_notes_current"));
-        let hay = format!(
-            "{name} {tag} {lv} {ll} {support} {star} {report} {notes} {KEYWORDS} {}",
-            Self::cat_name(Cat::About)
-        );
-        let updates = crate::update::entity(cx);
-        if !searching || matches_query(&hay, q) {
-            rows.push(self.hero(&name, &tag, &ll, updates.as_ref(), cx));
-            rows.push(self.support_row(cx));
-        }
-
-        let (lu, la) = (t!("upd.label").into_owned(), t!("upd.auto").into_owned());
-        let la_d = t!("upd.auto_note").into_owned();
-        let (ld, ld_d) = (
-            t!("upd.auto_download").into_owned(),
-            t!("upd.auto_download_note").into_owned(),
-        );
-        let (lb, lb_d) = (
-            t!("upd.beta").into_owned(),
-            t!("upd.beta_note").into_owned(),
-        );
-        let hay = format!(
-            "{lu} {la} {la_d} {ld} {ld_d} {lb} {lb_d} {}",
-            Self::cat_name(Cat::About)
-        );
-        if let Some(u) = updates
-            .as_ref()
-            .filter(|_| !searching || matches_query(&hay, q))
-        {
-            // Scoop updates its own copy: no automatic download, no test versions.
-            let self_updating = u.read(cx).can_install();
-            #[cfg(test)]
-            self.shown.borrow_mut().clear();
-            rows.push(self.update_row(u, lu, cx));
-            let ctl = self.controls(Ctl::UpdateCheck, cx);
-            rows.push(self.row(2003, la, la_d, ctl, cx));
-            if self_updating {
-                #[cfg(test)]
-                self.shown
-                    .borrow_mut()
-                    .extend(["row-auto-download", "row-beta"]);
-                let ctl = self.controls(Ctl::UpdateDownload, cx);
-                rows.push(self.row(2004, ld, ld_d, ctl, cx));
-                let ctl = self.controls(Ctl::UpdateBeta, cx);
-                rows.push(self.row(2005, lb, lb_d, ctl, cx));
-            }
-        }
-
+        let license = t!("sp.about_license");
         let cat = Self::cat_name(Cat::About);
-        if !searching || matches_query(&format!("{KEYWORDS} {notes} {cat}"), q) {
-            rows.push(self.notes_section(updates.as_ref(), cx));
+        let hay = [
+            name.as_str(),
+            &*tag,
+            &*license,
+            &*t!("sp.about_version"),
+            &*t!("sp.about_support"),
+            &*t!("sp.about_star"),
+            &*t!("sp.about_report"),
+            KEYWORDS,
+            cat.as_str(),
+        ]
+        .join(" ");
+        let updates = crate::update::entity(cx);
+        if show.has(&hay) {
+            let mut s = Section::new("").bare();
+            s.rows
+                .push(self.hero(&name, &tag, &license, updates.as_ref(), cx));
+            s.rows.push(self.support_row(cx));
+            out.push(s);
         }
-        rows
+
+        let status = t!("upd.label").into_owned();
+        let status = updates
+            .as_ref()
+            .filter(|_| show.has(&format!("{status} {cat} update")))
+            .map(|u| self.update_row(u, status, cx));
+        let mut s = Section::new(t!("set.s_updates"));
+        s.rows.extend(status);
+        s.rows.extend(self.setting_rows(Cat::About, show, cx));
+        if !s.rows.is_empty() {
+            out.push(s);
+        }
+
+        if show.has(&format!(
+            "{KEYWORDS} {} {cat}",
+            t!("sp.about_notes_current")
+        )) {
+            let mut s = Section::new("").bare();
+            s.rows.push(self.notes_section(updates.as_ref(), cx));
+            out.push(s);
+        }
+        out
     }
 
     /// Logo, name, tagline, then the version pill with its badge, and the licence.
@@ -125,7 +115,7 @@ impl SettingsPage {
             .id("about-hero")
             .w_full()
             .gap(px(S6))
-            .py(px(S6))
+            .pb(px(S6))
             .items_start()
             .child(
                 div()
@@ -180,7 +170,10 @@ impl SettingsPage {
             .id("about-support")
             .w_full()
             .py(px(S5))
-            .gap(px(S7))
+            // The buttons move below the text when both do not fit.
+            .flex_wrap()
+            .gap_x(px(S5))
+            .gap_y(px(S3))
             .items_center()
             .justify_between()
             .border_t_1()
@@ -189,7 +182,8 @@ impl SettingsPage {
             .child(
                 div()
                     .id("about-support-text")
-                    .flex_1()
+                    .flex_grow_1()
+                    .flex_basis(px(180.))
                     .min_w_0()
                     .text_color(t.tx2)
                     .child(t!("sp.about_support").into_owned())
@@ -199,6 +193,8 @@ impl SettingsPage {
                 h_flex()
                     .id("about-support-buttons")
                     .flex_none()
+                    .max_w_full()
+                    .flex_wrap()
                     .gap(px(S3))
                     .items_center()
                     .child(
@@ -284,7 +280,6 @@ impl SettingsPage {
         v_flex()
             .id("about-notes")
             .w_full()
-            .mt(px(S7))
             .gap(px(S5))
             .child(
                 h_flex()

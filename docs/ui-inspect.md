@@ -17,7 +17,7 @@ cargo test -p app ui_inspect
 - two neighbouring elements that overlap.
 
 It already runs on the main window, a table view and the settings page
-(`sweep_main_window`, `sweep_table_view`, `sweep_settings`). For a new screen, add a
+(`sweep_main_window`, `sweep_table_view`, `sweep_settings_*`). For a new screen, add a
 case with `sweep_after(cx, "name", |locus, window, cx| { /* open the screen */ })`.
 
 ## Making an element measurable

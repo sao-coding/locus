@@ -69,7 +69,10 @@ space:
   delete_title: "「%{name}」を削除しますか？"
   delete_body: "スペース内のタブは閉じられ、実行中のクエリはキャンセルされます。接続は保存されたままで、別のスペースに追加できます。"
   delete: スペースを削除
-  switch_tip: "%{name}（Ctrl+PgUp / Ctrl+PgDn：前 / 次のスペース）"
+  switch_tip: "%{name}（%{keys}）"
+  find: "スペースを検索…"
+  current: "現在"
+  n_tabs: "%{n} 個のタブ"
 tab:
   new: 新しいタブ (Ctrl+T)
   untitled: 無題のクエリ
@@ -102,8 +105,7 @@ pane:
   close: ペインを閉じる (Ctrl+Shift+W)
 toolbar:
   run: 実行
-  run_hint: 選択範囲、またはカーソル位置の文を実行 (Ctrl+Enter)
-  run_script_hint: スクリプト全体を実行 (Ctrl+Shift+Enter)
+  run_hint: 選択範囲、またはエディターの内容をすべて実行 (Ctrl+Enter)
   cancel_hint: 実行中のクエリをサーバー上で停止 (Esc または Shift+F5)
   pick_connection: 接続を選択
   pick_connection_hint: このタブが使う接続
@@ -336,7 +338,8 @@ objects:
     events: イベント
     synonyms: シノニム
 actions:
-  run: 文を実行
+  run: すべて、または選択範囲を実行
+  run_statement: カーソル位置の文を実行
   run_script: スクリプト全体を実行
   cancel: 実行中のクエリをキャンセル
   new_tab: 新しいタブ
@@ -379,8 +382,6 @@ settings:
   page_idle: 一時停止したページングクエリを解放するまでの時間
   minutes: "%{n} 分"
   motion: アニメーション
-  motion_on: "オン"
-  motion_off: 動きを減らす
   stripes: 結果グリッドの行を交互に色付け
   count: ページングクエリの行数をバックグラウンドで数える
   count_on: "オン"
@@ -485,7 +486,7 @@ shell:
   stop: 停止
   run_options: 実行オプション
   run_current: 現在の文 / 選択範囲を実行
-  run_all: すべて実行
+  run_all: すべて / 選択範囲を実行
   save: クエリを保存 (Ctrl+S)
   right_panel: 右パネル (Ctrl+J)
   rail_schema: スキーマ (Ctrl+J)
@@ -633,8 +634,8 @@ format:
   unchanged: "変更なし：SQL はすでに整形済みか、整形ツールが確実に読み取れませんでした（閉じていない文字列、括弧の不一致、プロシージャ本体、DELIMITER など）。"
   upper: 大文字
   as_typed: 入力のまま
-  setting_keywords: "SQL の整形：キーワード"
-  setting_indent: "SQL の整形：インデント（スペース数）"
+  setting_keywords: "キーワード"
+  setting_indent: "インデント（スペース数）"
 find:
   tooltip: "検索 / 置換（エディターで Ctrl+F、Ctrl+H）"
 # ---- er-app: diagram tabs v3 ----
@@ -746,7 +747,6 @@ font:
   missing: "このコンピューターに「%{name}」がないため、%{used} を使用しています。"
   ligatures: "合字"
   ligatures_desc: "!=、<>、>= を 1 つの記号として表示します。表示だけが変わり、対応するフォントが必要です。"
-  reset: "既定に戻す"
   search: "フォントを検索"
   no_match: "一致するフォントがありません"
   mono_only: "等幅フォントのみ表示"
@@ -780,10 +780,10 @@ sp:
   cat_editor: エディター
   d_fmt_case: SQL の整形 (Shift+Alt+F) で使うキーワードの大文字・小文字。
   d_fmt_indent: SQL の整形で 1 段階のインデントに使うスペースの数。
-  cat_production: 本番
+  cat_production: "書き込みとトランザクション"
   cat_mcp: MCP
   cat_shortcuts: ショートカット
-  cat_about: バージョン情報
+  cat_about: "バージョンと更新"
   about_name: Locus
   about_tagline: 高速なデスクトップ SQL クライアント。
   about_version: バージョン
@@ -803,45 +803,125 @@ sp:
   about_notes_none: このリリースには更新内容がありません。
   about_notes_open: GitHub で完全な更新履歴を見る
   d_language: インターフェース全体の言語。
-  d_theme: ライト、ダーク、または Windows に合わせます。
-  d_motion: アニメーションが気になる場合はオフにします。
+  d_motion: "パネルのスライドやメニューのフェードなど。"
   new_tab_pos: 新しいタブの位置
-  d_new_tab_pos: 新しく開いたタブをタブ一覧のどこに置くか。先頭に固定したタブは常に一番上に表示されます。
+  d_new_tab_pos: "サイドバーの「タブ」の横にある矢印でも切り替えられます。"
   new_tab_bottom: 下
   new_tab_top: 上
-  d_stripes: 結果グリッドの奇数行と偶数行を近い 2 色で塗り分け、行を見分けやすくします。
-  d_material: "サイドバーとタイトルバーのすりガラス効果。Windows の「透明効果」をオンにする必要があります。"
+  d_stripes: "近い 2 色で塗り分け、行を見分けやすくします。"
+  d_material: "サイドバーとタイトルバーの素材。"
   d_translucency: 素材を選んだとき、ウィンドウの色がどのくらい透けるか。
   d_cap: 結果がこの行数に達すると、メモを表示してクエリを停止します。
   d_idle: ページングクエリはサーバーカーソルを保持します。この時間使われないと解放されます。
-  d_auto_plan: 単一の SELECT の後、バックグラウンドで通常の EXPLAIN（ANALYZE は使いません）を実行し、プランタブを準備します。MySQL と PostgreSQL のみ。
+  d_auto_plan: "MySQL と PostgreSQL のみ。"
   d_count: ページングされた SELECT の行数をバックグラウンドで数え、「全 N 件中」を表示します。
   param_enabled: "クエリパラメーター"
   d_param_enabled: "パラメーター (:name、?、...) を含む文を実行する前に値を尋ねます。オフの場合、文は書かれたとおりに送信されます。"
   param_colon: "パラメーターの接頭辞  :name"
-  d_param_colon: ":id のように、コロンの後ろの単語はパラメーターです。"
+  d_param_colon: ":id など。"
   param_at: "パラメーターの接頭辞  @name"
-  d_param_at: "@name もパラメーターとして扱います。MySQL / MariaDB と SQL Server：同じスクリプトが設定または宣言する @name (SET @x =、@x :=、INTO @x、DECLARE @x) はセッション変数のままです。PostgreSQL：@ の直後に名前が続く場合のみ対象で、\"@ x\" の演算子は対象外です。Oracle：行頭の @file はスクリプト呼び出しです。SQLite は常に @name をパラメーターとして扱います。"
+  d_param_at: "@region など。"
   param_dollar: "パラメーターの接頭辞  $name"
-  d_param_dollar: "$name もパラメーターとして扱います。PostgreSQL の $1 と $tag$ の引用符は従来の意味のままです。SQLite は常に $name をパラメーターとして扱います。"
+  d_param_dollar: "$plan など。"
   param_anon: "無名パラメーター  ?"
-  d_param_anon: "? はパラメーターです (MySQL、SQLite、SQL Server)。PostgreSQL の ? は演算子であり、対象になりません。"
+  d_param_anon: "現れた順に尋ねます。"
   no_match: "「%{q}」に一致する設定はありません"
   k_space: スペースを切り替え
   k_copy: 選択したセルをコピー
   k_palette: コマンドパレット
+set:
+  g_personal: "個人用設定"
+  g_query: "クエリ"
+  g_sources: "データソースとツール"
+  s_tabs: "タブ"
+  s_window: "サイドバーとタイトルバー"
+  s_motion: "動き"
+  s_grid: "結果グリッド"
+  s_format: "SQL の整形"
+  s_params: "パラメーター"
+  s_rows: "行数"
+  s_paging: "ページングクエリ"
+  s_paging_d: "一部ずつ取得する大きな結果"
+  s_plan: "クエリプラン"
+  s_confirm: "書き込みの前"
+  s_tx: "手動トランザクション"
+  s_guard: "現在の保護"
+  s_git_exe: "実行ファイル"
+  s_git_sync: "同期"
+  s_git_commit: "コミット"
+  s_server: "サーバー"
+  s_clients: "クライアントの設定"
+  s_updates: "アップデート"
+  k_run: "実行"
+  k_edit: "編集"
+  k_files: "タブとファイル"
+  k_view: "表示とペイン"
+  k_spaces: "スペースと接続"
+  k_note: "データフォルダーの keymap.json で変更できます。再起動後に反映されます。"
+  changed: "変更済み"
+  changed_title: "変更した設定"
+  changed_n: "%{n} 件変更済み"
+  changed_none: "すべての設定が既定値です。"
+  results: "検索結果"
+  reset: "リセット"
+  reset_to: "既定値に戻す：%{v}"
+  reset_page: "このページをリセット"
+  reset_all: "すべてリセット"
+  reset_one: "「%{name}」を既定値に戻しました"
+  reset_many: "%{n} 件の設定を既定値に戻しました"
+  undo: "元に戻す"
+  more: "詳細"
+  needs: "「%{name}」がオンのときだけ有効です"
+  needs_glass: "透過するウィンドウ背景を選んだときだけ有効です"
+  pin_light: "スペース「%{space}」は常にライトです。ここでの選択は、ほかのスペースに反映されます。"
+  pin_dark: "スペース「%{space}」は常にダークです。ここでの選択は、ほかのスペースに反映されます。"
+  glass_off: "Windows の「透明効果」がオフのため、現在は不透明で表示しています。選択は保持され、オンにすると元に戻ります。"
+  mat_blur_d: "後ろの画面が透けます"
+  mat_mica_d: "壁紙の色が少し入ります"
+  mat_mica_alt_d: "壁紙の色が強めに入ります"
+  mat_opaque_d: "背景は透けません"
+  tint_0: "なし"
+  tint_1: "薄い"
+  tint_2: "標準"
+  tint_3: "濃い"
+  tint_4: "最も濃い"
+  m_new_tab_pos: "固定したタブは常に一番上にあり、新しいタブはその下に入ります。"
+  m_motion: "Windows の「アニメーション効果」がオフのときは、Locus もアニメーションを表示しません。"
+  m_auto_plan: "単一の SELECT の後にバックグラウンドで通常の EXPLAIN を実行します。ANALYZE は使わないので、クエリが再実行されることはありません。"
+  par_n: "実行前に %{n} 個の値を尋ねます（色の付いた部分）。"
+  par_none: "何も尋ねず、書かれたとおりに送信します。"
+  gd_normal: "その他の接続"
+  gd_prod: "本番の接続"
+  gd_open: "開いたとき"
+  gd_rw: "書き込み可"
+  gd_ro: "ロック解除まで読み取り専用"
+  gd_write: "書き込みの前"
+  gd_ask: "先に確認"
+  gd_run: "すぐに実行"
+  gd_always: "常に確認"
+  gd_tx: "新しいクエリタブ"
+  gd_auto: "自動コミット"
+  gd_manual: "手動でコミット／ロールバック"
+  gd_idle: "アイドルのトランザクション"
+  gd_idle_n: "%{n} 分後に警告"
+  gd_idle_0: "警告なし"
+  m_param_at: "@name もパラメーターとして扱います。MySQL / MariaDB と SQL Server：同じスクリプトが設定または宣言する @name (SET @x =、@x :=、INTO @x、DECLARE @x) はセッション変数のままです。PostgreSQL：@ の直後に名前が続く場合のみ対象で、\"@ x\" の演算子は対象外です。Oracle：行頭の @file はスクリプト呼び出しです。SQLite は常に @name をパラメーターとして扱います。"
+  m_param_dollar: "$name もパラメーターとして扱います。PostgreSQL の $1 と $tag$ の引用符は従来の意味のままです。SQLite は常に $name をパラメーターとして扱います。"
+  m_param_anon: "? はパラメーターです (MySQL、SQLite、SQL Server)。PostgreSQL の ? は演算子であり、対象になりません。"
 pal:
   act_history: クエリ履歴を開く
   placeholder: "検索…   > コマンド   @ タブ   # テーブル   ! 履歴   $ 接続"
   s_all: すべて
   s_commands: コマンド
   s_tabs: タブ
+  s_spaces: "スペース"
   s_objects: テーブル
   s_history: 履歴
   s_connections: 接続
   g_recent: 最近
   g_commands: コマンド
   g_tabs: 開いているタブ
+  g_spaces: "スペース"
   g_tables: テーブル
   g_views: ビュー
   g_schemas: スキーマ
@@ -885,7 +965,7 @@ t0:
 
 t3:
   pal_placeholder: "検索…"
-  d_translucency: "ウィンドウ素材を使うとき、サイドバーとタイトルバーだけがより透けます。エディター、結果、ページは不透明のままです。デフォルトは最初の段階で、右へ進むごとにウィンドウの背後がより多く見えます。"
+  d_translucency: "エディターとページは不透明のままです。"
 
 t2:
   editor_placeholder: "SQL を入力…"
@@ -1146,7 +1226,7 @@ txn:
   setting_prod_manual: 本番のタブを手動モードで開始する
   setting_prod_manual_note: 本番接続のクエリタブは、自分でコミットまたはロールバックするトランザクションの中で実行されます。
   setting_idle: アイドルトランザクションの警告
-  setting_idle_note: 手動トランザクションでこの時間文が実行されなかった場合に警告します。
+  setting_idle_note: "すべての接続が対象です。手動トランザクションがこの時間使われないと知らせます。"
 redis:
   db_index: DB インデックス (0-15)
   err_db: DB インデックスは 0 から 15 の数値にしてください。
@@ -1346,7 +1426,7 @@ qp:
   kind_var: 変数
   kind_param: パラメーター
   run: 実行
-  one_statement: パラメーターは 1 つの文ずつ使えます。文を 1 つだけ選択して、もう一度実行してください。
+  one_statement: パラメーターは 1 つの文ずつ使えます。実行する文にカーソルを置いて Ctrl+Shift+Enter を押してください。
   type_tip: "クリックで型を変更：テキスト、数値、日付、NULL"
   not_number: 数値ではありません
   t_text: テキスト
@@ -1537,8 +1617,8 @@ upd:
   dismiss: "閉じる"
   check_now: "今すぐ確認"
   hint: "Locus %{v} が利用できます"
-  hint_tip: "新しいバージョンが利用できます：設定 › バージョン情報 を開いてください"
-  toast: "Locus %{v} が利用できます：設定 › バージョン情報 をご覧ください。"
+  hint_tip: "新しいバージョンが利用できます：設定 › バージョンと更新 を開いてください"
+  toast: "Locus %{v} が利用できます：設定 › バージョンと更新 をご覧ください。"
   auto_download: "アップデートを自動でダウンロードする"
   auto_download_note: "新しいバージョンはバックグラウンドでダウンロードされ、署名が検証されます。インストールされるのは、「再起動して更新」を選んだときだけです。"
   beta: "テストバージョン（ベータ）を受け取る"
@@ -1554,7 +1634,7 @@ upd:
   restart: "再起動して更新"
   release_page: "リリースページ"
   hint_ready: "再起動して Locus %{v} に更新"
-  toast_ready: "Locus %{v} の準備ができました：再起動して更新してください（設定 › バージョン情報）。"
+  toast_ready: "Locus %{v} の準備ができました：再起動して更新してください（設定 › バージョンと更新）。"
   not_ready: "アップデートはまだダウンロードされていません。"
   cannot_write: "Locus はこのフォルダーでは自身を置き換えられません (%{msg})。新しいバージョンをリリースページからダウンロードしてください。"
   updated: "Locus %{v} に更新しました。"

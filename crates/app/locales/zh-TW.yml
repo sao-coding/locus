@@ -69,7 +69,10 @@ space:
   delete_title: "刪除「%{name}」？"
   delete_body: "空間裡的分頁會關閉，執行中的查詢會取消。連線仍會保留，可以加到其他空間。"
   delete: 刪除空間
-  switch_tip: "%{name}（Ctrl+PgUp／Ctrl+PgDn：上一個／下一個空間）"
+  switch_tip: "%{name}（%{keys}）"
+  find: "搜尋空間…"
+  current: "目前"
+  n_tabs: "%{n} 個分頁"
 tab:
   new: 新增分頁（Ctrl+T）
   untitled: 未命名查詢
@@ -102,8 +105,7 @@ pane:
   close: 關閉窗格（Ctrl+Shift+W）
 toolbar:
   run: 執行
-  run_hint: 執行選取的文字，沒有選取時執行游標所在的陳述式（Ctrl+Enter）
-  run_script_hint: 執行整個指令碼（Ctrl+Shift+Enter）
+  run_hint: 執行選取的文字，沒有選取時執行編輯器的全部內容（Ctrl+Enter）
   cancel_hint: 在伺服器上停止執行中的查詢（Esc 或 Shift+F5）
   pick_connection: 選擇連線
   pick_connection_hint: 這個分頁使用的連線
@@ -336,7 +338,8 @@ objects:
     events: 事件
     synonyms: 同義字
 actions:
-  run: 執行陳述式
+  run: 執行全部或選取的文字
+  run_statement: 執行游標所在的陳述式
   run_script: 執行整個指令碼
   cancel: 取消執行中的查詢
   new_tab: 新增分頁
@@ -379,8 +382,6 @@ settings:
   page_idle: 暫停中的分頁查詢在多久後釋放
   minutes: "%{n} 分鐘"
   motion: 動畫
-  motion_on: 開啟
-  motion_off: 減少動態效果
   stripes: 結果表格交替列底色
   count: 在背景計算分頁查詢的總列數
   count_on: 開啟
@@ -485,7 +486,7 @@ shell:
   stop: 停止
   run_options: 執行選項
   run_current: 執行目前語句 / 選取
-  run_all: 執行全部
+  run_all: 執行全部 / 選取
   save: 儲存查詢（Ctrl+S）
   right_panel: 右側面板（Ctrl+J）
   rail_schema: Schema（Ctrl+J）
@@ -633,8 +634,8 @@ format:
   unchanged: "沒有變更：SQL 已是格式化後的樣子，或格式化器無法確定地讀懂它（字串未結束、括號不成對、預存程序本體、DELIMITER…）。"
   upper: 大寫
   as_typed: 保持原樣
-  setting_keywords: "格式化 SQL：關鍵字"
-  setting_indent: "格式化 SQL：縮排（空格數）"
+  setting_keywords: "關鍵字"
+  setting_indent: "縮排（空格數）"
 find:
   tooltip: "尋找 / 取代（編輯器內 Ctrl+F、Ctrl+H）"
 # ---- er-app: diagram tabs v3 ----
@@ -746,7 +747,6 @@ font:
   missing: "這台電腦沒有「%{name}」，目前使用 %{used}。"
   ligatures: "連字"
   ligatures_desc: "把 !=、<>、>= 畫成一個符號，只影響顯示。需要字型支援。"
-  reset: "還原預設"
   search: "搜尋字型"
   no_match: "沒有符合的字型"
   mono_only: "只顯示等寬字型"
@@ -780,10 +780,10 @@ sp:
   cat_editor: 編輯器
   d_fmt_case: 格式化 SQL（Shift+Alt+F）時關鍵字的大小寫。
   d_fmt_indent: 格式化 SQL 時每層縮排的空格數。
-  cat_production: Production
+  cat_production: "寫入與交易"
   cat_mcp: MCP
   cat_shortcuts: 快捷鍵
-  cat_about: 關於
+  cat_about: "關於與更新"
   about_name: Locus
   about_tagline: 快速的桌面 SQL 用戶端。
   about_version: 版本
@@ -803,45 +803,125 @@ sp:
   about_notes_none: 這個版本沒有提供更新內容。
   about_notes_open: 在 GitHub 查看完整日誌
   d_language: 整個介面的語言。
-  d_theme: 淺色、深色，或跟隨 Windows。
-  d_motion: 動畫讓你分心時可以關閉。
+  d_motion: "面板滑動、選單淡入等過場效果。"
   new_tab_pos: 新分頁位置
-  d_new_tab_pos: 新開啟的分頁要放在分頁清單的哪裡。釘選的分頁一律在最上方。
+  d_new_tab_pos: "也可以按側邊欄「分頁」旁的箭頭切換。"
   new_tab_bottom: 底部
   new_tab_top: 頂部
-  d_stripes: 結果表格的奇偶列用兩種相近的底色，更容易分辨每一列。
-  d_material: "側邊欄與標題列的毛玻璃效果。Windows 設定的「透明效果」需要開啟。"
+  d_stripes: "奇偶列用兩種相近的底色，較容易看清每一列。"
+  d_material: "側邊欄與標題列的底色。"
   d_translucency: 選了材質時，視窗底色的透明程度。
   d_cap: 結果達到這個列數時，查詢會中止並附上說明。
   d_idle: 分頁查詢會佔著伺服器游標，閒置這麼久後釋放。
-  d_auto_plan: 單句 SELECT 執行完後，在背景跑一般 EXPLAIN（不會用 ANALYZE），計畫分頁就會有內容。僅限 MySQL 與 PostgreSQL。
+  d_auto_plan: "限 MySQL 與 PostgreSQL。"
   d_count: 在背景計算分頁 SELECT 的總列數，顯示「共 N 列」。
   param_enabled: "查詢參數"
   d_param_enabled: "執行含參數（:name、? 等）的陳述式前先詢問值。關閉：陳述式照原樣送出。"
   param_colon: "參數前綴  :name"
-  d_param_colon: "冒號後接名稱（如 :id）視為參數。"
+  d_param_colon: "例如 :id。"
   param_at: "參數前綴  @name"
-  d_param_at: "也將 @name 視為參數。MySQL / MariaDB 與 SQL Server：同一份指令碼用 SET @x =、@x :=、INTO @x、DECLARE @x 設定或宣告的 @name 仍是工作階段變數。PostgreSQL：只有 @ 後面緊接名稱才算，運算子「@ x」不算。Oracle：行首的 @檔案 是指令碼呼叫。SQLite 一律把 @name 視為參數。"
+  d_param_at: "例如 @region。"
   param_dollar: "參數前綴  $name"
-  d_param_dollar: "也將 $name 視為參數。PostgreSQL 的 $1 與 $tag$ 引號維持原意。SQLite 一律把 $name 視為參數。"
+  d_param_dollar: "例如 $plan。"
   param_anon: "匿名參數  ?"
-  d_param_anon: "? 視為參數（MySQL、SQLite、SQL Server）。PostgreSQL 的 ? 是運算子，不算參數。"
+  d_param_anon: "依出現順序詢問。"
   no_match: "沒有符合「%{q}」的設定"
   k_space: 切換 Space
   k_copy: 複製選取的儲存格
   k_palette: 命令面板
+set:
+  g_personal: "個人化"
+  g_query: "查詢"
+  g_sources: "資料來源與工具"
+  s_tabs: "分頁"
+  s_window: "側邊欄與標題列"
+  s_motion: "動態效果"
+  s_grid: "結果表格"
+  s_format: "格式化 SQL"
+  s_params: "參數"
+  s_rows: "列數"
+  s_paging: "分頁查詢"
+  s_paging_d: "一次只取回一部分的大型結果"
+  s_plan: "查詢計畫"
+  s_confirm: "寫入前確認"
+  s_tx: "手動交易"
+  s_guard: "目前的保護"
+  s_git_exe: "執行檔"
+  s_git_sync: "同步"
+  s_git_commit: "提交"
+  s_server: "伺服器"
+  s_clients: "用戶端設定"
+  s_updates: "版本更新"
+  k_run: "執行"
+  k_edit: "編輯"
+  k_files: "分頁與檔案"
+  k_view: "檢視與窗格"
+  k_spaces: "Space 與連線"
+  k_note: "可在 Locus 資料夾中的 keymap.json 修改，重新啟動後生效。"
+  changed: "已變更"
+  changed_title: "已變更的設定"
+  changed_n: "%{n} 項已變更"
+  changed_none: "所有設定都是預設值。"
+  results: "搜尋結果"
+  reset: "重設"
+  reset_to: "重設為預設值：%{v}"
+  reset_page: "重設這一頁"
+  reset_all: "全部重設"
+  reset_one: "已重設「%{name}」"
+  reset_many: "已重設 %{n} 項設定"
+  undo: "復原"
+  more: "詳細說明"
+  needs: "要先開啟「%{name}」才有作用"
+  needs_glass: "要先選透光的視窗背景才有作用"
+  pin_light: "「%{space}」這個 Space 固定使用淺色，這裡的選擇會用在其他 Space。"
+  pin_dark: "「%{space}」這個 Space 固定使用深色，這裡的選擇會用在其他 Space。"
+  glass_off: "Windows 的「透明效果」已關閉，現在以不透明顯示。你的選擇會保留，開啟後自動恢復。"
+  mat_blur_d: "透出後方畫面"
+  mat_mica_d: "帶一點桌布色"
+  mat_mica_alt_d: "桌布色更明顯"
+  mat_opaque_d: "不透出背景"
+  tint_0: "無"
+  tint_1: "淡"
+  tint_2: "標準"
+  tint_3: "濃"
+  tint_4: "最濃"
+  m_new_tab_pos: "釘選的分頁一律在最上方，新分頁會排在它們後面。"
+  m_motion: "Windows 設定的「動畫效果」關閉時，Locus 也不會播放動畫。"
+  m_auto_plan: "單句 SELECT 執行完後，在背景跑一般 EXPLAIN，不會用 ANALYZE，所以不會重跑查詢。"
+  par_n: "執行前會詢問 %{n} 個值（有底色的部分）。"
+  par_none: "不會詢問，整句照原樣送出。"
+  gd_normal: "一般連線"
+  gd_prod: "Production 連線"
+  gd_open: "開啟時"
+  gd_rw: "可讀寫"
+  gd_ro: "唯讀，需先解鎖"
+  gd_write: "寫入前"
+  gd_ask: "先確認"
+  gd_run: "直接執行"
+  gd_always: "一律確認"
+  gd_tx: "新的查詢分頁"
+  gd_auto: "自動認可"
+  gd_manual: "手動認可或復原"
+  gd_idle: "交易閒置"
+  gd_idle_n: "%{n} 分鐘後警告"
+  gd_idle_0: "不警告"
+  m_param_at: "也將 @name 視為參數。MySQL / MariaDB 與 SQL Server：同一份指令碼用 SET @x =、@x :=、INTO @x、DECLARE @x 設定或宣告的 @name 仍是工作階段變數。PostgreSQL：只有 @ 後面緊接名稱才算，運算子「@ x」不算。Oracle：行首的 @檔案 是指令碼呼叫。SQLite 一律把 @name 視為參數。"
+  m_param_dollar: "也將 $name 視為參數。PostgreSQL 的 $1 與 $tag$ 引號維持原意。SQLite 一律把 $name 視為參數。"
+  m_param_anon: "? 視為參數（MySQL、SQLite、SQL Server）。PostgreSQL 的 ? 是運算子，不算參數。"
 pal:
   act_history: 開啟查詢紀錄
   placeholder: "搜尋…   > 指令   @ 分頁   # 資料表   ! 歷史   $ 連線"
   s_all: 全部
   s_commands: 指令
   s_tabs: 分頁
+  s_spaces: "空間"
   s_objects: 資料表
   s_history: 歷史
   s_connections: 連線
   g_recent: 最近使用
   g_commands: 指令
   g_tabs: 已開啟分頁
+  g_spaces: "空間"
   g_tables: 資料表
   g_views: 檢視表
   g_schemas: Schema
@@ -886,7 +966,7 @@ t0:
 
 t3:
   pal_placeholder: "搜尋…"
-  d_translucency: "只有側邊欄與標題列會在選用視窗材質時變得更透明；編輯器、結果與頁面維持不透明。第一項為預設，越往右越能看到視窗後方。"
+  d_translucency: "編輯器與頁面維持不透明。"
 
 t2:
   editor_placeholder: "輸入 SQL…"
@@ -1147,7 +1227,7 @@ txn:
   setting_prod_manual: Production 分頁以手動模式開始
   setting_prod_manual_note: Production 連線的查詢分頁會在交易中執行，由你自行認可或復原。
   setting_idle: 閒置交易警告
-  setting_idle_note: 手動交易在這段時間內沒有陳述式時發出警告。
+  setting_idle_note: "手動交易閒置這麼久時提醒，所有連線都適用。"
 redis:
   db_index: DB 編號 (0-15)
   err_db: DB 編號必須是 0 到 15 的數字。
@@ -1347,7 +1427,7 @@ qp:
   kind_var: 變數
   kind_param: 參數
   run: 執行
-  one_statement: 參數一次只能搭配一個陳述式。請選取單一陳述式後再執行。
+  one_statement: 參數一次只能搭配一個陳述式。請把游標放在要執行的陳述式裡，再按 Ctrl+Shift+Enter。
   type_tip: "點一下切換類型：文字、數字、日期、NULL"
   not_number: 不是數字
   t_text: 文字
@@ -1538,8 +1618,8 @@ upd:
   dismiss: "略過"
   check_now: "立即檢查"
   hint: "Locus %{v} 可更新"
-  hint_tip: "有新版本：開啟「設定 › 關於」"
-  toast: "Locus %{v} 已推出：請至「設定 › 關於」查看。"
+  hint_tip: "有新版本：開啟「設定 › 關於與更新」"
+  toast: "Locus %{v} 已推出：請至「設定 › 關於與更新」查看。"
   auto_download: "自動下載更新"
   auto_download_note: "在背景下載新版本並檢查簽章；只有在你選擇「重新啟動並更新」時才會安裝。"
   beta: "接收測試版 (Beta)"
@@ -1555,7 +1635,7 @@ upd:
   restart: "重新啟動並更新"
   release_page: "發行頁面"
   hint_ready: "重新啟動以更新到 Locus %{v}"
-  toast_ready: "Locus %{v} 已準備好：重新啟動即可更新（設定 › 關於）。"
+  toast_ready: "Locus %{v} 已準備好：重新啟動即可更新（設定 › 關於與更新）。"
   not_ready: "更新尚未下載完成。"
   cannot_write: "Locus 無法在這個資料夾中取代自己（%{msg}）。請從發行頁面下載新版本。"
   updated: "已更新到 Locus %{v}。"

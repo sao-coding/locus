@@ -107,11 +107,11 @@ impl SettingsPage {
         let btn_id = ElementId::NamedChild(Arc::new(id.clone()), "edit".into());
         h_flex()
             .id(id)
+            .w_full()
             .gap(px(S5))
-            .py(px(S5))
+            .px(px(S6))
+            .py(px(S4))
             .items_center()
-            .border_b_1()
-            .border_color(t.ln)
             .child(lead)
             .child(
                 v_flex()
@@ -149,12 +149,13 @@ impl SettingsPage {
                     .label(t!("sp.m_edit").into_owned())
                     .on_click(on_edit),
             )
+            .test_support()
             .into_any_element()
     }
 
-    /// Rows of Settings › Spaces, filtered by the search text.
-    pub(super) fn spaces_rows(&self, q: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut rows = Vec::new();
+    /// Settings › Spaces.
+    pub(super) fn spaces_sections(&self, show: Show, cx: &mut Context<Self>) -> Vec<Section> {
+        let mut out = Section::new("");
         let cat = Self::cat_name(Cat::Spaces);
         for s in self.space_rows_data(cx) {
             let mut sub = t!(
@@ -166,7 +167,7 @@ impl SettingsPage {
             if let Some(f) = &s.folder {
                 sub.push_str(&t!("sp.m_space_git", path = f.clone()));
             }
-            if !q.is_empty() && !matches_query(&format!("{} {sub} {cat}", s.name), q) {
+            if !show.has(&format!("{} {sub} {cat}", s.name)) {
                 continue;
             }
             let dot = div()
@@ -181,7 +182,7 @@ impl SettingsPage {
                     id.clone(),
                 )))
             });
-            rows.push(Self::manage_row(
+            out.rows.push(Self::manage_row(
                 ElementId::Name(format!("mspace-{}", s.id).into()),
                 dot,
                 s.name,
@@ -191,10 +192,9 @@ impl SettingsPage {
                 cx,
             ));
         }
-        if q.is_empty() || matches_query(&format!("{} {cat}", t!("sp.m_new_space")), q) {
-            rows.push(
+        if show.has(&format!("{} {cat}", t!("sp.m_new_space"))) {
+            out.foot = Some(
                 h_flex()
-                    .pt(px(S5))
                     .child(
                         btn::secondary("mspace-new")
                             .label(t!("sp.m_new_space").into_owned())
@@ -205,34 +205,25 @@ impl SettingsPage {
                     .into_any_element(),
             );
         }
-        rows
+        (out.len() > 0).then_some(out).into_iter().collect()
     }
 
-    /// Rows of Settings › Connections, filtered by the search text.
-    pub(super) fn conns_rows(&self, q: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let t = crate::shell::theme::tokens(cx);
+    /// Settings › Connections.
+    pub(super) fn conns_sections(&self, show: Show, cx: &mut Context<Self>) -> Vec<Section> {
         let cat = Self::cat_name(Cat::Connections);
         let all = self.conn_rows_data(cx);
-        let mut rows = Vec::new();
-        if q.is_empty() {
-            rows.push(
-                div()
-                    .pb(px(S3))
-                    .text_size(text_rem(TX_SM))
-                    .text_color(t.tx3)
-                    .child(t!("sp.m_all_conns", n = all.len().to_string()).into_owned())
-                    .into_any_element(),
-            );
-        }
+        let mut out = Section::new(if show == Show::Page {
+            t!("sp.m_all_conns", n = all.len().to_string()).into_owned()
+        } else {
+            String::new()
+        });
         let sep = t!("sp.m_list_sep").into_owned();
         for c in all {
             let mut sub = c.place.clone();
             if !c.spaces.is_empty() {
                 sub.push_str(&t!("sp.m_used_in", spaces = c.spaces.join(&sep)));
             }
-            if !q.is_empty()
-                && !matches_query(&format!("{} {sub} {} {cat}", c.name, c.env.badge()), q)
-            {
+            if !show.has(&format!("{} {sub} {} {cat}", c.name, c.env.badge())) {
                 continue;
             }
             let (ebg, efg) = crate::shell::theme::env_colors(c.env, cx);
@@ -253,7 +244,7 @@ impl SettingsPage {
                     id.clone(),
                 )))
             });
-            rows.push(Self::manage_row(
+            out.rows.push(Self::manage_row(
                 ElementId::Name(format!("mconn-{}", c.id).into()),
                 c.badge,
                 c.name,
@@ -269,7 +260,7 @@ impl SettingsPage {
             t!("sp.m_import"),
             t!("sp.m_export")
         );
-        if q.is_empty() || matches_query(&footer_hay, q) {
+        if show.has(&footer_hay) {
             let me = cx.entity().downgrade();
             let import = btn::secondary("mconn-import")
                 .label(t!("sp.m_import").into_owned())
@@ -295,9 +286,8 @@ impl SettingsPage {
                         ),
                     )
                 });
-            rows.push(
+            out.foot = Some(
                 h_flex()
-                    .pt(px(S5))
                     .gap(px(S4))
                     .items_center()
                     .flex_wrap()
@@ -319,6 +309,6 @@ impl SettingsPage {
                     .into_any_element(),
             );
         }
-        rows
+        (out.len() > 0).then_some(out).into_iter().collect()
     }
 }

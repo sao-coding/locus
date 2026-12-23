@@ -455,12 +455,12 @@ impl Locus {
             let active = i == self.active_space;
             let more = (i == lo && lo > 0) || (i + 1 == hi && hi < n);
             let col = sp.accent(cx);
-            let label = t!(
-                "space.switch_tip",
-                name = sp.name.clone(),
-                n = (i + 1).to_string()
-            )
-            .into_owned();
+            let keys = crate::shell::keymap::space_keys(i, cx);
+            let label = if keys.is_empty() {
+                sp.name.clone()
+            } else {
+                t!("space.switch_tip", name = sp.name.clone(), keys = keys).into_owned()
+            };
             let size = if active {
                 8.
             } else if more {
