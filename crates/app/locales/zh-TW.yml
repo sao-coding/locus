@@ -249,6 +249,8 @@ conn:
   database: 預設資料庫（選填）
   kind: 資料庫類型
   service: 服務名稱（Service name，例如 ORCLPDB1）
+  program: 程式名稱（選填）
+  program_note: "作為此連線回報的程式名稱（v$session.program）送出。當伺服器只允許特定用戶端程式時，請填入 Oracle 登入觸發器允許的名稱，例如 sqlplus.exe。"
   tls: 加密（TLS）
   tls_required: 必須加密（驗證伺服器憑證）
   tls_unverified: 加密但不驗證憑證
@@ -1207,6 +1209,8 @@ txn:
   note_lost: 連線中斷，伺服器已復原進行中的交易。
   note_server_rollback: 伺服器已復原整個交易（例如死結、SQL Server 無法轉換的值，或 SQLite 中斷的變更）。
   note_aborted: "PostgreSQL：有陳述式失敗，交易已中止，只能復原。"
+  note_script_rolled_back: 指令碼執行失敗，其交易已復原。
+  note_left_open: 指令碼的交易尚未結束，請在編輯器上方認可或復原。
   note_statement_undone: 伺服器只撤銷了該陳述式，交易仍在進行中。
   note_ddl: DDL 已認可交易，下一個變更會開始新的交易。
   note_typed: 交易已由指令碼中的 COMMIT / ROLLBACK 結束。
@@ -1804,6 +1808,12 @@ git:
   unstage: 取消暫存
   unstage_all: 全部取消暫存
 
+locate:
+  act: "開啟游標處的物件（Oracle）"
+  no_name: "請先把游標放在物件名稱上。"
+  oracle_only: "目前只有 Oracle 連線能用這個方式開啟物件。"
+  not_found: "找不到 %{name}，或這個帳號沒有權限查看。"
+  error: "無法查詢 %{name}：%{msg}"
 rename:
   menu: "重新命名…"
   act: "重新命名選取的資料表或檢視表"

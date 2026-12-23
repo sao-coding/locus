@@ -249,6 +249,8 @@ conn:
   database: 默认数据库（选填）
   kind: 数据库类型
   service: 服务名（Service name，例如 ORCLPDB1）
+  program: 程序名称（选填）
+  program_note: "作为此连接上报的程序名称（v$session.program）发送。当服务器只允许特定客户端程序时，请填入 Oracle 登录触发器允许的名称，例如 sqlplus.exe。"
   tls: 加密（TLS）
   tls_required: 必须加密（校验服务器证书）
   tls_unverified: 加密但不校验证书
@@ -1207,6 +1209,8 @@ txn:
   note_lost: 连接中断，服务器已回滚进行中的事务。
   note_server_rollback: 服务器已回滚整个事务（例如死锁、SQL Server 无法转换的值，或 SQLite 中断的更改）。
   note_aborted: "PostgreSQL：有语句失败，事务已中止，只能回滚。"
+  note_script_rolled_back: 脚本执行失败，其事务已回滚。
+  note_left_open: 脚本的事务尚未结束，请在编辑器上方提交或回滚。
   note_statement_undone: 服务器只撤销了该语句，事务仍在进行中。
   note_ddl: DDL 已提交事务，下一个更改会开始新的事务。
   note_typed: 事务已由脚本中的 COMMIT / ROLLBACK 结束。
@@ -1804,6 +1808,12 @@ git:
   unstage: 取消暂存
   unstage_all: 全部取消暂存
 
+locate:
+  act: "打开光标处的对象（Oracle）"
+  no_name: "请先把光标放在对象名称上。"
+  oracle_only: "目前只有 Oracle 连接能用这种方式打开对象。"
+  not_found: "找不到 %{name}，或此账号没有权限查看。"
+  error: "无法查询 %{name}：%{msg}"
 rename:
   menu: "重命名…"
   act: "重命名选中的数据表或视图"

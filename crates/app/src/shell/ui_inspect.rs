@@ -218,23 +218,18 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
                 ));
             }
         }
-        let in_virtual_list = n.path[p.path.len()..]
-            .iter()
-            .any(|seg| seg == "virtual-list");
+        // What a scroll area holds may be taller than the area.
+        let scrolls = p.path.last().is_some_and(|seg| seg == "conn-page")
+            || n.path[p.path.len()..]
+                .iter()
+                .any(|seg| seg == "virtual-list");
         let out = [
             ("left", f(pb.left() - nb.left())),
-            (
-                "top",
-                if in_virtual_list {
-                    0.0
-                } else {
-                    f(pb.top() - nb.top())
-                },
-            ),
+            ("top", if scrolls { 0.0 } else { f(pb.top() - nb.top()) }),
             ("right", f(nb.right() - pb.right())),
             (
                 "bottom",
-                if in_virtual_list {
+                if scrolls {
                     0.0
                 } else {
                     f(nb.bottom() - pb.bottom())
@@ -1357,6 +1352,89 @@ mod tests {
     /// Connection dialog, Appearance page: icon cells are 40 x 40 with a 6 px gap, wrap
     /// into rows that share their left edge inside the picker, and the engine logos are
     /// offered next to the component icons.
+    /// The tallest page in a low window: the fields scroll, the title and the buttons do not.
+    #[gpui_kit::test]
+    fn a_low_window_keeps_the_connection_forms_buttons(cx: &mut TestAppContext) {
+        for height in [760., 600., 420.] {
+            let (h, view) = locus(
+                cx,
+                1300.,
+                vec![sqlite("d1", "demo", Env::Dev)],
+                &["d1"],
+                None,
+            );
+            cx.simulate_window_resize(h, gpui_kit::size(px(1300.), px(height)));
+            in_window(cx, h, |window, cx| {
+                view.update(cx, |l, cx| l.open_form(None, window, cx));
+            });
+            crate::shell::ui_tests::frame(cx, h);
+            in_window(cx, h, |w, cx| w.click(("engine", 2usize), cx));
+            for _ in 0..2 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+            in_window(cx, h, |w, _| {
+                let name = format!("conn-form-oracle-{height}");
+                dump_to_file(w, &name);
+                let (surface, form) = (bounds(w, "surface"), bounds(w, "conn-form"));
+                let (header, footer) = (bounds(w, "conn-header"), bounds(w, "conn-footer"));
+                assert!(surface.bottom() <= px(height), "{name}: {surface:?}");
+                assert!(
+                    form.bottom() <= surface.bottom(),
+                    "{name}: {form:?} in {surface:?}"
+                );
+                assert!(
+                    footer.bottom() <= surface.bottom(),
+                    "{name}: {footer:?} in {surface:?}"
+                );
+                assert!(
+                    header.top() >= surface.top(),
+                    "{name}: {header:?} in {surface:?}"
+                );
+                let page = bounds(w, "conn-page");
+                assert!(page.size.height > px(60.), "{name}: {page:?}");
+                assert!(
+                    page.bottom() <= footer.top(),
+                    "{name}: {page:?} over {footer:?}"
+                );
+                assert_clean(w, &name);
+            });
+        }
+    }
+
+    #[gpui_kit::test]
+    fn oracle_connection_form_program_field_aligns_with_the_others(cx: &mut TestAppContext) {
+        // Oracle is the only engine with the "Program name" field; it must line
+        // up in the same column as the other inputs. SPECS order puts Oracle at 2.
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |w, cx| w.click("add-conn", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, cx| w.click(("engine", 2usize), cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "conn-form-oracle-general");
+            assert_clean(w, "conn-form-oracle-general");
+            let host = bounds(w, "conn-host");
+            let user = bounds(w, "conn-user");
+            let database = bounds(w, "conn-database");
+            let program = bounds(w, "conn-program");
+            assert_left_aligned(
+                &[
+                    ("host", host),
+                    ("user", user),
+                    ("database", database),
+                    ("program", program),
+                ],
+                0.5,
+            );
+        });
+    }
+
     #[gpui_kit::test]
     fn appearance_icon_picker_cells_are_40_px_in_aligned_rows(cx: &mut TestAppContext) {
         use crate::connections::form::{CONN_DB_ICONS, CONN_ICONS};
@@ -1943,6 +2021,7 @@ mod tests {
             database: Some("shop".into()),
             tls: Default::default(),
             allow_legacy_certs: false,
+            program: None,
             color: None,
             icon: None,
             env: Env::Dev,

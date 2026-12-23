@@ -241,6 +241,8 @@ conn:
   database: デフォルトのデータベース（任意）
   kind: データベースの種類
   service: サービス名（例：ORCLPDB1）
+  program: プログラム名（任意）
+  program_note: "この接続が報告するプログラム名（v$session.program）として送信します。サーバーが特定のクライアントプログラムのみ許可している場合に、Oracle のログオントリガーが許可する名前（sqlplus.exe など）を設定してください。"
   tls: 暗号化 (TLS)
   tls_required: 必須（サーバー証明書を検証する）
   tls_unverified: 証明書を検証せずに暗号化する
@@ -1206,6 +1208,8 @@ txn:
   note_lost: 接続が失われました。サーバーが開いていたトランザクションをロールバックしました。
   note_server_rollback: サーバーがトランザクション全体をロールバックしました（デッドロック、SQL Server で変換できない値、SQLite で変更が中断された場合など）。
   note_aborted: "PostgreSQL：文が失敗したため、トランザクションは中止されました。ロールバックのみ可能です。"
+  note_script_rolled_back: スクリプトが失敗したため、そのトランザクションをロールバックしました。
+  note_left_open: スクリプトのトランザクションが開いたままです。エディター上部のバーでコミットまたはロールバックしてください。
   note_statement_undone: サーバーはその文だけを取り消しました。トランザクションは開いたままです。
   note_ddl: DDL がトランザクションをコミットしました。次の変更から新しいトランザクションが始まります。
   note_typed: スクリプト内の COMMIT / ROLLBACK でトランザクションが終了しました。
@@ -1803,6 +1807,12 @@ git:
   unstage: ステージ解除
   unstage_all: すべてステージ解除
 
+locate:
+  act: "カーソル位置のオブジェクトを開く（Oracle）"
+  no_name: "先にオブジェクト名の上にカーソルを置いてください。"
+  oracle_only: "この方法でオブジェクトを開けるのは、現在 Oracle 接続だけです。"
+  not_found: "%{name} が見つからないか、このアカウントに参照権限がありません。"
+  error: "%{name} を検索できませんでした：%{msg}"
 rename:
   menu: "名前を変更…"
   act: "選択したテーブルまたはビューの名前を変更"
