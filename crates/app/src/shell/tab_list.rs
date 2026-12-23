@@ -1,9 +1,13 @@
 //! Sidebar: tab rows, split-group row, the dragged-tab ghost.
 use super::*;
+use crate::shell::tab_groups::prod_tag;
 use crate::ui::{input, motion};
 
 // Width of the dragged-tab ghost (matches the default sidebar row).
 const W_TAB_GHOST: f32 = 232.0;
+
+/// Left edge of the line beside the panes of a split: under the middle of the row's icon.
+const SPLIT_LINE_X: f32 = scale::S4 + 6.;
 
 /// Dragged tab row (reorder in the list).
 #[derive(Clone)]
@@ -13,6 +17,17 @@ pub(crate) struct TabDrag {
     /// Connection name and marker colour, so the ghost looks like the tab row.
     pub(crate) conn: Option<SharedString>,
     pub(crate) marker: Hsla,
+    pub(crate) conn_id: Option<String>,
+    /// Pinned or in a split: dropped on any row it leaves that.
+    pub(crate) free: bool,
+}
+
+impl TabDrag {
+    /// Whether the tab can be put at a row of connection group `to` (`None` = the row is in
+    /// none). A group is a connection: a tab dropped into another one would go back to its own.
+    pub(crate) fn fits(&self, to: Option<&str>) -> bool {
+        self.free || to.is_none_or(|to| to == self.conn_id.as_deref().unwrap_or_default())
+    }
 }
 
 impl Render for TabDrag {
@@ -118,17 +133,31 @@ impl Locus {
             title: title.clone().into(),
             conn: conn.as_ref().map(|c| c.name.clone().into()),
             marker,
+            conn_id: tr.conn_id.clone(),
+            free: tr.pinned,
         };
         let target = id.clone();
+        let grouped = self.tabs_grouped(cx);
+        let to = (grouped && !tr.pinned).then(|| tr.conn_id.clone().unwrap_or_default());
+        let to2 = to.clone();
         row = row
             .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-            .drag_over::<TabDrag>(move |s, _, _, cx| {
-                s.border_t_2().border_color(cx.theme().primary)
-            })
+            .child(drop_line(to))
             .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
-                this.move_tab_before(&d.id, &target, cx)
+                if d.fits(to2.as_deref()) {
+                    this.move_tab_before(&d.id, &target, cx)
+                }
             }));
-        let icon = tab_icon(busy, failed, focused, kind, col, cx);
+        // The glyph says what the tab is, its colour which connection it is on, unless the
+        // header above and the line below it do.
+        let under_head = grouped && !collapsed;
+        let tint = match &conn {
+            _ if under_head => t.tx3,
+            Some(_) => marker,
+            None if focused => col,
+            None => kind.color(cx),
+        };
+        let icon = tab_icon(busy, failed, kind, tint, cx);
         if collapsed {
             return row
                 .size(px(scale::H_ROW))
@@ -159,18 +188,7 @@ impl Locus {
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
         let row_el = row
-            .when(prod, |r| {
-                r.child(
-                    div()
-                        .absolute()
-                        .left(px(-4.))
-                        .top(px(9.))
-                        .bottom(px(9.))
-                        .w(px(2.))
-                        .rounded(px(2.))
-                        .bg(t.red),
-                )
-            })
+            .when(conn.is_some() && !under_head, |r| r.child(edge_bar(marker)))
             .child(
                 h_flex()
                     .flex_1()
@@ -179,9 +197,17 @@ impl Locus {
                     .pl(px(scale::S4))
                     .gap(px(scale::S4))
                     .items_center()
-                    .child(div().flex_none().child(icon))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("tab-icon-{id}")))
+                            .test_support()
+                            .flex_none()
+                            .child(icon),
+                    )
                     .child(div().flex_1().min_w_0().child(label)),
             )
+            // The header above says it otherwise.
+            .when(prod && !under_head, |r| r.child(prod_tag(cx)))
             .children(self.git_tab_marker(tab, cx))
             .child(close);
         let menu = self.tab_context_menu(&id, me, cx);
@@ -331,7 +357,15 @@ impl Locus {
             .tab(&focus_id, cx)
             .map(|x| x.read(cx).display_title(cx))
             .unwrap_or_default();
-        let prod = self.group_has_prod(&g.panes, cx);
+        let to = self
+            .tabs_grouped(cx)
+            .then(|| self.split_conn(&g.panes, cx).unwrap_or_default());
+        // Unless the header above says it.
+        let prod = self.group_has_prod(&g.panes, cx)
+            && !to.as_ref().is_some_and(|c| {
+                let mut conns = self.conns.iter();
+                conns.any(|x| x.id == *c && x.env == locus_core::connection::store::Env::Prod)
+            });
         let n = g.panes.len();
         // SP2: the group row shows that its focused pane is maximised.
         let zoomed = on && s.zoomed();
@@ -377,18 +411,6 @@ impl Locus {
                 }
             }))
             .on_click(cx.listener(move |this, _, window, cx| this.show_tab(&f1, window, cx)))
-            .when(prod, |r| {
-                r.child(
-                    div()
-                        .absolute()
-                        .left(px(-4.))
-                        .top(px(9.))
-                        .bottom(px(9.))
-                        .w(px(2.))
-                        .rounded(px(2.))
-                        .bg(t.red),
-                )
-            })
             .child(
                 h_flex()
                     .flex_1()
@@ -404,6 +426,7 @@ impl Locus {
                     )
                     .child(group_label(name, on, zoomed, n, segs, cx)),
             )
+            .when(prod, |r| r.child(prod_tag(cx)))
             .child(
                 btn::icon(
                     SharedString::from(format!("grp-open-{gid}")),
@@ -428,7 +451,7 @@ impl Locus {
                 }),
             )
             .context_menu(Self::group_menu(me, gid_s, focus_id, open));
-        self.group_pane_rows(header, &g.panes, (on, &cur, open), cx)
+        self.group_pane_rows(header, &g.panes, (on, &cur, open), to, cx)
     }
 
     /// Does any pane of the group belong to a Production connection?
@@ -509,6 +532,7 @@ impl Locus {
         header: impl IntoElement,
         panes: &[String],
         (on, cur, open): (bool, &String, bool),
+        to: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -516,6 +540,16 @@ impl Locus {
         let col = s.accent(cx);
         let me = cx.entity().downgrade();
         let mut rows = v_flex().mb(px(1.)).child(header);
+        let mut inside = v_flex().relative().child(
+            // Ties the panes to the row above, from under its icon.
+            div()
+                .absolute()
+                .left(px(SPLIT_LINE_X))
+                .top_0()
+                .bottom(px(scale::S3))
+                .w(px(1.))
+                .bg(t.ln2),
+        );
         if open {
             for (ix, id) in panes.iter().enumerate() {
                 let Some(tab) = s.tab(id, cx) else { continue };
@@ -538,9 +572,12 @@ impl Locus {
                     title: title.clone().into(),
                     conn: conn.as_ref().map(|c| c.name.clone().into()),
                     marker,
+                    conn_id: tr.conn_id.clone(),
+                    free: true,
                 };
+                let (to, to2) = (to.clone(), to.clone());
                 let (i1, i2, i3, i4) = (id.clone(), id.clone(), id.clone(), id.clone());
-                rows = rows.child(
+                inside = inside.child(
                     h_flex()
                         .id(("seg", ix))
                         .relative()
@@ -554,17 +591,18 @@ impl Locus {
                         .hover(|st| st.bg(t.hv))
                         .tooltip(tip(t!("split2.drag_out").into_owned()))
                         .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-                        .drag_over::<TabDrag>(move |s, _, _, cx| {
-                            s.border_t_2().border_color(cx.theme().primary)
-                        })
+                        .child(drop_line(to))
                         .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
-                            this.move_tab_before(&d.id, &i3, cx)
+                            if d.fits(to2.as_deref()) {
+                                this.move_tab_before(&d.id, &i3, cx)
+                            }
                         }))
                         .when(focused, |d| {
                             d.child(
                                 div()
                                     .absolute()
-                                    .left(px(18.))
+                                    // On the line, which is 1 px wide.
+                                    .left(px(SPLIT_LINE_X - 1.))
                                     .top(px(8.))
                                     .w(px(3.))
                                     .h(px(10.))
@@ -580,13 +618,20 @@ impl Locus {
                         } else {
                             kind_icon(kind)
                                 .size(px(13.))
-                                .text_color(if focused { col } else { kind.color(cx) })
+                                .text_color(match &conn {
+                                    Some(_) => marker,
+                                    None if focused => col,
+                                    None => kind.color(cx),
+                                })
                                 .into_any_element()
                         })
                         .child(
+                            // The title comes first; the connection gets the room it leaves.
                             div()
-                                .flex_1()
-                                .min_w_0()
+                                .map(|d| match &conn {
+                                    Some(_) => d.flex_none().max_w(relative(0.6)),
+                                    None => d.flex_1().min_w_0(),
+                                })
                                 .truncate()
                                 .text_size(scale::text_rem(scale::TX_SM))
                                 .text_color(if focused { t.tx1 } else { t.tx3 })
@@ -594,7 +639,10 @@ impl Locus {
                         )
                         .children(conn.map(|c| {
                             div()
-                                .flex_none()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_right()
                                 .text_size(scale::text_rem(scale::TX_SM))
                                 .text_color(t.tx4)
                                 .child(c.name)
@@ -614,6 +662,7 @@ impl Locus {
                         .context_menu(self.tab_context_menu(&i4, me.clone(), cx)),
                 );
             }
+            rows = rows.child(inside);
         }
         rows.into_any_element()
     }
@@ -623,9 +672,8 @@ impl Locus {
 fn tab_icon(
     busy: bool,
     failed: bool,
-    focused: bool,
     kind: crate::shell::theme::TabKind,
-    col: Hsla,
+    tint: Hsla,
     cx: &App,
 ) -> AnyElement {
     let t = crate::shell::theme::tokens(cx);
@@ -642,9 +690,39 @@ fn tab_icon(
     } else {
         kind_icon(kind)
             .size(px(14.))
-            .text_color(if focused { col } else { kind.color(cx) })
+            .text_color(tint)
             .into_any_element()
     }
+}
+
+/// The straight line in the gap above a row while a tab that fits there is dragged over it. Laid
+/// over the row, not its border: that would bend round the row's corners and move its content.
+fn drop_line(to: Option<String>) -> Div {
+    div()
+        .absolute()
+        .top(px(-1.))
+        .bottom_0()
+        .left_0()
+        .right_0()
+        .drag_over::<TabDrag>(move |s, d, _, cx| {
+            if d.fits(to.as_deref()) {
+                s.border_t_2().border_color(cx.theme().primary)
+            } else {
+                s
+            }
+        })
+}
+
+/// Coloured bar in the margin left of a sidebar row.
+pub(crate) fn edge_bar(color: Hsla) -> Div {
+    div()
+        .absolute()
+        .left(px(-5.))
+        .top(px(7.))
+        .bottom(px(7.))
+        .w(px(3.))
+        .rounded(px(2.))
+        .bg(color)
 }
 
 /// Name with the pane count badge, and below it the group size (focused) or one bar per pane.

@@ -22,6 +22,7 @@ pub(crate) mod space_ops;
 pub(crate) mod space_popover;
 pub(crate) mod statusbar;
 pub(crate) mod style;
+pub(crate) mod tab_groups;
 pub(crate) mod tab_list;
 pub(crate) mod tab_menu;
 pub(crate) mod tabs;
@@ -94,6 +95,8 @@ pub struct Space {
     pub view: SidebarView,
     /// Bound folder of .sql files (new files are saved there by default).
     pub folder: Option<String>,
+    /// The tab in front, with its connection group, when the sidebar was last drawn.
+    pub(crate) seen_front: Option<(String, Option<String>)>,
 }
 
 impl Space {
@@ -215,6 +218,12 @@ pub struct Locus {
     /// Tab filter field (shown while the filter toggle is on) and its text.
     pub(crate) tab_search: Option<(Entity<InputState>, Subscription)>,
     pub(crate) tab_search_text: String,
+    /// Sidebar tab list grouped by connection (saved in spaces.json).
+    pub(crate) tabs_by_conn: bool,
+    /// Folded connection groups of the tab list (connection id, `""` = no connection).
+    pub(crate) folded_tab_groups: std::collections::BTreeSet<String>,
+    /// Automatic hue (degrees) of the connections without a chosen colour (saved in spaces.json).
+    pub(crate) conn_hues: std::collections::BTreeMap<String, f32>,
     /// Right-hand panel next to the panes.
     pub(crate) right_panel: Option<RightPanel>,
     pub(crate) schema_search: Entity<InputState>,
@@ -226,13 +235,6 @@ pub struct Locus {
     /// `diagram/ui.rs`), so its tools can drop labels when it gets narrow.
     pub(crate) card_head_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub(crate) _subs: Vec<Subscription>,
-}
-
-pub(crate) fn conn_hue(id: &str) -> f32 {
-    let h = id
-        .bytes()
-        .fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
-    (h % 360) as f32 / 360.0
 }
 
 /// `LOCUS_KEYLOG=<file>` (dev builds only): appends each keystroke, passwords
@@ -429,6 +431,9 @@ impl Locus {
             toasts: toast::init(cx),
             tab_search: None,
             tab_search_text: String::new(),
+            tabs_by_conn: file.tabs_by_conn,
+            folded_tab_groups: file.folded_tab_groups.iter().cloned().collect(),
+            conn_hues: file.conn_hues.clone(),
             right_panel: file
                 .right_panel
                 .filter(|p| crate::panels::is_registered(*p)),
@@ -447,10 +452,17 @@ impl Locus {
             let space = this.build_space(sd, window, cx);
             this.spaces.push(space);
         }
-        this.active_space = file.active_space.min(this.spaces.len() - 1);
+        let active = file.active_space.min(this.spaces.len() - 1);
+        this.active_space = active;
         for i in 0..this.spaces.len() {
             this.sync_space_conns(i, cx);
         }
+        // The tabs in front count as seen, so groups saved folded stay folded.
+        for i in 0..this.spaces.len() {
+            this.active_space = i;
+            this.space_mut().seen_front = Some(this.front_tab(cx));
+        }
+        this.active_space = active;
         this.sync_git(cx);
         this.join_windows(window, cx);
         this
@@ -518,6 +530,7 @@ impl Locus {
             focused: sd.focused_pane,
             view: sd.view,
             folder: sd.folder.clone(),
+            seen_front: None,
         };
         if space.panes().len() < 2 {
             // A lone tab that belongs to a group opens the whole group.
@@ -623,6 +636,9 @@ impl Locus {
             }
             crate::connections::objects::ObjectsEvent::OpenConnDiagram(id) => {
                 this.open_conn_diagram(id.clone(), window, cx)
+            }
+            crate::connections::objects::ObjectsEvent::NewQuery(id) => {
+                this.new_tab_on(Some(id.clone()), window, cx)
             }
             crate::connections::objects::ObjectsEvent::OpenDiagram { conn_id, schema } => {
                 this.open_diagram(conn_id.clone(), schema.clone(), window, cx)

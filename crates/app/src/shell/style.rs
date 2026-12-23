@@ -17,14 +17,6 @@ thread_local! {
     pub(crate) static SPACE_APPEARANCE: Cell<u8> = const { Cell::new(0) };
 }
 
-pub(crate) fn space_color(hue: f32, cx: &App) -> Hsla {
-    if cx.theme().is_dark() {
-        hsla(hue, 0.45, 0.50, 1.0)
-    } else {
-        hsla(hue, 0.6, 0.48, 1.0)
-    }
-}
-
 /// `a` mixed toward `b` by `w` (0..1), in RGB.
 pub(crate) fn mix(a: Hsla, b: Hsla, w: f32) -> Hsla {
     let (x, y) = (Rgba::from(a), Rgba::from(b));
@@ -226,7 +218,7 @@ impl Default for Look {
     }
 }
 
-/// A key colour as drawn in the current light / dark theme (`space_color` for a hue-only Space).
+/// A key colour as drawn in the current light / dark theme.
 pub(crate) fn tint_color(c: locus_core::workspace::space_theme::SpaceColor, cx: &App) -> Hsla {
     let (h, s, l) = locus_core::workspace::space_theme::tint_hsl(c, cx.theme().is_dark());
     hsla(h, s, l, 1.0)
