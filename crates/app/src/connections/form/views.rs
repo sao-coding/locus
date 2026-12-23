@@ -154,9 +154,15 @@ impl ConnForm {
                     .text_color(t.tx4)
                     .child(
                         if self.has_password {
-                            t!("conn.password_note_keep")
+                            t!(
+                                "conn.password_note_keep",
+                                store = crate::connections::store_name()
+                            )
                         } else {
-                            t!("conn.password_note")
+                            t!(
+                                "conn.password_note",
+                                store = crate::connections::store_name()
+                            )
                         }
                         .to_string(),
                     ),

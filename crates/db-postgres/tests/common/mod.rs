@@ -6,16 +6,25 @@
 
 use db_core::{ConnectOptions, Driver, Outcome, QueryEvent, QueryHandle, QueryOptions, TlsMode};
 use db_postgres::PgDriver;
-use std::ptr::null_mut;
 use std::time::Duration;
-use windows_sys::Win32::Security::Credentials::{
-    CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW,
-};
 
 fn password() -> Option<String> {
-    if let Ok(p) = std::env::var("PG_TEST_PASSWORD") {
-        return Some(p);
-    }
+    std::env::var("PG_TEST_PASSWORD")
+        .ok()
+        .or_else(stored_password)
+}
+
+#[cfg(not(windows))]
+fn stored_password() -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+fn stored_password() -> Option<String> {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Security::Credentials::{
+        CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW,
+    };
     let target: Vec<u16> = "Locus/test/postgres"
         .encode_utf16()
         .chain(std::iter::once(0))

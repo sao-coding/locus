@@ -148,7 +148,7 @@ impl SettingsPage {
         // Token.
         let (l, d) = (
             t!("mcp.token").into_owned(),
-            t!("mcp.token_note").into_owned(),
+            t!("mcp.token_note", store = crate::connections::store_name()).into_owned(),
         );
         if shows(&format!("{l} {d} {cat}")) {
             let shown = if have_token {

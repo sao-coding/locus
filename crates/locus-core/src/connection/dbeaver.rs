@@ -34,10 +34,10 @@ pub struct Found {
     pub credentials_unreadable: bool,
 }
 
-/// DBeaver's default workspace folder: `%APPDATA%\DBeaverData\workspace6\General\.dbeaver`.
+/// DBeaver's default workspace folder: `%APPDATA%\DBeaverData\workspace6\General\.dbeaver`
+/// (`~/.local/share/DBeaverData/...` on Linux).
 pub fn default_dir() -> Option<PathBuf> {
-    let appdata = std::env::var_os("APPDATA")?;
-    let dir = PathBuf::from(appdata)
+    let dir = locus_paths::roaming_base()?
         .join("DBeaverData")
         .join("workspace6")
         .join("General")
@@ -386,7 +386,7 @@ mod tests {
         "sqlite-4": {
           "provider": "sqlite", "driver": "sqlite_jdbc", "name": "",
           "read-only": true,
-          "configuration": { "url": "jdbc:sqlite:C:\\data\\local.db" }
+          "configuration": { "url": "jdbc:sqlite:C:/data/local.db" }
         },
         "clickhouse-5": {
           "provider": "clickhouse", "driver": "clickhouse", "name": "Warehouse",
@@ -455,7 +455,7 @@ mod tests {
 
         let lite = by_name(&f, "local.db");
         assert_eq!(lite.conn.kind, DbKind::Sqlite);
-        assert_eq!(lite.conn.database.as_deref(), Some("C:\\data\\local.db"));
+        assert_eq!(lite.conn.database.as_deref(), Some("C:/data/local.db"));
         assert!(lite.conn.read_only);
         assert!(lite.conn.host.is_empty() && lite.conn.port == 0);
 

@@ -69,6 +69,18 @@ async fn exec(d: &dyn Driver, sql: &str) {
     }
 }
 
+#[cfg(not(windows))]
+fn working_set() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").expect("read /proc/self/status");
+    let kb = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))
+        .and_then(|v| v.trim().strip_suffix("kB"))
+        .expect("VmRSS line");
+    kb.trim().parse::<u64>().expect("VmRSS value") * 1024
+}
+
+#[cfg(windows)]
 fn working_set() -> u64 {
     use windows_sys::Win32::System::ProcessStatus::{
         GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,

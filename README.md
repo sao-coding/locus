@@ -261,7 +261,9 @@ strings. For a security problem, see [SECURITY.md](SECURITY.md) instead of openi
 
 ### Building from source
 
-You need Windows, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
+You need Windows or Linux, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
+Linux support is experimental and has no downloads yet; the packages it needs are listed in
+[CONTRIBUTING.md](CONTRIBUTING.md#linux).
 
 ```powershell
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe

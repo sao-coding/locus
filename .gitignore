@@ -1,6 +1,7 @@
 target/
 target-*/
 *.exe
+sidecar/bin/
 devenv/tools/
 archive/poc/bin/
 archive/poc/**/target/

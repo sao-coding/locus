@@ -175,7 +175,7 @@ impl SshForm {
                             if self.has_secret {
                                 t!("ssh.secret_keep")
                             } else {
-                                t!("ssh.secret_store")
+                                t!("ssh.secret_store", store = crate::connections::store_name())
                             }
                             .to_string(),
                         ),
@@ -183,10 +183,14 @@ impl SshForm {
                 })
                 .when(self.auth == SshAuth::Agent, |v| {
                     v.child(
-                        div()
-                            .text_size(text_rem(TX_SM))
-                            .text_color(t.tx3)
-                            .child(t!("ssh.agent_note").to_string()),
+                        div().text_size(text_rem(TX_SM)).text_color(t.tx3).child(
+                            if cfg!(windows) {
+                                t!("ssh.agent_note")
+                            } else {
+                                t!("ssh.agent_note_linux")
+                            }
+                            .to_string(),
+                        ),
                     )
                 });
         }

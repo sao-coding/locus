@@ -18,7 +18,6 @@ path = "src/bin/er-demo.rs"
 live = ["dep:db-mysql", "dep:tokio"]
 
 [dependencies]
-windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 db-core.workspace = true
 gpui-kit.workspace = true
 locus-ui.workspace = true
@@ -28,6 +27,9 @@ serde_json.workspace = true
 resvg = "=0.46.0"
 db-mysql = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 
 [lints]
 workspace = true

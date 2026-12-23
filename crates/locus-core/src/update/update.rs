@@ -186,6 +186,9 @@ pub enum Install {
     Installer,
     /// Scoop (`...\scoop\apps\...`): Scoop replaces the exe, Locus must not.
     Scoop,
+    /// Every copy on Linux: Locus only says that a newer release exists and links to it. The
+    /// other kinds' files are Windows programs.
+    ByHand,
 }
 
 impl Install {
@@ -194,6 +197,9 @@ impl Install {
     pub fn detect() -> Self {
         static FOUND: std::sync::OnceLock<Install> = std::sync::OnceLock::new();
         *FOUND.get_or_init(|| {
+            if !cfg!(windows) {
+                return Install::ByHand;
+            }
             let embedded = crate::connection::driver::has_embedded_sidecar();
             let Ok(exe) = std::env::current_exe() else {
                 return if embedded {
@@ -238,7 +244,9 @@ impl Install {
     pub fn command(self) -> Option<&'static str> {
         match self {
             Install::Scoop => Some("scoop update locus"),
-            Install::Installer | Install::SingleExe | Install::PortableZip => None,
+            Install::Installer | Install::SingleExe | Install::PortableZip | Install::ByHand => {
+                None
+            }
         }
     }
 
@@ -961,6 +969,11 @@ mod tests {
         assert_eq!(Install::Scoop.command(), Some("scoop update locus"));
         for k in [Install::SingleExe, Install::PortableZip, Install::Installer] {
             assert_eq!(k.command(), None, "{k:?}");
+        }
+        assert_eq!(Install::ByHand.command(), None);
+        assert!(!Install::ByHand.swaps_in_place());
+        if !cfg!(windows) {
+            assert_eq!(Install::detect(), Install::ByHand);
         }
         assert!(Install::SingleExe.swaps_in_place() && Install::PortableZip.swaps_in_place());
         assert!(!Install::Installer.swaps_in_place() && !Install::Scoop.swaps_in_place());

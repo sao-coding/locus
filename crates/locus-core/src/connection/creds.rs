@@ -1,5 +1,8 @@
-//! Passwords live only in Windows Credential Manager (generic credentials,
-//! one per saved connection), through direct Win32 calls. Target name is
+//! Passwords live only in the system's credential store: Windows Credential Manager, or the
+//! Secret Service on Linux (see `secret_service`).
+//!
+//! On Windows they are generic credentials, one per saved connection, through direct Win32
+//! calls. Target name is
 //! `Locus/connection/<id>`, the blob is the raw UTF-8 password, persistence is
 //! `CRED_PERSIST_LOCAL_MACHINE`. The `keyring` crate was tried and dropped:
 //! it writes `CRED_PERSIST_ENTERPRISE`, which roams the secret with a domain
@@ -20,25 +23,75 @@ fn target(conn_id: &str) -> String {
     format!("Locus/connection/{conn_id}")
 }
 
-/// Locus runs on Windows; on Linux (the live tests in CI) there is no store: nothing is
-/// found and nothing can be written.
+/// The Secret Service (GNOME Keyring, KWallet) over D-Bus: one item per target in the user's
+/// default collection. When that is locked, the desktop asks for its password and the call
+/// waits for the answer.
 #[cfg(not(windows))]
-mod none {
+mod secret_service {
     use super::CredError;
-    const NOT_SUPPORTED: CredError = CredError(50);
+    use futures_lite::future::block_on;
+    use oo7::Keyring;
 
-    pub fn write_target(_: &str, _: &str, _: &str) -> Result<(), CredError> {
-        Err(NOT_SUPPORTED)
+    const LABEL: &str = "Locus";
+    const LOG: locus_log::Logger = locus_log::scoped!("creds");
+
+    /// The keyring, or `None` on a system without one: nothing can be saved there, so nothing is
+    /// found either, and connections that need no password still work.
+    async fn existing() -> Result<Option<Keyring>, CredError> {
+        match Keyring::new().await {
+            Ok(k) => {
+                k.unlock().await?;
+                Ok(Some(k))
+            }
+            Err(e) => {
+                locus_log::warn!(LOG => "no Secret Service err={e}");
+                Ok(None)
+            }
+        }
     }
-    pub fn read_target(_: &str) -> Result<Option<String>, CredError> {
-        Ok(None)
+
+    fn attributes(target: &str) -> Vec<(&'static str, &str)> {
+        vec![("application", "locus"), ("target", target)]
     }
-    pub fn delete_target(_: &str) -> Result<(), CredError> {
-        Ok(())
+
+    pub fn write_target(target: &str, user: &str, secret: &str) -> Result<(), CredError> {
+        let label = format!("{LABEL}: {user}");
+        block_on(async {
+            let k = Keyring::new().await?;
+            k.unlock().await?;
+            // `true`: replaces the item with the same attributes.
+            k.create_item(&label, &attributes(target), secret, true)
+                .await?;
+            Ok(())
+        })
+    }
+
+    pub fn read_target(target: &str) -> Result<Option<String>, CredError> {
+        block_on(async {
+            let Some(k) = existing().await? else {
+                return Ok(None);
+            };
+            let items = k.search_items(&attributes(target)).await?;
+            let Some(item) = items.first() else {
+                return Ok(None);
+            };
+            item.unlock().await?;
+            let secret = item.secret().await?;
+            Ok(Some(String::from_utf8_lossy(&secret).into_owned()))
+        })
+    }
+
+    pub fn delete_target(target: &str) -> Result<(), CredError> {
+        block_on(async {
+            match existing().await? {
+                Some(k) => Ok(k.delete(&attributes(target)).await?),
+                None => Ok(()),
+            }
+        })
     }
 }
 #[cfg(not(windows))]
-use none::{delete_target, read_target, write_target};
+use secret_service::{delete_target, read_target, write_target};
 
 #[cfg(windows)]
 fn wide(s: &str) -> Vec<u16> {
@@ -46,9 +99,30 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 /// Win32 error code of a failed call.
+#[cfg(windows)]
 #[derive(Debug, Clone, Copy)]
 pub struct CredError(pub u32);
 
+/// What the Secret Service answered, or why it could not be reached. Never holds the secret.
+#[cfg(not(windows))]
+#[derive(Debug, Clone)]
+pub struct CredError(String);
+
+#[cfg(not(windows))]
+impl From<oo7::Error> for CredError {
+    fn from(e: oo7::Error) -> Self {
+        CredError(e.to_string())
+    }
+}
+
+#[cfg(not(windows))]
+impl std::fmt::Display for CredError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+#[cfg(windows)]
 impl std::fmt::Display for CredError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "Win32 error {}", self.0)
@@ -166,6 +240,10 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg_attr(
+        not(windows),
+        ignore = "needs a desktop session with an unlocked Secret Service"
+    )]
     fn round_trip() {
         let id = format!(
             "selftest-{}-{}",
@@ -185,6 +263,7 @@ mod tests {
     /// A credential written the way older builds did (direct `CredWriteW`,
     /// UTF-8 blob, local-machine persistence) is read by `read_target`,
     /// and one written by `write_target` is read back by `CredReadW`.
+    #[cfg(windows)]
     #[test]
     fn compatible_with_the_old_win32_format() {
         use std::ptr::null_mut;

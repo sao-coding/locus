@@ -226,7 +226,7 @@ error:
   internal: Something went wrong inside Locus
   no_connection: Choose a connection for this tab first.
   driver_gone: The database driver stopped without finishing the query.
-  credential: "Windows Credential Manager failed: %{msg}"
+  credential: "%{store} failed: %{msg}"
   save: "Could not save the connection list: %{msg}"
 conn:
   add_title: New connection
@@ -244,8 +244,10 @@ conn:
   port: Port
   user: User name
   password: Password
-  password_note: The password is stored in Windows Credential Manager, never in a file.
-  password_note_keep: The saved password stays in Windows Credential Manager. Leave the field empty to keep it.
+  store_windows: Windows Credential Manager
+  store_linux: the system keyring
+  password_note: The password is stored in %{store}, never in a file.
+  password_note_keep: The saved password stays in %{store}. Leave the field empty to keep it.
   database: Default database (optional)
   kind: Database type
   service: Service name (e.g. ORCLPDB1)
@@ -369,7 +371,7 @@ palette:
 settings:
   title: Settings
   theme: Theme
-  theme_system: Follow Windows
+  theme_system: Follow system
   theme_light: Light
   theme_dark: Dark
   row_limit: Row limit of new tabs
@@ -803,7 +805,7 @@ sp:
   about_notes_none: This release has no notes.
   about_notes_open: View on GitHub
   d_language: Language of the whole interface.
-  d_theme: Light, dark, or follow Windows.
+  d_theme: Light, dark, or follow the system.
   d_motion: Turn animations off if they distract you.
   new_tab_pos: "New tab position"
   d_new_tab_pos: Where a newly opened tab goes in the tab list. Pinned tabs stay above either way.
@@ -1019,9 +1021,10 @@ ssh:
   key_file: Private key file
   password: SSH password
   passphrase: Key passphrase (if any)
-  secret_store: Stored in Windows Credential Manager, never in connections.json.
+  secret_store: Stored in %{store}, never in connections.json.
   secret_keep: A secret is stored. Leave empty to keep it.
   agent_note: Uses the Windows OpenSSH agent or Pageant.
+  agent_note_linux: Uses the SSH agent at SSH_AUTH_SOCK.
   err_host: Enter the SSH host.
   err_port: The SSH port must be a number between 1 and 65535.
   err_user: Enter the SSH user.
@@ -1495,7 +1498,7 @@ dataerr:
   history_save: "Could not save the query history: %{msg}"
   saved_save: "Could not save saved queries or snippets: %{msg}"
   spaces_save: "Could not save the workspace layout: %{msg}"
-  cred_delete: "The connection was deleted, but its password could not be removed from Credential Manager: %{msg}"
+  cred_delete: "The connection was deleted, but its password could not be removed from %{store}: %{msg}"
 
 keymap:
   invalid: "keymap.json: %{n} entries could not be used and were skipped (details in the log)."
@@ -1583,7 +1586,7 @@ mcp:
   apply: "Apply"
   url: "URL"
   token: "Token"
-  token_note: "Clients send it as Authorization: Bearer. Kept in Windows Credential Manager. Regenerate to lock out every client."
+  token_note: "Clients send it as Authorization: Bearer. Kept in %{store}. Regenerate to lock out every client."
   token_none: "Created when the server is first switched on"
   regenerate: "Regenerate"
   copy: "Copy"

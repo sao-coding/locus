@@ -84,6 +84,14 @@ fn tunnel_spec(
     })
 }
 
+/// File name of the Go sidecar: `sidecar.exe`, without the extension on Linux. The comments
+/// below say `sidecar.exe` and `locus.exe` for either system.
+pub const SIDECAR_FILE: &str = if cfg!(windows) {
+    "sidecar.exe"
+} else {
+    "sidecar"
+};
+
 /// The `sidecar.exe` bytes compiled into `locus.exe`, set once at startup
 /// by the app. Only the single-file release exe (the app's `embed-sidecar`
 /// feature) sets it; the installer and the portable zip ship `sidecar.exe`
@@ -130,7 +138,9 @@ pub fn sidecar_exe() -> Result<PathBuf, DbError> {
         me.as_deref().and_then(|m| m.parent()),
         EMBEDDED_SIDECAR.get().copied(),
         local.as_deref(),
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin/sidecar.exe"),
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../sidecar/bin")
+            .join(SIDECAR_FILE),
         &cached_probe,
     )
 }
@@ -190,7 +200,7 @@ fn resolve_sidecar(
     }
     let embedded = embedded.filter(|b| !b.is_empty());
     if let Some(dir) = exe_dir {
-        let c = dir.join("sidecar.exe");
+        let c = dir.join(SIDECAR_FILE);
         if c.is_file() {
             match probe(&c) {
                 Ok(()) => {
@@ -219,7 +229,7 @@ fn resolve_sidecar(
         let dir = extract_dir.ok_or_else(|| {
             let e = DbError::new(
                 ErrorKind::Internal,
-                "cannot unpack the embedded sidecar: LOCALAPPDATA is not set and there is no portable data folder",
+                "cannot unpack the embedded sidecar: no folder for it (LOCALAPPDATA or HOME is not set and there is no portable data folder)",
             );
             locus_log::error!(SIDECAR_LOG => "sidecar extract failed err={}", e.message);
             e
@@ -244,7 +254,8 @@ fn resolve_sidecar(
     Err(DbError::new(
         ErrorKind::Internal,
         format!(
-            "sidecar.exe not found: this copy of Locus has no built-in sidecar, so sidecar.exe must be in the same folder as locus.exe (reinstall, or unpack the whole portable zip). Looked in: {}",
+            "{SIDECAR_FILE} not found: this copy of Locus has no built-in sidecar, so {SIDECAR_FILE} must be in the same folder as {} (reinstall, or unpack the whole download). Looked in: {}",
+            if cfg!(windows) { "locus.exe" } else { "locus" },
             tried.join(", ")
         ),
     ))
@@ -265,17 +276,23 @@ fn extract_sidecar(dir: &Path, bytes: &[u8]) -> Result<PathBuf, DbError> {
             ),
         )
     };
-    let name = format!("sidecar-{}.exe", &hex::encode(Sha256::digest(bytes))[..12]);
+    let name = format!(
+        "sidecar-{}{}",
+        &hex::encode(Sha256::digest(bytes))[..12],
+        std::env::consts::EXE_SUFFIX
+    );
     let target = dir.join(&name);
     let right_size =
         |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64);
     if !right_size(&target) {
         std::fs::create_dir_all(dir).map_err(|e| fail("creating", dir, e))?;
         let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
-        std::fs::write(&tmp, bytes).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            fail("writing", &tmp, e)
-        })?;
+        std::fs::write(&tmp, bytes)
+            .and_then(|()| make_executable(&tmp))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                fail("writing", &tmp, e)
+            })?;
         if let Err(e) = std::fs::rename(&tmp, &target) {
             let _ = std::fs::remove_file(&tmp);
             // Another instance may have put the same file there meanwhile.
@@ -288,12 +305,24 @@ fn extract_sidecar(dir: &Path, bytes: &[u8]) -> Result<PathBuf, DbError> {
         for e in rd.flatten() {
             let n = e.file_name();
             let n = n.to_string_lossy();
-            if n != name && n.starts_with("sidecar-") && n.ends_with(".exe") {
+            if n != name && n.starts_with("sidecar-") && n.ends_with(std::env::consts::EXE_SUFFIX) {
                 let _ = std::fs::remove_file(e.path());
             }
         }
     }
     Ok(target)
+}
+
+#[cfg(unix)]
+fn make_executable(p: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755))
+}
+
+/// Windows runs a file by its name, not by a permission.
+#[cfg(not(unix))]
+fn make_executable(_: &Path) -> std::io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]
@@ -313,7 +342,14 @@ mod sidecar_embed_tests {
         let p = extract_sidecar(&d.join("sub"), b"hello sidecar").unwrap();
         assert_eq!(std::fs::read(&p).unwrap(), b"hello sidecar");
         let n = p.file_name().unwrap().to_string_lossy().to_string();
-        assert!(n.starts_with("sidecar-") && n.ends_with(".exe") && n.len() == 24);
+        let suffix = std::env::consts::EXE_SUFFIX;
+        assert!(n.starts_with("sidecar-") && n.ends_with(suffix) && n.len() == 20 + suffix.len());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&p).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o755, "the sidecar must be executable");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -333,7 +369,10 @@ mod sidecar_embed_tests {
         let d = temp("wrong");
         let p = extract_sidecar(&d, b"abc123").unwrap();
         std::fs::write(&p, b"x").unwrap();
-        let old = d.join("sidecar-000000000000.exe");
+        let old = d.join(format!(
+            "sidecar-000000000000{}",
+            std::env::consts::EXE_SUFFIX
+        ));
         std::fs::write(&old, b"old").unwrap();
         assert_eq!(extract_sidecar(&d, b"abc123").unwrap(), p);
         assert_eq!(std::fs::read(&p).unwrap(), b"abc123");
@@ -370,14 +409,14 @@ mod sidecar_embed_tests {
             std::fs::create_dir_all(&exe_dir).unwrap();
             Layout {
                 ex: root.join("ex"),
-                dev: root.join("dev").join("sidecar.exe"),
+                dev: root.join("dev").join(SIDECAR_FILE),
                 exe_dir,
                 root,
             }
         }
 
         fn beside(&self) -> PathBuf {
-            self.exe_dir.join("sidecar.exe")
+            self.exe_dir.join(SIDECAR_FILE)
         }
 
         fn env_file(&self) -> PathBuf {
@@ -594,15 +633,11 @@ mod sidecar_embed_tests {
         let l = Layout::new("none");
         let e = l.resolve(None, None).unwrap_err();
         assert!(
-            e.message.starts_with("sidecar.exe not found"),
+            e.message.starts_with(&format!("{SIDECAR_FILE} not found")),
             "{}",
             e.message
         );
-        assert!(
-            e.message.contains("same folder as locus.exe"),
-            "{}",
-            e.message
-        );
+        assert!(e.message.contains("same folder as locus"), "{}", e.message);
         // It lists where it looked: beside the exe, then the dev build.
         assert!(
             e.message.contains(&l.beside().display().to_string()),

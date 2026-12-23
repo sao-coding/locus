@@ -18,7 +18,12 @@ fn main() {
 }
 
 const SIDECAR_DIR: &str = "../../sidecar";
-const SIDECAR_EXE: &str = "../../sidecar/bin/sidecar.exe";
+/// `sidecar.exe` of the comments below; Linux programs have no extension.
+const SIDECAR_EXE: &str = if cfg!(windows) {
+    "../../sidecar/bin/sidecar.exe"
+} else {
+    "../../sidecar/bin/sidecar"
+};
 /// What the sidecar is built from: a change here makes `sidecar.exe` stale.
 const SIDECAR_SOURCES: [&str; 4] = ["main.go", "go.mod", "go.sum", "internal"];
 
@@ -58,7 +63,7 @@ fn sidecar() {
     let bytes = match std::fs::read(src) {
         Ok(b) if !b.is_empty() => b,
         _ => panic!(
-            "the embed-sidecar feature needs sidecar/bin/sidecar.exe: run sidecar/build.ps1 (needs Go) first"
+            "the embed-sidecar feature needs {SIDECAR_EXE}: run sidecar/build.ps1 (needs Go) first"
         ),
     };
     let out = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("sidecar.bin");
@@ -120,15 +125,15 @@ fn build_sidecar(version: &str, why: &str) {
         .current_dir(SIDECAR_DIR)
         .args(["build", "-trimpath", "-ldflags"])
         .arg(format!("-s -w -X main.build={version}"))
-        .args(["-o", "bin/sidecar.exe", "."])
+        .args(["-o", SIDECAR_EXE.trim_start_matches("../../sidecar/"), "."])
         .status();
     match status {
         Ok(s) if s.success() => {}
         Ok(s) => println!(
-            "cargo:warning=rebuilding sidecar/bin/sidecar.exe ({why}) failed ({s}); using it as it is"
+            "cargo:warning=rebuilding {SIDECAR_EXE} ({why}) failed ({s}); using it as it is"
         ),
         Err(e) => println!(
-            "cargo:warning=sidecar/bin/sidecar.exe needs a rebuild ({why}) but Go is not available ({e}); run sidecar/build.ps1"
+            "cargo:warning={SIDECAR_EXE} needs a rebuild ({why}) but Go is not available ({e}); run sidecar/build.ps1"
         ),
     }
 }

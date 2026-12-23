@@ -536,7 +536,7 @@ impl Render for QueryTab {
         }
         let conns = std::mem::take(&mut self.space_conns);
         // E7: the pane is the window minus the title bar, card header, toolbar and status bar (about 150 px).
-        let pane_h = f32::from(window.viewport_size().height) - 150.0;
+        let pane_h = f32::from(crate::shell::windows::frame(window).size.height) - 150.0;
         let share = crate::settings::get(cx).editor_split;
         let editor_h = locus_core::query::split::editor_height(pane_h, share);
         let el = self

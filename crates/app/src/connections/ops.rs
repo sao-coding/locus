@@ -128,7 +128,12 @@ impl Locus {
                 ConnFormEvent::Saved(c, pw) => {
                     if let Err(e) = this.store.set_password(c, pw.as_deref()) {
                         locus_log::warn!(LOG => "credential save failed conn={} err={}", c.id, e);
-                        let msg = t!("error.credential", msg = e.to_string()).into_owned();
+                        let msg = t!(
+                            "error.credential",
+                            store = crate::connections::store_name(),
+                            msg = e.to_string()
+                        )
+                        .into_owned();
                         form.update(cx, |f, cx| f.set_error(msg, cx));
                         return;
                     }
@@ -252,7 +257,12 @@ impl Locus {
             Ok(p) => p.unwrap_or_default(),
             Err(e) => {
                 locus_log::warn!(LOG => "credential read failed conn={} err={}", id, e);
-                let msg = t!("error.credential", msg = e.to_string()).into_owned();
+                let msg = t!(
+                    "error.credential",
+                    store = crate::connections::store_name(),
+                    msg = e.to_string()
+                )
+                .into_owned();
                 self.objects
                     .update(cx, |o, cx| o.connect_failed(&id, msg, cx));
                 return;
@@ -305,7 +315,12 @@ impl Locus {
         if let Err(e) = self.store.delete(id) {
             locus_log::warn!(LOG => "credential delete failed conn={} err={}", id, e);
             crate::shell::toast::show(
-                t!("dataerr.cred_delete", msg = e.to_string()).to_string(),
+                t!(
+                    "dataerr.cred_delete",
+                    store = crate::connections::store_name(),
+                    msg = e.to_string()
+                )
+                .to_string(),
                 cx,
             );
         }

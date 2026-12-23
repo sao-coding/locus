@@ -347,6 +347,18 @@ pub fn join_gone(task: tokio::task::JoinHandle<Option<Instant>>) -> Instant {
         .expect("statement was still running on the server 5 s after the stop")
 }
 
+#[cfg(not(windows))]
+pub fn working_set_bytes() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").expect("read /proc/self/status");
+    let kb = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))
+        .and_then(|v| v.trim().strip_suffix("kB"))
+        .expect("VmRSS line");
+    kb.trim().parse::<u64>().expect("VmRSS value") * 1024
+}
+
+#[cfg(windows)]
 pub fn working_set_bytes() -> u64 {
     use windows_sys::Win32::System::ProcessStatus::{
         GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,

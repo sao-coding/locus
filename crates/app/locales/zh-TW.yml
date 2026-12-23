@@ -226,7 +226,7 @@ error:
   internal: Locus 內部發生錯誤
   no_connection: 請先為這個分頁選擇連線。
   driver_gone: 資料庫驅動程式在查詢完成前就停止了。
-  credential: "Windows 認證管理員發生錯誤：%{msg}"
+  credential: "%{store}發生錯誤：%{msg}"
   save: "無法儲存連線清單：%{msg}"
 conn:
   add_title: 新增連線
@@ -244,8 +244,10 @@ conn:
   port: 連接埠
   user: 使用者名稱
   password: 密碼
-  password_note: 密碼只存放在 Windows 認證管理員，不會寫入檔案。
-  password_note_keep: 已儲存的密碼保留在 Windows 認證管理員；欄位留空即沿用。
+  store_windows: Windows 認證管理員
+  store_linux: Linux 金鑰圈
+  password_note: 密碼只存放在 %{store}，不會寫入檔案。
+  password_note_keep: 已儲存的密碼保留在 %{store}；欄位留空即沿用。
   database: 預設資料庫（選填）
   kind: 資料庫類型
   service: 服務名稱（Service name，例如 ORCLPDB1）
@@ -369,7 +371,7 @@ palette:
 settings:
   title: 設定
   theme: 佈景主題
-  theme_system: 跟隨 Windows
+  theme_system: 跟隨系統
   theme_light: 淺色
   theme_dark: 深色
   row_limit: 新分頁的列數上限
@@ -803,7 +805,7 @@ sp:
   about_notes_none: 這個版本沒有提供更新內容。
   about_notes_open: 在 GitHub 查看完整日誌
   d_language: 整個介面的語言。
-  d_theme: 淺色、深色，或跟隨 Windows。
+  d_theme: 淺色、深色，或跟隨系統。
   d_motion: 動畫讓你分心時可以關閉。
   new_tab_pos: 新分頁位置
   d_new_tab_pos: 新開啟的分頁要放在分頁清單的哪裡。釘選的分頁一律在最上方。
@@ -1020,9 +1022,10 @@ ssh:
   key_file: 私密金鑰檔
   password: SSH 密碼
   passphrase: 金鑰密語（若有）
-  secret_store: 儲存在 Windows 認證管理員，不會寫進 connections.json。
+  secret_store: 儲存在 %{store}，不會寫進 connections.json。
   secret_keep: 已儲存密碼。留空即保留。
   agent_note: 使用 Windows OpenSSH agent 或 Pageant。
+  agent_note_linux: 使用 SSH_AUTH_SOCK 指向的 SSH agent。
   err_host: 請輸入 SSH 主機。
   err_port: SSH 連接埠必須是 1 到 65535 的數字。
   err_user: 請輸入 SSH 使用者。
@@ -1496,7 +1499,7 @@ dataerr:
   history_save: "無法儲存查詢歷史：%{msg}"
   saved_save: "無法儲存常用查詢或片段：%{msg}"
   spaces_save: "無法儲存工作區配置：%{msg}"
-  cred_delete: "連線已刪除，但無法從 Windows 認證管理員移除其密碼：%{msg}"
+  cred_delete: "連線已刪除，但無法從 %{store}移除其密碼：%{msg}"
 
 keymap:
   invalid: "keymap.json：有 %{n} 個項目無法使用，已略過（詳情請見記錄檔）。"
@@ -1584,7 +1587,7 @@ mcp:
   apply: "套用"
   url: "網址"
   token: "權杖"
-  token_note: "用戶端以 Authorization: Bearer 傳送。存放在 Windows 認證管理員。重新產生後所有用戶端都需要新權杖。"
+  token_note: "用戶端以 Authorization: Bearer 傳送。存放在 %{store}。重新產生後所有用戶端都需要新權杖。"
   token_none: "第一次開啟伺服器時建立"
   regenerate: "重新產生"
   copy: "複製"

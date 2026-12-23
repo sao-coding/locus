@@ -160,8 +160,8 @@ impl Locus {
                 self.schedule_save(cx);
             } else {
                 // Card right edge is 8 px inside the window, then the 44 px rail.
-                let w =
-                    f32::from(window.bounds().size.width) - 8.0 - 44.0 - f32::from(ev.position.x);
+                let right = windows::frame(window).right();
+                let w = f32::from(right - ev.position.x) - 8.0 - 44.0;
                 self.right_width = w.clamp(200.0, 640.0);
             }
             cx.notify();
@@ -176,7 +176,7 @@ impl Locus {
             cx.notify();
             return;
         }
-        let x = f32::from(ev.position.x) - 8.0;
+        let x = f32::from(ev.position.x - windows::frame(window).left()) - 8.0;
         if x < 140.0 {
             self.sidebar = SidebarMode::Icons;
         } else {

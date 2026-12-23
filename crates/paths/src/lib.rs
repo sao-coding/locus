@@ -7,16 +7,22 @@
 //!    but creating `data` next to any `locus.exe` turns portable mode on.
 //!    If that folder cannot be written to (say the zip was unpacked under Program Files),
 //!    Locus falls back to AppData and [`portable_fallback`] names the folder so the app can say so.
-//! 3. `%APPDATA%\Locus` (settings, connections, history, logs) and `%LOCALAPPDATA%\Locus`
-//!    (downloaded updates, the unpacked sidecar).
+//! 3. The system's folders:
+//!    - Windows: `%APPDATA%\Locus` (settings, connections, history, logs) and
+//!      `%LOCALAPPDATA%\Locus` (downloaded updates, the unpacked sidecar).
+//!    - Linux (XDG): `$XDG_DATA_HOME/locus` (`~/.local/share/locus`) and `$XDG_CACHE_HOME/locus`
+//!      (`~/.cache/locus`) for the same two.
 //!
-//! Saved passwords are never files: they live in Windows Credential Manager on this machine.
+//! Below, "AppData" stands for the folders of 3 on either system.
+//!
+//! Saved passwords are never files: they live in Windows Credential Manager, or in the Secret
+//! Service (GNOME Keyring, KWallet) on Linux.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const APP_FOLDER: &str = "Locus";
+const APP_FOLDER: &str = if cfg!(windows) { "Locus" } else { "locus" };
 
 /// The folder next to `locus.exe` that turns on portable mode and holds its data.
 pub const PORTABLE_FOLDER: &str = "data";
@@ -146,31 +152,95 @@ fn dirs() -> Dirs {
     dirs_from(Inputs {
         override_dir: data_dir_override().map(Into::into),
         portable: portable(),
-        appdata: env("APPDATA"),
-        local_appdata: env("LOCALAPPDATA"),
+        appdata: roaming_base().map(Into::into),
+        local_appdata: local_base().map(Into::into),
     })
 }
 
-/// User data: `LOCUS_DATA_DIR`, `<exe>\data` (portable) or `%APPDATA%\Locus`.
+/// The folder applications keep their data in: `%APPDATA%`.
+#[cfg(windows)]
+pub fn roaming_base() -> Option<PathBuf> {
+    env("APPDATA").map(PathBuf::from)
+}
+
+/// The folder applications keep their data in: `$XDG_DATA_HOME` or `~/.local/share`.
+#[cfg(not(windows))]
+pub fn roaming_base() -> Option<PathBuf> {
+    xdg_base(env("XDG_DATA_HOME"), home_dir(), ".local/share")
+}
+
+#[cfg(windows)]
+fn local_base() -> Option<PathBuf> {
+    env("LOCALAPPDATA").map(PathBuf::from)
+}
+
+#[cfg(not(windows))]
+fn local_base() -> Option<PathBuf> {
+    xdg_base(env("XDG_CACHE_HOME"), home_dir(), ".cache")
+}
+
+/// An XDG base folder: `value`, or `default` in the home folder. The specification says to
+/// ignore a relative path.
+#[cfg(not(windows))]
+fn xdg_base(value: Option<OsString>, home: Option<PathBuf>, default: &str) -> Option<PathBuf> {
+    value
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home.map(|h| h.join(default)))
+}
+
+/// User data: `LOCUS_DATA_DIR`, `<exe>\data` (portable) or `%APPDATA%\Locus`
+/// (`~/.local/share/locus` on Linux).
 pub fn data_dir() -> Option<PathBuf> {
     dirs().data
 }
 
-/// Machine-local data: `<exe>\data` (portable) or `%LOCALAPPDATA%\Locus`.
+/// Machine-local data: `<exe>\data` (portable) or `%LOCALAPPDATA%\Locus`
+/// (`~/.cache/locus` on Linux).
 /// Not moved by `LOCUS_DATA_DIR`.
 pub fn local_dir() -> Option<PathBuf> {
     dirs().local
 }
 
-/// The user's home folder (`USERPROFILE`).
+/// The user's home folder (`USERPROFILE`, `HOME` on Linux).
 pub fn home_dir() -> Option<PathBuf> {
-    env("USERPROFILE").map(PathBuf::from)
+    env(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
-/// `~\Documents`, the starting folder of file dialogs; empty when unknown, so
+/// The Documents folder, the starting folder of file dialogs; empty when unknown, so
 /// the dialog picks its own.
+#[cfg(windows)]
 pub fn documents_dir() -> PathBuf {
     documents_dir_from(home_dir())
+}
+
+/// The Documents folder, the starting folder of file dialogs. On Linux its name follows the
+/// desktop's language (`~/文件`), kept in `user-dirs.dirs`.
+#[cfg(not(windows))]
+pub fn documents_dir() -> PathBuf {
+    let home = home_dir();
+    let named = xdg_base(env("XDG_CONFIG_HOME"), home.clone(), ".config")
+        .and_then(|c| std::fs::read_to_string(c.join("user-dirs.dirs")).ok())
+        .and_then(|text| documents_from_user_dirs(&text, home.as_deref()?));
+    let dir = named.unwrap_or_else(|| documents_dir_from(home.clone()));
+    if dir.is_dir() {
+        dir
+    } else {
+        home.unwrap_or_default()
+    }
+}
+
+/// `XDG_DOCUMENTS_DIR` of a `user-dirs.dirs` file: `"$HOME/..."` or an absolute path.
+#[cfg(not(windows))]
+fn documents_from_user_dirs(text: &str, home: &Path) -> Option<PathBuf> {
+    let value = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("XDG_DOCUMENTS_DIR="))?
+        .trim_matches('"');
+    match value.strip_prefix("$HOME") {
+        Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
+        None => Some(PathBuf::from(value)).filter(|p| p.is_absolute()),
+    }
 }
 
 fn documents_dir_from(home: Option<PathBuf>) -> PathBuf {
@@ -245,11 +315,16 @@ mod tests {
         })
     }
 
+    /// `base` with `parts` joined by this system's separator.
+    fn under(base: &str, parts: &[&str]) -> Option<PathBuf> {
+        Some(parts.iter().fold(PathBuf::from(base), |d, s| d.join(s)))
+    }
+
     fn appdata_dirs() -> Dirs {
         Dirs {
-            data: p(r"C:\Users\u\AppData\Roaming\Locus"),
-            local: p(r"C:\Users\u\AppData\Local\Locus"),
-            updates: p(r"C:\Users\u\AppData\Local\Locus\updates"),
+            data: under(ROAMING, &[APP_FOLDER]),
+            local: under(LOCAL, &[APP_FOLDER]),
+            updates: under(LOCAL, &[APP_FOLDER, "updates"]),
         }
     }
 
@@ -268,7 +343,7 @@ mod tests {
     fn marker_present_is_portable() {
         assert_eq!(
             portable_at(r"D:\Tools\Locus", true, true),
-            Portable::On(PathBuf::from(r"D:\Tools\Locus\data"))
+            Portable::On(under(r"D:\Tools\Locus", &["data"]).unwrap())
         );
     }
 
@@ -283,7 +358,7 @@ mod tests {
             },
             |_| unreachable!("no folder, nothing to probe"),
         );
-        assert_eq!(*seen.borrow(), vec![PathBuf::from(r"E:\usb\Locus\data")]);
+        assert_eq!(*seen.borrow(), [under(r"E:\usb\Locus", &["data"]).unwrap()]);
     }
 
     #[test]
@@ -291,7 +366,7 @@ mod tests {
         let state = portable_at(r"C:\Program Files\Locus", true, false);
         assert_eq!(
             state,
-            Portable::Unwritable(PathBuf::from(r"C:\Program Files\Locus\data"))
+            Portable::Unwritable(under(r"C:\Program Files\Locus", &["data"]).unwrap())
         );
         assert_eq!(resolve(None, &state), appdata_dirs());
     }
@@ -308,9 +383,9 @@ mod tests {
         assert_eq!(
             d,
             Dirs {
-                data: p(r"D:\Tools\Locus\data"),
-                local: p(r"D:\Tools\Locus\data"),
-                updates: p(r"D:\Tools\Locus\data\updates"),
+                data: under(r"D:\Tools\Locus", &["data"]),
+                local: under(r"D:\Tools\Locus", &["data"]),
+                updates: under(r"D:\Tools\Locus", &["data", "updates"]),
             }
         );
     }
@@ -324,7 +399,7 @@ mod tests {
             local_appdata: None,
         });
         assert_eq!(d.data, p(r"D:\L\data"));
-        assert_eq!(d.updates, p(r"D:\L\data\updates"));
+        assert_eq!(d.updates, under(r"D:\L\data", &["updates"]));
     }
 
     #[test]
@@ -336,8 +411,8 @@ mod tests {
         ] {
             let d = resolve(os(r"C:\tmp\locus-test"), &portable);
             assert_eq!(d.data, p(r"C:\tmp\locus-test"));
-            assert_eq!(d.updates, p(r"C:\tmp\locus-test\updates"));
-            assert_eq!(d.local, p(r"C:\Users\u\AppData\Local\Locus"));
+            assert_eq!(d.updates, under(r"C:\tmp\locus-test", &["updates"]));
+            assert_eq!(d.local, under(LOCAL, &[APP_FOLDER]));
         }
     }
 
@@ -355,11 +430,11 @@ mod tests {
         assert_eq!(resolve(None, &single), appdata_dirs());
         assert_eq!(
             resolve(None, &zip).data,
-            p(r"D:\Tools\locus-1.0-portable\data")
+            under(r"D:\Tools\locus-1.0-portable", &["data"])
         );
         assert_eq!(
             resolve(None, &single_marked).data,
-            p(r"C:\Users\u\Downloads\data")
+            under(r"C:\Users\u\Downloads", &["data"])
         );
     }
 
@@ -409,9 +484,33 @@ mod tests {
     fn documents_dir_joins_home_or_is_empty() {
         assert_eq!(
             documents_dir_from(Some(PathBuf::from(r"C:\Users\u"))),
-            PathBuf::from(r"C:\Users\u\Documents")
+            under(r"C:\Users\u", &["Documents"]).unwrap()
         );
         assert_eq!(documents_dir_from(None), PathBuf::new());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn xdg_folder_is_absolute_or_the_default() {
+        let home = || p("/home/u");
+        let base = |v: &str| xdg_base(os(v), home(), ".local/share");
+        assert_eq!(base("/data"), p("/data"));
+        assert_eq!(base("relative"), p("/home/u/.local/share"));
+        assert_eq!(xdg_base(None, home(), ".cache"), p("/home/u/.cache"));
+        assert_eq!(xdg_base(None, None, ".cache"), None);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn documents_folder_follows_the_desktop_language() {
+        let of = |t: &str| documents_from_user_dirs(t, Path::new("/home/u"));
+        assert_eq!(
+            of("# comment\nXDG_DOWNLOAD_DIR=\"$HOME/下載\"\nXDG_DOCUMENTS_DIR=\"$HOME/文件\"\n"),
+            p("/home/u/文件")
+        );
+        assert_eq!(of("XDG_DOCUMENTS_DIR=\"/mnt/docs\""), p("/mnt/docs"));
+        assert_eq!(of("XDG_DOCUMENTS_DIR=\"docs\""), None);
+        assert_eq!(of(""), None);
     }
 
     #[test]

@@ -226,7 +226,7 @@ error:
   internal: Locus の内部で問題が発生しました
   no_connection: 先にこのタブの接続を選択してください。
   driver_gone: データベースドライバーがクエリを完了せずに停止しました。
-  credential: "Windows 資格情報マネージャーでエラーが発生しました：%{msg}"
+  credential: "%{store}でエラーが発生しました：%{msg}"
   save: "接続一覧を保存できませんでした：%{msg}"
 conn:
   add_title: 新しい接続
@@ -236,8 +236,10 @@ conn:
   port: ポート
   user: ユーザー名
   password: パスワード
-  password_note: パスワードは Windows 資格情報マネージャーに保存され、ファイルには保存されません。
-  password_note_keep: 保存済みのパスワードは Windows 資格情報マネージャーに残ります。変更しない場合は空のままにしてください。
+  store_windows: Windows 資格情報マネージャー
+  store_linux: Linux のキーリング
+  password_note: パスワードは %{store}に保存され、ファイルには保存されません。
+  password_note_keep: 保存済みのパスワードは %{store}に残ります。変更しない場合は空のままにしてください。
   database: デフォルトのデータベース（任意）
   kind: データベースの種類
   service: サービス名（例：ORCLPDB1）
@@ -369,7 +371,7 @@ palette:
 settings:
   title: 設定
   theme: テーマ
-  theme_system: Windows に合わせる
+  theme_system: システムに合わせる
   theme_light: ライト
   theme_dark: ダーク
   row_limit: 新しいタブの行数上限
@@ -803,7 +805,7 @@ sp:
   about_notes_none: このリリースには更新内容がありません。
   about_notes_open: GitHub で完全な更新履歴を見る
   d_language: インターフェース全体の言語。
-  d_theme: ライト、ダーク、または Windows に合わせます。
+  d_theme: ライト、ダーク、またはシステムに合わせます。
   d_motion: アニメーションが気になる場合はオフにします。
   new_tab_pos: 新しいタブの位置
   d_new_tab_pos: 新しく開いたタブをタブ一覧のどこに置くか。先頭に固定したタブは常に一番上に表示されます。
@@ -1019,9 +1021,10 @@ ssh:
   key_file: 秘密鍵ファイル
   password: SSH パスワード
   passphrase: 鍵のパスフレーズ（ある場合）
-  secret_store: Windows 資格情報マネージャーに保存され、connections.json には保存されません。
+  secret_store: "%{store}に保存され、connections.json には保存されません。"
   secret_keep: シークレットは保存済みです。変更しない場合は空のままにしてください。
   agent_note: Windows の OpenSSH エージェントまたは Pageant を使います。
+  agent_note_linux: SSH_AUTH_SOCK の SSH エージェントを使います。
   err_host: SSH ホストを入力してください。
   err_port: SSH ポートは 1 から 65535 の数値にしてください。
   err_user: SSH ユーザーを入力してください。
@@ -1494,7 +1497,7 @@ dataerr:
   history_save: "クエリ履歴を保存できませんでした：%{msg}"
   saved_save: "保存したクエリまたはスニペットを保存できませんでした：%{msg}"
   spaces_save: "ワークスペースのレイアウトを保存できませんでした：%{msg}"
-  cred_delete: "接続は削除されましたが、そのパスワードを資格情報マネージャーから削除できませんでした：%{msg}"
+  cred_delete: "接続は削除されましたが、そのパスワードを%{store}から削除できませんでした：%{msg}"
   portable_readonly: "Locus は %{dir} に書き込めないため、ポータブルモードは一時的にオフになり、データは AppData に保存されます。プログラムの隣にデータを置くには、Locus のフォルダーを書き込める場所（ドキュメントや USB ドライブなど）に移動してください。"
 
 keymap:
@@ -1583,7 +1586,7 @@ mcp:
   apply: "適用"
   url: "URL"
   token: "トークン"
-  token_note: "クライアントは Authorization: Bearer として送信します。Windows 資格情報マネージャーに保存されます。再生成すると、すべてのクライアントが締め出されます。"
+  token_note: "クライアントは Authorization: Bearer として送信します。%{store}に保存されます。再生成すると、すべてのクライアントが締め出されます。"
   token_none: "サーバーを初めてオンにしたときに作成されます"
   regenerate: "再生成"
   copy: "コピー"

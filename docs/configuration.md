@@ -13,6 +13,8 @@ The data folder is chosen once at start; the first match wins:
    (`data\sidecar`).
 3. `%APPDATA%\Locus` (normally `%USERPROFILE%\AppData\Roaming\Locus`) for the files below, and
    `%LOCALAPPDATA%\Locus` for downloaded updates and the single exe's unpacked sidecar.
+   On Linux: `$XDG_DATA_HOME/locus` (normally `~/.local/share/locus`) for the files, and
+   `$XDG_CACHE_HOME/locus` (normally `~/.cache/locus`) for the unpacked sidecar.
 
 Which downloads are portable:
 
@@ -37,6 +39,10 @@ computer keeps its connections but asks for their passwords again.
 contents of `%APPDATA%\Locus` into the `data` folder, and start the portable copy. Copy the other
 way to go back. Passwords already saved on this computer are found again because they are keyed
 by connection, not by folder. For the same reason, removing a connection that exists in both copies removes its saved password for both.
+
+**On Linux** the passwords are in the desktop's keyring (Secret Service: GNOME Keyring, KWallet)
+instead of Windows Credential Manager. Without one, Locus still connects, but it cannot save a
+password.
 
 | File | Contents |
 |---|---|

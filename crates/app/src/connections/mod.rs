@@ -11,3 +11,12 @@ pub mod rename;
 pub mod ssh;
 pub mod transfer;
 mod tree_hooks;
+
+/// What this system calls the place saved passwords live in, for the texts that name it.
+pub(crate) fn store_name() -> std::borrow::Cow<'static, str> {
+    if cfg!(windows) {
+        rust_i18n::t!("conn.store_windows")
+    } else {
+        rust_i18n::t!("conn.store_linux")
+    }
+}

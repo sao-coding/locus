@@ -311,12 +311,24 @@ const UI_FONTS: &[&str] = &[
     "Segoe UI",
     "Microsoft JhengHei UI",
     "Microsoft JhengHei",
+    // Linux desktops.
+    "Adwaita Sans",
+    "Ubuntu",
+    "Cantarell",
+    "Noto Sans",
+    "DejaVu Sans",
 ];
 const MONO_FONTS: &[&str] = &[
     "JetBrains Mono",
     "Cascadia Code",
     "Cascadia Mono",
     "Consolas",
+    // Linux desktops.
+    "Adwaita Mono",
+    "Ubuntu Mono",
+    "Noto Sans Mono",
+    "DejaVu Sans Mono",
+    "Liberation Mono",
 ];
 
 fn pick(installed: &[String], list: &[&str]) -> Option<SharedString> {

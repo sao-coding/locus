@@ -56,7 +56,7 @@ pub(crate) fn fit_frame(material: &str) {
 /// Edge of a window without an outer resize border that the point (relative to the window,
 /// physical pixels) is on: (-1, 0, 1) for left / none / right and top / none / bottom.
 /// `grip` is the thickness; the right edge leaves the caption buttons (`caption` high) alone.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(any(windows, test))]
 fn edge_at(x: i32, y: i32, w: i32, h: i32, grip: i32, caption: i32) -> (i32, i32) {
     let dy = if y < grip {
         -1

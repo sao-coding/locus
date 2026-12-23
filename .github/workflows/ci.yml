@@ -104,6 +104,37 @@ jobs:
       - name: test
         run: cargo nextest run --locked --workspace --lib --bins --profile ci
 
+  # The same checks on Linux. 22.04 on purpose: a program runs on the glibc it was built with or a
+  # newer one, so this is the oldest system Locus supports.
+  linux:
+    name: linux (clippy · test)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: system packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends clang cmake pkg-config \
+            libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-xcb-dev libssl-dev libdbus-1-dev
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: test
+        run: cargo nextest run --locked --workspace --lib --bins --profile ci
+
   # The jobs above build without the embed-sidecar feature (the installer and the portable zip,
   # and dev builds). This one builds the single-file exe's way, sidecar.exe compiled into
   # locus.exe: clippy and the app's tests with the feature (main.rs checks the embedded bytes).
@@ -276,12 +307,11 @@ jobs:
         with:
           shared-key: live-mssql
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The tests look for this file name on every system.
       - name: build the Go sidecar
         working-directory: sidecar
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -n 1)
-          go build -trimpath -ldflags "-X main.build=$version" -o bin/sidecar.exe .
+          go build -trimpath -ldflags "-X main.build=$version" -o bin/sidecar .
       - name: build the tests
         run: >
           cargo test --locked --no-run -p db-sidecar-client -p locus-core --test mssql_live
@@ -336,12 +366,11 @@ jobs:
         with:
           shared-key: live-oracle
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The tests look for this file name on every system.
       - name: build the Go sidecar
         working-directory: sidecar
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -n 1)
-          go build -trimpath -ldflags "-X main.build=$version" -o bin/sidecar.exe .
+          go build -trimpath -ldflags "-X main.build=$version" -o bin/sidecar .
       # A throwaway password per run, as above. The image starts from a ready database.
       - name: Oracle
         timeout-minutes: 10
