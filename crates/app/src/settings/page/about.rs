@@ -284,22 +284,33 @@ impl SettingsPage {
             .child(
                 h_flex()
                     .id("about-notes-head")
-                    .gap(px(S5))
+                    // As in the support row, the button moves below when both do not fit.
+                    .flex_wrap()
+                    .gap_x(px(S5))
+                    .gap_y(px(S3))
                     .items_center()
+                    .justify_between()
                     .child(
-                        div()
-                            .text_size(text_rem(TX_MD))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.tx1)
-                            .child(title),
+                        h_flex()
+                            .min_w_0()
+                            .gap(px(S5))
+                            .items_center()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(text_rem(TX_MD))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(t.tx1)
+                                    .child(title),
+                            )
+                            .children(date.map(|d| {
+                                div()
+                                    .text_size(text_rem(TX_SM))
+                                    .text_color(t.tx3)
+                                    .child(t!("sp.about_notes_date", date = d).into_owned())
+                            })),
                     )
-                    .children(date.map(|d| {
-                        div()
-                            .text_size(text_rem(TX_SM))
-                            .text_color(t.tx3)
-                            .child(t!("sp.about_notes_date", date = d).into_owned())
-                    }))
-                    .child(div().flex_1())
                     .child(
                         btn::ghost("about-notes-open")
                             .compact()
