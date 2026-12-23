@@ -16,14 +16,17 @@ impl Locus {
             return;
         }
         crate::shell::toast::show(t!("conn.dbeaver_pick").to_string(), cx);
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: None,
-        });
+        let rx = crate::shell::file_dialog::open(
+            PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: None,
+            },
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(mut paths))) = rx.await else {
+            let Some(mut paths) = rx.await else {
                 return;
             };
             let Some(dir) = paths.pop() else { return };

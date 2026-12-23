@@ -4,14 +4,17 @@ use super::*;
 
 impl Locus {
     pub(crate) fn open_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: None,
-        });
+        let rx = crate::shell::file_dialog::open(
+            PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: true,
+                prompt: None,
+            },
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
+            let Some(paths) = rx.await else {
                 return;
             };
             let _ = this.update_in(cx, |this, window, cx| this.open_files(paths, window, cx));
@@ -165,14 +168,14 @@ impl Locus {
             } else {
                 name
             };
-            cx.prompt_for_new_path(&dir, Some(&name))
+            crate::shell::file_dialog::save(&dir, &name, cx)
         });
         cx.spawn_in(window, async move |this, cx| {
             let path = match (existing, ask) {
                 (Some(p), _) => std::path::PathBuf::from(p),
                 (None, Some(rx)) => match rx.await {
-                    Ok(Ok(Some(p))) => p,
-                    _ => return,
+                    Some(p) => p,
+                    None => return,
                 },
                 _ => return,
             };
@@ -213,14 +216,17 @@ impl Locus {
 
     /// Palette "Bind folder…": picks a folder for the active Space.
     pub(crate) fn bind_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: None,
-        });
+        let rx = crate::shell::file_dialog::open(
+            PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: None,
+            },
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
+            let Some(paths) = rx.await else {
                 return;
             };
             let Some(p) = paths.into_iter().next() else {

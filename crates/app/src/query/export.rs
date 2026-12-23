@@ -452,7 +452,7 @@ impl QueryTab {
             },
             req.format.extension()
         );
-        let rx = cx.prompt_for_new_path(&dir, Some(&name));
+        let rx = crate::shell::file_dialog::save(&dir, &name, cx);
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel2 = cancel.clone();
         let server = req.full.then(|| ServerJob {
@@ -466,7 +466,7 @@ impl QueryTab {
         let dialect = dialect_of(src.driver.as_ref().or(self.driver.as_ref()));
         let table = self.current_table().cloned();
         let task = cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(path))) = rx.await else {
+            let Some(path) = rx.await else {
                 let _ = this.update(cx, |t, cx| {
                     t.export = None;
                     cx.notify();

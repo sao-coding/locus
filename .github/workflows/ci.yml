@@ -264,6 +264,69 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The same tests on Linux, plus MySQL (the Windows job has MariaDB only). Not the whole
+  # workspace: the crates with integration tests need no GUI libraries.
+  integration-linux:
+    name: integration on Linux (MariaDB · MySQL · Redis · PostgreSQL · sidecar)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      LOCUS_TEST_SLACK: "4"
+      PG_TEST_TLS: disabled
+      PACKAGES: >-
+        -p db-mysql -p db-postgres -p db-redis -p db-sqlite -p db-sidecar-client -p locus-core
+        -p locus-git
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidecar/go.mod
+          cache-dependency-path: sidecar/go.sum
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: integration-linux
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: build the Go sidecar
+        working-directory: sidecar
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -n 1)
+          go build -trimpath -ldflags "-X main.build=$version" -o bin/sidecar .
+      - name: build the tests
+        timeout-minutes: 30
+        run: |
+          # shellcheck disable=SC2086
+          cargo nextest run --locked --release $PACKAGES --no-run -E 'kind(test)'
+      - name: servers
+        timeout-minutes: 10
+        run: ./scripts/ci/setup-servers.sh
+      - name: integration tests
+        timeout-minutes: 25
+        env:
+          LOCUS_DATA_DIR: ${{ runner.temp }}/locus-data
+        run: |
+          # shellcheck disable=SC2086
+          cargo nextest run --locked --release $PACKAGES --profile integration -E 'kind(test)'
+      - name: Redis tests (#[ignore])
+        timeout-minutes: 5
+        run: cargo nextest run --locked --release -p db-redis --profile integration --run-ignored ignored-only
+      - name: server logs
+        if: ${{ failure() }}
+        run: |
+          for s in mariadb mysql postgres redis; do
+            echo "::group::$s"; docker logs --tail 80 "locus-ci-$s" 2>&1; echo '::endgroup::'
+          done
+
   sidecar:
     name: sidecar (go vet · go test)
     runs-on: ubuntu-latest

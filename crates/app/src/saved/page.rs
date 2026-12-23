@@ -234,9 +234,9 @@ impl SavedPage {
     fn export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let json = self.lib.read(cx).export();
         let dir = locus_paths::documents_dir();
-        let rx = cx.prompt_for_new_path(&dir, Some("saved-queries.json"));
+        let rx = crate::shell::file_dialog::save(&dir, "saved-queries.json", cx);
         cx.spawn_in(window, async move |_, cx| {
-            let Ok(Ok(Some(path))) = rx.await else { return };
+            let Some(path) = rx.await else { return };
             let r = cx
                 .background_executor()
                 .spawn(async move { std::fs::write(&path, json) })
@@ -253,14 +253,17 @@ impl SavedPage {
     }
 
     fn import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
-        });
+        let rx = crate::shell::file_dialog::open(
+            PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: false,
+                prompt: None,
+            },
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
+            let Some(paths) = rx.await else {
                 return;
             };
             let Some(p) = paths.into_iter().next() else {

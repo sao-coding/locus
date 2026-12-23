@@ -227,16 +227,14 @@ async fn body(d: Arc<DriverHandle>) {
         assert!(size > 10_000_000, "{name}: {size}");
     }
     // The xlsx is a real zip with one sheet holding every row.
-    let out = std::process::Command::new("tar")
-        .arg("-tf")
-        .arg(dir.join("out.xlsx"))
-        .output()
-        .unwrap();
-    let listing = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        listing.contains("xl/worksheets/sheet1.xml") && !listing.contains("sheet2.xml"),
-        "{listing}"
-    );
+    let file = std::fs::File::open(dir.join("out.xlsx")).unwrap();
+    let zip = zip::ZipArchive::new(file).unwrap();
+    let sheets: Vec<String> = zip
+        .file_names()
+        .map(|n| n.unwrap().into_owned())
+        .filter(|n| n.starts_with("xl/worksheets/sheet"))
+        .collect();
+    assert_eq!(sheets, ["xl/worksheets/sheet1.xml"]);
 
     // Cancel mid-way: stops the server-side statement and removes the partial file.
     let path = dir.join("cancel.csv");

@@ -94,6 +94,15 @@ cargo nextest run --release -p db-redis --profile integration --run-ignored igno
 ./scripts/ci/stop-local.ps1                  # stops what the scripts started
 ```
 
+On Linux one script starts them all in Docker, with MySQL as well, and writes the variables to `.ci-tools/ci.env`:
+
+```sh
+(cd sidecar && go build -o bin/sidecar .)
+scripts/ci/setup-servers.sh        # needs Docker and pwsh; `setup-servers.sh stop` removes the containers
+set -a; . .ci-tools/ci.env; set +a
+cargo nextest run --release --workspace --profile integration -E 'kind(test)'
+```
+
 - `devenv/fixtures-real/student.tsv` is masked real data and never committed; without it
   `scripts/ci/gen-fixtures.ps1` writes a deterministic synthetic file with the same columns and row count.
 - `LOCUS_TEST_SLACK=4` multiplies every latency limit in the timing tests (CI sets it; default 1).

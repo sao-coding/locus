@@ -398,6 +398,7 @@ settings:
   mat_mica_alt: Mica Alt
   translucency: 侧边栏透明度（配合材质时）
 file:
+  no_dialog: "无法打开文件对话框：%{msg}"
   close_title: "要保存“%{name}”的更改吗？"
   close_body: 这个标签页有尚未保存到文件的更改，不保存就关闭会丢失这些更改。
   dont_save: 不保存直接关闭

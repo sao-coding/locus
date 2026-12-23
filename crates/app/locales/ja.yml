@@ -398,6 +398,7 @@ settings:
   mat_mica_alt: Mica Alt
   translucency: サイドバーの透明度（素材使用時）
 file:
+  no_dialog: "ファイルダイアログを開けませんでした: %{msg}"
   close_title: "「%{name}」への変更を保存しますか？"
   close_body: このタブには、ファイルに保存されていない変更があります。保存せずに閉じると失われます。
   dont_save: 保存せずに閉じる

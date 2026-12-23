@@ -398,6 +398,7 @@ settings:
   mat_mica_alt: Mica Alt
   translucency: Sidebar translucency (with a material)
 file:
+  no_dialog: "The file dialog did not open: %{msg}"
   close_title: "Save changes to “%{name}”?"
   close_body: The tab has changes that are not saved to a file. They are lost if you close it without saving.
   dont_save: Close without saving

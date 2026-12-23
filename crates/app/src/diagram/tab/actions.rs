@@ -171,9 +171,9 @@ impl QueryTab {
             .map(|d| d.1.clone())
             .unwrap_or_default();
         let name = format!("{}.{}", clean(&schema), if png { "png" } else { "svg" });
-        let rx = cx.prompt_for_new_path(&dir, Some(&name));
+        let rx = crate::shell::file_dialog::save(&dir, &name, cx);
         cx.spawn_in(window, async move |_, cx| {
-            let Ok(Ok(Some(path))) = rx.await else {
+            let Some(path) = rx.await else {
                 return;
             };
             let res = cx

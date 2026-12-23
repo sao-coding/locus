@@ -398,6 +398,7 @@ settings:
   mat_mica_alt: Mica Alt
   translucency: 側邊欄透明度（搭配材質時）
 file:
+  no_dialog: "無法開啟檔案對話框：%{msg}"
   close_title: "要儲存「%{name}」的變更嗎？"
   close_body: 這個分頁有尚未存成檔案的變更，不儲存就關閉會遺失這些變更。
   dont_save: 不儲存直接關閉
