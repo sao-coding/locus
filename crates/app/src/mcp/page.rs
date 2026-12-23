@@ -1,10 +1,10 @@
 //! Settings › MCP: on/off, status, port, URL, token, ready-to-copy client
 //! snippets and the per-connection access summary.
 use super::{Mcp, Status};
-use crate::settings::page::{SettingsPage, SettingsPageEvent, matches_query};
+use crate::settings::page::{Cat, Row, Section, SettingsPage, SettingsPageEvent, Show};
 use crate::shell::scale::*;
 use crate::shell::*;
-use crate::ui::{input, toggle};
+use crate::ui::input;
 use locus_core::connection::store::McpAccess;
 
 /// Monospace chip used for the URL, the token and the snippets.
@@ -44,50 +44,31 @@ pub(crate) fn access_label(a: McpAccess) -> String {
 }
 
 impl SettingsPage {
-    /// Rows of the MCP category, filtered by the search text.
-    pub(crate) fn mcp_rows(&self, q: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// Settings › MCP: the server, how to set up a client, and what each connection allows.
+    pub(crate) fn mcp_sections(&self, show: Show, cx: &mut Context<Self>) -> Vec<Section> {
         let Some(m) = super::entity(cx) else {
             return Vec::new();
         };
         let t = crate::shell::theme::tokens(cx);
-        let searching = !q.is_empty();
-        let shows = |hay: &str| !searching || matches_query(hay, q);
-        let (status, token, conns, listening) = {
+        let (status, token, conns) = {
             let m = m.read(cx);
-            (m.status.clone(), m.token.clone(), m.conns(), m.listening())
+            (m.status.clone(), m.token.clone(), m.conns())
         };
         let port = Mcp::port(cx);
         let url = Mcp::url_for(port);
         let have_token = !token.is_empty();
         let cat = t!("sp.cat_mcp").into_owned();
-        let mut rows = Vec::new();
-
-        // On / off.
-        let (l, d) = (
-            t!("mcp.enable").into_owned(),
-            t!("mcp.enable_note").into_owned(),
-        );
-        if shows(&format!("{l} {d} {cat}")) {
-            let on = crate::settings::get(cx).mcp_enabled;
-            let me = cx.entity().downgrade();
-            let sw = toggle::switch("sw-mcp")
-                .checked(on)
-                .on_change(move |next, _, cx| {
-                    let next = *next;
-                    let _ = me.update(cx, |this, cx| {
-                        crate::settings::update(cx, |s| s.mcp_enabled = next);
-                        this.reload_settings(cx);
-                        cx.emit(SettingsPageEvent::Changed);
-                        cx.notify();
-                    });
-                })
-                .into_any_element();
-            rows.push(self.row(3000, l, d, sw, cx));
-        }
+        let on = crate::settings::get(cx).mcp_enabled;
+        // The rest is of no use with the server off; the search still finds it.
+        let off = (!on).then(|| t!("set.needs", name = t!("mcp.enable")).into_owned());
+        let used = on || show != Show::Page;
+        let mut server = Section::new(t!("set.s_server"));
+        let mut clients = Section::new(t!("set.s_clients"));
+        let mut rows = self.setting_rows(Cat::Mcp, show, cx);
 
         // Status line.
         let l = t!("mcp.status").into_owned();
-        if shows(&format!("{l} {cat}")) {
+        if show.has(&format!("{l} {cat}")) {
             let (dot, text, color) = match &status {
                 Status::Listening(u) => (
                     t.grn,
@@ -107,42 +88,23 @@ impl SettingsPage {
                 .child(div().size(px(7.)).rounded_full().bg(dot))
                 .child(div().text_color(color).child(text))
                 .into_any_element();
-            rows.push(self.row(3001, l, String::new(), ctl, cx));
-        }
-
-        // Port.
-        let (l, d) = (
-            t!("mcp.port").into_owned(),
-            t!("mcp.port_note").into_owned(),
-        );
-        if shows(&format!("{l} {d} {cat}")) {
-            let input = self.mcp_port.clone();
-            let apply = cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.apply_mcp_port(window, cx);
-            });
-            let ctl = h_flex()
-                .gap(px(S3))
-                .items_center()
-                .child(div().w(px(96.)).child(input::field(&input).id("mcp-port")))
-                .child(
-                    btn::secondary("mcp-port-apply")
-                        .label(t!("mcp.apply").into_owned())
-                        .on_click(apply),
-                )
-                .into_any_element();
-            rows.push(self.row(3002, l, d, ctl, cx));
+            rows.push(self.draw(Row::new("mcp-status", l).control(ctl), cx));
         }
 
         // URL.
         let l = t!("mcp.url").into_owned();
-        if shows(&format!("{l} {url} {cat}")) {
+        if used && show.has(&format!("{l} {url} {cat}")) {
             let ctl = h_flex()
                 .gap(px(S3))
                 .items_center()
                 .child(mono_chip(url.clone(), cx))
                 .child(copy_button("mcp-copy-url", url.clone(), true))
                 .into_any_element();
-            rows.push(self.row(3003, l, String::new(), ctl, cx));
+            let row = Row::new("mcp-url", l)
+                .child(show == Show::Page)
+                .why(off.clone())
+                .control(ctl);
+            rows.push(self.draw(row, cx));
         }
 
         // Token.
@@ -150,7 +112,7 @@ impl SettingsPage {
             t!("mcp.token").into_owned(),
             t!("mcp.token_note").into_owned(),
         );
-        if shows(&format!("{l} {d} {cat}")) {
+        if used && show.has(&format!("{l} {d} {cat}")) {
             let shown = if have_token {
                 super::mask(&token)
             } else {
@@ -173,7 +135,12 @@ impl SettingsPage {
                         }),
                 )
                 .into_any_element();
-            rows.push(self.row(3004, l, d, ctl, cx));
+            let row = Row::new("mcp-token", l)
+                .desc(d)
+                .child(show == Show::Page)
+                .why(off.clone())
+                .control(ctl);
+            rows.push(self.draw(row, cx));
         }
 
         // Snippets: shown with the masked token, copied with the real one.
@@ -201,7 +168,7 @@ impl SettingsPage {
         .into_iter()
         .enumerate()
         {
-            if !shows(&format!("{label} {cat}")) {
+            if !(used && show.has(&format!("{label} {cat}"))) {
                 continue;
             }
             let id: &'static str = if i == 0 {
@@ -228,28 +195,17 @@ impl SettingsPage {
                         l.to_string()
                     })
                 }));
-            rows.push(
-                v_flex()
-                    .id(("mcp-snip", i))
-                    .gap(px(S3))
-                    .py(px(S5))
-                    .border_b_1()
-                    .border_color(t.ln)
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap(px(S7))
-                            .child(div().flex_1().min_w_0().text_color(t.tx).child(label))
-                            .child(copy_button(id, copied, have_token)),
-                    )
-                    .child(code)
-                    .into_any_element(),
-            );
+            let row = Row::new(format!("mcp-snip-{i}"), label)
+                .why(off.clone())
+                .control(copy_button(id, copied, have_token))
+                .below(code);
+            clients.rows.push(self.draw(row, cx));
         }
 
         // Per-connection access.
         let l = t!("mcp.access_title").into_owned();
         let d = t!("mcp.access_note").into_owned();
+        let mut access = Section::new(l.clone()).note(d.clone());
         let hay = format!(
             "{l} {d} {cat} {}",
             conns
@@ -258,36 +214,15 @@ impl SettingsPage {
                 .collect::<Vec<_>>()
                 .join(" ")
         );
-        if shows(&hay) {
-            rows.push(
-                v_flex()
-                    .pt(px(S7))
-                    .pb(px(S4))
-                    .gap(px(S1))
-                    .child(
-                        div()
-                            .text_size(text_rem(TX_BASE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.tx1)
-                            .child(l),
-                    )
-                    .child(
-                        div()
-                            .text_size(text_rem(TX_SM))
-                            .text_color(t.tx3)
-                            .whitespace_normal()
-                            .child(d),
-                    )
-                    .into_any_element(),
-            );
+        if show.has(&hay) {
             let sql_conns: Vec<_> = conns
                 .iter()
                 .filter(|c| locus_core::connection::engine::spec(c.kind).supports_mcp)
                 .collect();
             if sql_conns.is_empty() {
-                rows.push(
+                access.rows.push(
                     div()
-                        .py(px(S5))
+                        .p(px(S6))
                         .text_color(t.tx3)
                         .child(t!("mcp.no_conns").into_owned())
                         .into_any_element(),
@@ -308,14 +243,13 @@ impl SettingsPage {
                     }
                 };
                 let id = c.id.clone();
-                rows.push(
+                access.rows.push(
                     h_flex()
                         .id(("mcp-acc", i))
                         .h(px(H_ROW + 8.))
+                        .px(px(S6))
                         .gap(px(S5))
                         .items_center()
-                        .border_b_1()
-                        .border_color(t.ln)
                         .child(
                             div()
                                 .flex_1()
@@ -357,8 +291,32 @@ impl SettingsPage {
                 );
             }
         }
-        let _ = listening;
-        rows
+        server.rows.append(&mut rows);
+        [server, clients, access]
+            .into_iter()
+            .filter(|s| !s.rows.is_empty())
+            .collect()
+    }
+
+    /// The port box and "Apply".
+    pub(crate) fn mcp_port_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let apply = cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.apply_mcp_port(window, cx);
+        });
+        h_flex()
+            .gap(px(S3))
+            .items_center()
+            .child(
+                div()
+                    .w(px(96.))
+                    .child(input::field(&self.mcp_port).id("mcp-port")),
+            )
+            .child(
+                btn::secondary("mcp-port-apply")
+                    .label(t!("mcp.apply").into_owned())
+                    .on_click(apply),
+            )
+            .into_any_element()
     }
 
     /// Port box → settings (1024..=65535); the server restarts on the new port.

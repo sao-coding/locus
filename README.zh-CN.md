@@ -198,7 +198,7 @@ Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在
 
 **在 Production 连接上，`SELECT` 还可能修改数据吗？** 防护是根据语句文本判断的，看不到 `SELECT` 调用的函数实际做了什么。已知有副作用的内置函数（`nextval`、`pg_terminate_backend`、`GET_LOCK` ……）会被当作写入；你自己写的函数不会。
 
-**更新是怎么进行的？** Locus 大约每天向 GitHub 查一次有没有新版本，有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”、并且 minisign 签名与 `minisign.pub` 一致时才会安装。每份 Locus 都按原来的安装方式更新：安装版运行新的安装程序，zip 便携版替换 `locus.exe` 和 `sidecar.exe`，单文件版替换自身。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于”关闭。
+**更新是怎么进行的？** Locus 大约每天向 GitHub 查一次有没有新版本，有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”、并且 minisign 签名与 `minisign.pub` 一致时才会安装。每份 Locus 都按原来的安装方式更新：安装版运行新的安装程序，zip 便携版替换 `locus.exe` 和 `sidecar.exe`，单文件版替换自身。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于与更新”关闭。
 
 **怎么重置或完全移除？** 便携版删除它的 `data` 文件夹即可。其他情况下，设置、连接和历史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 存放下载的更新，以及单文件版解压出来的辅助程序。把两个文件夹都删掉即可。
 

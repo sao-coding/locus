@@ -310,27 +310,67 @@ impl Locus {
     }
 }
 
-/// Every key binding for the Settings tab's read-only Shortcuts list: the
-/// palette's commands that have keys, then the bindings that have no palette
+impl Shortcut {
+    /// Its group in Settings › Shortcuts (a locale key).
+    fn group(self) -> &'static str {
+        use Shortcut::*;
+        match self {
+            Run | RunScript | Cancel | Explain | ExplainAnalyze | TxCommit | TxRollback
+            | TxMode => "set.k_run",
+            Format | Find | Replace | SaveQuery | ShowVariables => "set.k_edit",
+            NewTab | NewWindow | CloseTab | NextTab | PrevTab | OpenFile | Save | SaveAs
+            | Export | ImportData | OpenSaved | History => "set.k_files",
+            Palette | Settings | SplitRight | SplitLeft | SplitUp | SplitDown | ClosePane
+            | NextPane | PrevPane | ToggleZoom | NewSplit | Unsplit | ToggleSidebar
+            | IconSidebar | ToggleSchema | OpenDiagram => "set.k_view",
+            Space(_) | NextSpace | PrevSpace | BindFolder | UnbindFolder | ImportDbeaver
+            | LockAllProd | RenameObject => "set.k_spaces",
+            ToggleGit | GitCommit | GitPull | GitPush | GitFetch | GitSwitchBranch | GitRefresh => {
+                "git.set_cat"
+            }
+        }
+    }
+}
+
+/// Every key binding for the Settings tab's read-only Shortcuts list, as (group, [(command,
+/// keys)]): the palette's commands that have keys, then the bindings that have no palette
 /// entry. Read from the live keymap (user keymap included).
-pub(crate) fn listing(cx: &App) -> Vec<(String, String)> {
+pub(crate) fn listing(cx: &App) -> Vec<(&'static str, Vec<(String, String)>)> {
     use crate::shell::keymap::{act, command_keys, keys_text};
-    let mut v: Vec<(String, String)> = crate::palette::ACTIONS
-        .iter()
-        .map(|(s, k)| (t!(*k).into_owned(), command_keys(*s, cx)))
-        .filter(|(_, keys)| !keys.is_empty())
-        .collect();
-    v.push((
+    let mut out: Vec<(&'static str, Vec<(String, String)>)> = [
+        "set.k_run",
+        "set.k_edit",
+        "set.k_files",
+        "set.k_view",
+        "set.k_spaces",
+        "git.set_cat",
+    ]
+    .map(|g| (g, Vec::new()))
+    .into();
+    let mut add = |group: &str, label: String, keys: String| {
+        if let Some((_, rows)) = out.iter_mut().find(|(g, _)| *g == group)
+            && !keys.is_empty()
+        {
+            rows.push((label, keys));
+        }
+    };
+    add(
+        "set.k_view",
         t!("sp.k_palette").into_owned(),
         command_keys(Shortcut::Palette, cx),
-    ));
-    v.push((
+    );
+    add(
+        "set.k_spaces",
         t!("sp.k_space").into_owned(),
         "Ctrl+1…9 / Ctrl+Shift+1…9".into(),
-    ));
-    v.push((
+    );
+    for (s, k) in crate::palette::ACTIONS {
+        add(s.group(), t!(*k).into_owned(), command_keys(*s, cx));
+    }
+    add(
+        "set.k_edit",
         t!("sp.k_copy").into_owned(),
         keys_text(&[&act::GridCopy], cx),
-    ));
-    v
+    );
+    out
 }

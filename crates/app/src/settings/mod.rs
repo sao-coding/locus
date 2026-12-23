@@ -59,6 +59,10 @@ pub fn update(cx: &mut App, change: impl FnOnce(&mut Settings)) {
 
 /// Saves `s` in the background (also used by `update`).
 pub fn save(s: Settings, cx: &mut App) {
+    // A test must not write over the settings of whoever runs it.
+    if cfg!(test) {
+        return;
+    }
     if let Ok(mut p) = PENDING.lock() {
         *p = Some(s);
     }

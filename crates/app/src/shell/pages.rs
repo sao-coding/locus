@@ -46,17 +46,17 @@ impl Locus {
         self.open_settings_cat(crate::settings::page::Cat::About, window, cx);
     }
 
-    /// Settings › MCP (the status-bar MCP item).
     #[cfg(test)]
     pub(crate) fn open_settings_fonts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_settings_cat(crate::settings::page::Cat::Fonts, window, cx);
     }
 
+    /// Settings › MCP (the status-bar MCP item).
     pub(crate) fn open_settings_mcp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_settings_cat(crate::settings::page::Cat::Mcp, window, cx);
     }
 
-    fn open_settings_cat(
+    pub(crate) fn open_settings_cat(
         &mut self,
         cat: crate::settings::page::Cat,
         window: &mut Window,
@@ -122,6 +122,30 @@ impl Locus {
         if let Some(v) = self.history_view(cx) {
             v.update(cx, |p, cx| p.reveal(entry, window, cx));
         }
+    }
+
+    /// The Settings page shown now, if one is.
+    pub(crate) fn shown_settings(&self, cx: &App) -> Option<Entity<SettingsPage>> {
+        let tab = self.active_tab(cx);
+        let slot = &tab.read(cx).pageslot;
+        slot.view.clone()?.downcast::<SettingsPage>().ok()
+    }
+
+    /// "Changed 4" in the header of Settings: opens and closes the list of them.
+    fn changed_settings_button(&self, cx: &App) -> Option<btn::Btn> {
+        let page = self.shown_settings(cx)?;
+        let (n, open) = {
+            let p = page.read(cx);
+            (p.changed_count(cx), p.shows_changed())
+        };
+        (n > 0 || open).then(|| {
+            btn::ghost("settings-changed")
+                .label(format!("{} {n}", t!("set.changed")))
+                .selected(open)
+                .on_click(move |_, window, cx| {
+                    page.update(cx, |p, cx| p.toggle_changed(window, cx));
+                })
+        })
     }
 
     fn history_view(&self, cx: &App) -> Option<Entity<HistoryPage>> {
@@ -373,6 +397,11 @@ impl Locus {
                     .text_size(scale::text_rem(scale::TX_SM))
                     .text_color(t.tx3)
                     .child(hint.into_owned()),
+            )
+            .children(
+                (page == TabPage::Settings)
+                    .then(|| self.changed_settings_button(cx))
+                    .flatten(),
             )
             .into_any_element()
     }

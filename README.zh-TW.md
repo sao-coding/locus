@@ -198,7 +198,7 @@ Intel Core i5-14400F、15.8 GB RAM、Windows 11、MariaDB 11.8.5 與程式在同
 
 **在 Production 連線上，`SELECT` 還有可能改到資料嗎？** 防護是依語句文字判斷的，看不到 `SELECT` 呼叫的函式實際做了什麼。已知有副作用的內建函式（`nextval`、`pg_terminate_backend`、`GET_LOCK` ……）會被當成寫入；你自己寫的函式不會。
 
-**更新怎麼運作？** Locus 大約每天向 GitHub 查一次有沒有新版本，有的話顯示在狀態列。新版本會在背景下載，只有在你選擇「重新啟動並更新」、而且 minisign 簽章符合 `minisign.pub` 時才會安裝。每份 Locus 都用原本的安裝方式更新：安裝版執行新的安裝程式，zip 可攜版替換 `locus.exe` 和 `sidecar.exe`，單一檔案版替換自己。用 Scoop 安裝的話交給 `scoop update`。兩者都可以在「設定 › 關於」關閉。
+**更新怎麼運作？** Locus 大約每天向 GitHub 查一次有沒有新版本，有的話顯示在狀態列。新版本會在背景下載，只有在你選擇「重新啟動並更新」、而且 minisign 簽章符合 `minisign.pub` 時才會安裝。每份 Locus 都用原本的安裝方式更新：安裝版執行新的安裝程式，zip 可攜版替換 `locus.exe` 和 `sidecar.exe`，單一檔案版替換自己。用 Scoop 安裝的話交給 `scoop update`。兩者都可以在「設定 › 關於與更新」關閉。
 
 **怎麼重設或完全移除？** 可攜版刪除它的 `data` 資料夾就好。其他情況下，設定、連線和歷史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 放的是下載的更新，以及單一檔案版解壓縮出來的輔助程式。兩個資料夾都刪掉就好。
 

@@ -9,14 +9,21 @@ use gpui_kit::{
     App, AppContext as _, BoxShadow, Context, Entity, Global, InteractiveElement, IntoElement,
     ParentElement, Render, Styled, Window, div, point, px,
 };
+use std::rc::Rc;
 use std::time::Duration;
 
 const LIFETIME: Duration = Duration::from_secs(4);
+/// A toast with a button stays longer: it has to be read and then reached.
+const ACTION_LIFETIME: Duration = Duration::from_secs(7);
 const MAX: usize = 4;
+
+/// Button label and what it does.
+type Action = (String, Rc<dyn Fn(&mut Window, &mut App)>);
 
 struct Toast {
     id: u64,
     text: String,
+    action: Option<Action>,
     /// Fading out; removed when that is done.
     leaving: bool,
 }
@@ -47,11 +54,24 @@ pub fn use_host(host: &Entity<ToastHost>, cx: &mut App) {
 
 /// Shows `text` for a few seconds.
 pub fn show(text: impl Into<String>, cx: &mut App) {
+    push(text.into(), None, cx);
+}
+
+/// [`show`] with a button, such as "Undo". The toast closes when it is pressed.
+pub fn show_action(
+    text: impl Into<String>,
+    label: impl Into<String>,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &mut App,
+) {
+    push(text.into(), Some((label.into(), Rc::new(on_click))), cx);
+}
+
+fn push(text: String, action: Option<Action>, cx: &mut App) {
     let Some(host) = cx.try_global::<HostGlobal>().map(|g| g.0.clone()) else {
         return;
     };
-    let text = text.into();
-    host.update(cx, |h, cx| h.push(text, cx));
+    host.update(cx, |h, cx| h.push(text, action, cx));
 }
 
 /// Like `show`, but a given `key` only once per run (a failing save would otherwise repeat on every change).
@@ -70,19 +90,25 @@ pub fn show_once(key: &'static str, text: impl Into<String>, cx: &mut App) {
 }
 
 impl ToastHost {
-    fn push(&mut self, text: String, cx: &mut Context<Self>) {
+    fn push(&mut self, text: String, action: Option<Action>, cx: &mut Context<Self>) {
+        let lifetime = if action.is_some() {
+            ACTION_LIFETIME
+        } else {
+            LIFETIME
+        };
         let id = self.next;
         self.next += 1;
         self.items.push(Toast {
             id,
             text,
+            action,
             leaving: false,
         });
         if self.items.len() > MAX {
             self.items.remove(0);
         }
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(LIFETIME).await;
+            cx.background_executor().timer(lifetime).await;
             let _ = this.update(cx, |h, cx| h.dismiss(id, cx));
         })
         .detach();
@@ -146,6 +172,17 @@ impl Render for ToastHost {
                 .text_size(text_rem(TX_BASE))
                 .text_color(t.tx)
                 .child(div().flex_1().min_w_0().child(item.text.clone()))
+                .children(item.action.clone().map(|(label, run)| {
+                    btn::secondary(("toast-do", id as usize))
+                        .compact()
+                        .label(label)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.dismiss(id, cx);
+                            // The action may show a toast itself: this host is in use here.
+                            let run = run.clone();
+                            window.defer(cx, move |window, cx| run(window, cx));
+                        }))
+                }))
                 .child(
                     btn::icon(("toast-x", id as usize), crate::icons::icon("close"))
                         .compact()

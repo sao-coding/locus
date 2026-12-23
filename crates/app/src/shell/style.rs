@@ -167,6 +167,32 @@ pub(crate) fn window_bg(look: Look, cx: &App) -> Vec<Background> {
     }
 }
 
+/// Colours of a small picture of the window.
+pub(crate) struct Sketch {
+    pub tokens: &'static crate::shell::theme::Tokens,
+    /// The window gradient, opaque.
+    pub top: Hsla,
+    pub bottom: Hsla,
+    pub card: Hsla,
+}
+
+/// The window as it looks in the dark or light theme with the Space tint setting at `tint`.
+pub(crate) fn sketch(look: Look, dark: bool, tint: f32) -> Sketch {
+    let t = crate::shell::theme::tokens_of(dark);
+    let k = tint * look.strength * if dark { 1.0 } else { 0.6 };
+    let (top, bottom) = window_weights(look.n, dark);
+    let tinted = |base, c, w: f32| {
+        let (h, s, l) = locus_core::workspace::space_theme::tint_hsl(c, dark);
+        mix(base, hsla(h, s, l, 1.0), w * k)
+    };
+    Sketch {
+        tokens: t,
+        top: tinted(t.win, look.primary(), top),
+        bottom: tinted(t.win, look.colors[look.n - 1], bottom),
+        card: tinted(t.main, look.primary(), 0.06),
+    }
+}
+
 /// What the tint helpers need of the active Space's theme (`Copy`, compared every frame).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Look {

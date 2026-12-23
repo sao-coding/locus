@@ -222,7 +222,7 @@ shows it in the status bar. The new version downloads in the background and inst
 you pick Restart and update, and only if its minisign signature matches `minisign.pub`. Each copy
 updates the way it was installed: the installer runs the new setup, a zip copy swaps `locus.exe`
 and `sidecar.exe`, and the single exe replaces itself. Scoop installs are left to `scoop update`.
-Both can be turned off in Settings › About.
+Both can be turned off in Settings › About and updates.
 
 **How do I reset or remove everything?** In a portable copy, delete its `data` folder. Otherwise, settings, connections and history live in
 `%APPDATA%\Locus`. `%LOCALAPPDATA%\Locus` holds downloaded updates and, for the single exe, the

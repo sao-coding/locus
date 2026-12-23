@@ -21,7 +21,7 @@ type (text, number, date, NULL). Values are remembered per tab. Enter runs, Esc
 cancels, Tab moves between the rows and the first empty row has the focus.
 Parameters work with one statement at a time.
 
-Settings › Queries decides what counts as a placeholder (like DBeaver's
+Settings › Editor decides what counts as a placeholder (like DBeaver's
 "Named parameter prefix"):
 
 | Setting | Default | Meaning |
