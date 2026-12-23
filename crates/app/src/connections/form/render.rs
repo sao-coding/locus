@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell::windows::frame;
 use crate::ui::input;
 
 /// What a dialog leaves free above and below itself, with its border.
@@ -43,7 +44,7 @@ impl Render for ConnForm {
             .id("conn-form")
             .w_full()
             // In a low window only the fields scroll: the title and the buttons stay.
-            .max_h((window.viewport_size().height - px(DIALOG_ROOM)).max(px(200.)))
+            .max_h((frame(window).size.height - px(DIALOG_ROOM)).max(px(200.)))
             .child(header)
             .child(
                 h_flex()

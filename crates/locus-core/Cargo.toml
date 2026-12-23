@@ -26,7 +26,6 @@ rust-i18n.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 bigdecimal.workspace = true
 rust_xlsxwriter.workspace = true
 russh.workspace = true
@@ -49,11 +48,21 @@ minisign-verify.workspace = true
 # Unpacks the portable zip update (same version and features calamine already pulls in).
 zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# Saved passwords in the Secret Service. The version and runtime GPUI's Linux platform uses.
+oo7 = { version = "=0.6.0", default-features = false, features = ["async-std", "native_crypto"] }
+futures-lite = "=2.6.1"
+
 [dev-dependencies]
 # A throwaway minisign signer for the update tests (same versions russh already pulls in).
 base64 = "=0.23.1"
 blake2 = { version = "=0.11.0", default-features = false }
 ed25519-dalek = { version = "=3.0.0", default-features = false }
+
+[target.'cfg(windows)'.dev-dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [features]

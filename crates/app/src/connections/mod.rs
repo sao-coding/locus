@@ -11,3 +11,22 @@ pub mod rename;
 pub mod ssh;
 pub mod transfer;
 mod tree_hooks;
+
+/// What this system calls the place saved passwords live in, for the texts that name it.
+pub(crate) fn store_name() -> std::borrow::Cow<'static, str> {
+    if cfg!(windows) {
+        rust_i18n::t!("conn.store_windows")
+    } else {
+        rust_i18n::t!("conn.store_linux")
+    }
+}
+
+/// The message for a saved password that could not be read or written.
+pub(crate) fn credential_error(e: &locus_core::connection::store::StoreError) -> String {
+    rust_i18n::t!(
+        "error.credential",
+        store = store_name(),
+        msg = e.to_string()
+    )
+    .into_owned()
+}

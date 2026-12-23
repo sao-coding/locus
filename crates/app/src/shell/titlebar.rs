@@ -20,6 +20,8 @@ impl Locus {
             .pl(px(scale::S4))
             .bg(gpui_kit::transparent_black())
             .border_b_0()
+            // The kit's close button on Linux; without this it closes the window without asking.
+            .on_close_window(cx.listener(|this, _, window, cx| this.close_window(window, cx)))
             .child(
                 h_flex()
                     .gap(px(scale::S4))

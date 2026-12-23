@@ -262,7 +262,7 @@ impl Locus {
             .map_err(|e| {
                 DbError::new(
                     ErrorKind::Internal,
-                    t!("error.credential", msg = e.to_string()).to_string(),
+                    crate::connections::credential_error(&e),
                 )
             });
         let slot = self.pool.slot(&conn.id);
@@ -390,6 +390,13 @@ impl Locus {
         })
         .detach();
         false
+    }
+
+    /// Closes the window, unless [`Self::should_close`] asks something or waits first.
+    pub(crate) fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.should_close(window, cx) {
+            window.remove_window();
+        }
     }
 }
 

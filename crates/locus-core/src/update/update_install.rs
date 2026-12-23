@@ -47,7 +47,8 @@ pub struct Asset {
     pub sha256: String,
 }
 
-/// The release files that update a copy installed as `install`; `None` for Scoop. Only ever
+/// The release files that update a copy installed as `install`; `None` for a copy Locus does not
+/// update itself (Scoop, Linux). Only ever
 /// this kind's file: a release without it fails the download, it never falls back to
 /// another kind's file.
 pub fn asset(version: &str, install: Install) -> Option<Asset> {
@@ -55,7 +56,7 @@ pub fn asset(version: &str, install: Install) -> Option<Asset> {
         Install::SingleExe => format!("locus-{version}-windows-x64.exe"),
         Install::PortableZip => format!("locus-{version}-windows-x64-portable.zip"),
         Install::Installer => format!("locus-{version}-windows-x64-setup.exe"),
-        Install::Scoop => return None,
+        Install::Scoop | Install::ByHand => return None,
     };
     Some(Asset {
         minisig: format!("{file}.minisig"),
@@ -453,6 +454,7 @@ pub fn apply(file: &Path, install: Install, relaunch: bool) -> Result<(), String
             Ok(())
         }
         Install::Scoop => Err("this copy is updated by Scoop".into()),
+        Install::ByHand => Err("this copy is updated by hand".into()),
     }
 }
 
@@ -617,6 +619,7 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
     #[test]
     fn scoop_has_no_asset() {
         assert_eq!(asset("0.2.0", Install::Scoop), None);
+        assert_eq!(asset("0.2.0", Install::ByHand), None);
         let d = temp("scoop-dl");
         let src = FakeRelease::default();
         let e = download_in(
@@ -1046,22 +1049,20 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
 
     #[test]
     fn swap_plan_per_install_kind() {
-        let exe = Path::new(r"D:\Locus\locus.exe");
+        let folder = Path::new(r"D:\Locus");
+        let exe = folder.join("locus.exe");
         let staged = Path::new(r"C:\u\locus-1.0.0-windows-x64-portable");
         assert_eq!(
-            swap_plan(exe, staged, Install::PortableZip),
+            swap_plan(&exe, staged, Install::PortableZip),
             vec![
-                (exe.to_path_buf(), staged.join("locus.exe")),
-                (
-                    PathBuf::from(r"D:\Locus\sidecar.exe"),
-                    staged.join("sidecar.exe")
-                ),
+                (exe.clone(), staged.join("locus.exe")),
+                (folder.join("sidecar.exe"), staged.join("sidecar.exe")),
             ]
         );
         let single = Path::new(r"C:\u\locus-1.0.0-windows-x64.exe");
         assert_eq!(
-            swap_plan(exe, single, Install::SingleExe),
-            vec![(exe.to_path_buf(), single.to_path_buf())]
+            swap_plan(&exe, single, Install::SingleExe),
+            vec![(exe.clone(), single.to_path_buf())]
         );
         assert_eq!(
             portable_dir(Path::new(r"C:\u\locus-1.0.0-rc.1-windows-x64-portable.zip")),
@@ -1183,6 +1184,7 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
 
     /// sidecar.exe can't be moved (opened without delete sharing): locus.exe, already moved
     /// aside, is put back, and nothing new is left behind.
+    #[cfg(windows)]
     #[test]
     fn swap_all_rolls_back_when_one_file_is_locked() {
         use std::os::windows::fs::OpenOptionsExt;
@@ -1359,6 +1361,7 @@ V10Pnj5QHOIWziHSusDZjSnoODyKZ+w0/Mtwbul60OyJ+hOGAn3WO75QF/3t6x7LLFf9xH4/AsGqcdim
 
     /// An old sidecar from the last update still running (its `.old` can't be removed): the
     /// current one goes to `.old-<pid>` instead, and a later start removes both.
+    #[cfg(windows)]
     #[test]
     fn swap_with_a_leftover_old_file_still_in_use() {
         use std::os::windows::fs::OpenOptionsExt;

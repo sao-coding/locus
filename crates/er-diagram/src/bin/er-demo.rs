@@ -525,6 +525,7 @@ fn load_live() -> Result<DiagramModel, String> {
 }
 
 fn main() {
+    #[cfg(windows)]
     // SAFETY: `AttachConsole` takes no pointers; failing (no parent console) is harmless.
     unsafe {
         windows_sys::Win32::System::Console::AttachConsole(

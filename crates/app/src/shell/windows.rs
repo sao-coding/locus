@@ -13,6 +13,34 @@
 //!   changes when it is activated (`Locus::reload_conns`).
 use super::*;
 
+/// What every window of the app starts from: the kit's title bar, and on Linux the frame Locus
+/// draws itself. GPUI asks for the desktop's own title bar by default, which KDE would show
+/// above ours.
+pub(crate) fn window_options() -> WindowOptions {
+    let mut opts = TitleBar::window_options();
+    if cfg!(target_os = "linux") {
+        opts.window_decorations = Some(WindowDecorations::Client);
+        // The name of the desktop entry (locus.desktop): gives the window its icon.
+        opts.app_id = Some("locus".into());
+    }
+    opts
+}
+
+/// The visible window inside `Window::viewport_size`, in the coordinates of mouse events. On Linux
+/// the viewport also holds the shadow Locus draws around its window (20 px a side, none on a side
+/// at a screen edge); elsewhere the two are the same.
+pub(crate) fn frame(window: &Window) -> Bounds<Pixels> {
+    let pad = gpui_kit::component::window_paddings(window);
+    let view = window.viewport_size();
+    Bounds::new(
+        point(pad.left, pad.top),
+        size(
+            view.width - pad.left - pad.right,
+            view.height - pad.top - pad.bottom,
+        ),
+    )
+}
+
 /// App-wide state shared by every window (a global).
 pub(crate) struct Shared {
     pub history: Entity<crate::history::History>,
@@ -206,7 +234,7 @@ impl Locus {
             | WindowBounds::Fullscreen(b) => b,
         };
         b.origin += point(px(28.), px(28.));
-        let mut opts = TitleBar::window_options();
+        let mut opts = window_options();
         opts.window_bounds = Some(WindowBounds::Windowed(b));
         opts.window_min_size = Some(size(px(720.), px(480.)));
         if let Some(tb) = &mut opts.titlebar {

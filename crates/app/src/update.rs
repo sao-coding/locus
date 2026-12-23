@@ -9,7 +9,8 @@
 //! - Install: only when the user picks "Restart and update". Locus closes the normal way
 //!   (`should_close`: open transactions, running queries), and while it quits
 //!   (`on_app_quit`) the update is put in place and the new version started.
-//! - A Scoop copy belongs to Scoop: it only gets the command.
+//! - A Scoop copy belongs to Scoop: it only gets the command. A Linux copy only gets the link to
+//!   the release page.
 use gpui_kit::*;
 use locus_core::update::update::{self, Checked, Install, Latest, Release, State};
 use locus_core::update::update_install::{self as inst, DlError, Progress};
@@ -79,7 +80,8 @@ pub(crate) enum Offer {
     Downloading,
     /// "Restart and update".
     Restart,
-    /// The release has no signature: the release page is the main action.
+    /// The release has no signature, or Locus does not update this copy itself (Linux): the
+    /// release page is the main action.
     ByHand,
 }
 
@@ -251,10 +253,10 @@ impl Updates {
         self.available().filter(|r| self.state.should_hint(r))
     }
 
-    /// Whether Locus can update this copy itself (not Scoop's). Also whether Settings shows
+    /// Whether Locus can update this copy itself (not Scoop's or a Linux one). Also whether Settings shows
     /// "Download updates automatically" and "Receive test versions".
     pub fn can_install(&self) -> bool {
-        self.install.command().is_none()
+        self.install.can_update()
     }
 
     /// What Settings › About offers for the release on offer (the release page link and
@@ -265,6 +267,9 @@ impl Updates {
         }
         if let Some(c) = self.install.command() {
             return Offer::Command(c);
+        }
+        if !self.can_install() {
+            return Offer::ByHand;
         }
         match self.dl_for_available() {
             dl if dl.unsigned() => Offer::ByHand,
@@ -495,6 +500,7 @@ impl Updates {
 /// `--after-update <pid>`: started by the updater of the version that just quit. Waits (at
 /// most 15 s) for process `pid` to end, so the two never run side by side; 0 = nothing to wait
 /// for (the installer started us).
+#[cfg(windows)]
 pub(crate) fn wait_for_previous(pid: u32) {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
@@ -511,6 +517,10 @@ pub(crate) fn wait_for_previous(pid: u32) {
         }
     }
 }
+
+/// Only the Windows updater starts the next version itself.
+#[cfg(not(windows))]
+pub(crate) fn wait_for_previous(_: u32) {}
 
 #[cfg(test)]
 impl Updates {
@@ -562,11 +572,12 @@ mod tests {
     use std::prelude::v1::test;
 
     const NEWER: &str = "99.0.0";
-    const KINDS: [Install; 4] = [
+    const KINDS: [Install; 5] = [
         Install::SingleExe,
         Install::PortableZip,
         Install::Installer,
         Install::Scoop,
+        Install::ByHand,
     ];
 
     fn updates(install: Install, found: Option<&str>, dl: Dl) -> Updates {
@@ -604,6 +615,15 @@ mod tests {
         for dl in [Dl::Idle, ready(), failed(DlError::Unsigned)] {
             let u = updates(Install::Scoop, Some(NEWER), dl);
             assert_eq!(u.offer(), Offer::Command("scoop update locus"));
+            assert!(!u.can_install());
+        }
+    }
+
+    #[test]
+    fn a_linux_copy_gets_the_release_page_only() {
+        for dl in [Dl::Idle, ready(), failed(DlError::Unsigned)] {
+            let u = updates(Install::ByHand, Some(NEWER), dl);
+            assert_eq!(u.offer(), Offer::ByHand);
             assert!(!u.can_install());
         }
     }

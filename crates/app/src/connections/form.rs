@@ -342,14 +342,17 @@ impl ConnForm {
 
     /// Native file picker for an existing database file.
     fn browse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(t!("sqlite.browse_prompt").to_string().into()),
-        });
+        let rx = crate::shell::file_dialog::open(
+            PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: false,
+                prompt: Some(t!("sqlite.browse_prompt").to_string().into()),
+            },
+            cx,
+        );
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
+            let Some(paths) = rx.await else {
                 return;
             };
             let Some(p) = paths.into_iter().next() else {
@@ -363,9 +366,9 @@ impl ConnForm {
     /// Native save dialog, then an empty database file is created there.
     fn new_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dir = locus_paths::documents_dir();
-        let rx = cx.prompt_for_new_path(&dir, Some("database.db"));
+        let rx = crate::shell::file_dialog::save(&dir, "database.db", cx);
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(p))) = rx.await else { return };
+            let Some(p) = rx.await else { return };
             let _ = this.update_in(cx, |this, window, cx| {
                 match locus_core::connection::driver::create_sqlite_file(&p) {
                     Ok(()) => this.set_file(&p, window, cx),

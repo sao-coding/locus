@@ -245,7 +245,7 @@ impl Locus {
             .map_err(|e| {
                 DbError::new(
                     ErrorKind::Internal,
-                    t!("error.credential", msg = e.to_string()).to_string(),
+                    crate::connections::credential_error(&e),
                 )
             });
         let slot = self.pool.slot(&conn.id);

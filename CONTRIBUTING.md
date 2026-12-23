@@ -4,7 +4,7 @@ Issues are welcome. Open an issue before starting a large pull request.
 
 ## Build
 
-Needs Windows, a recent stable Rust, and Go (for the Oracle sidecar).
+Needs Windows (or [Linux](#linux)), a recent stable Rust, and Go (for the Oracle sidecar).
 
 ```powershell
 cargo build --release -p app     # target\release\locus.exe
@@ -21,6 +21,26 @@ Unit tests (`cargo test --workspace --lib --bins`) need nothing. The integration
 `cargo test --workspace --features dev` / `cargo build -p app --features dev` enable the test hooks (`LOCUS_KEYLOG`, `LOCUS_DEMO_ENV`, `LOCUS_UNLOCK_SECS`, and the bench scenes `locus.exe <scene>` used by the local UI scripts). They are compiled out of normal builds; `LOCUS_UNLOCK_SECS` can only shorten the 15-minute Production unlock. Plain `cargo test` needs no feature.
 Do not regenerate `Cargo.lock` and keep the `=` version pins in `Cargo.toml`; `gpui-kit` is a
 snapshot and a fresh resolve breaks the build.
+
+### Linux
+
+Experimental: it builds and runs, but there are no release files. On Ubuntu 22.04 (glibc 2.35, the
+oldest system CI builds on) or newer:
+
+```sh
+sudo apt-get install clang cmake pkg-config libfontconfig-dev libxkbcommon-dev \
+  libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libssl-dev
+cargo build --release -p app     # target/release/locus, and sidecar/bin/sidecar when Go is on PATH
+cargo test --workspace --lib --bins
+```
+
+What differs from Windows:
+
+- Passwords go to the desktop's keyring through the Secret Service (GNOME Keyring, KWallet). Its
+  test needs an unlocked keyring, so it is ignored by default:
+  `cargo test -p locus-core --lib creds -- --ignored`.
+- Files are in the XDG folders; see [docs/configuration.md](docs/configuration.md).
+- Locus does not update itself. It only says that a new version exists.
 
 See [docs/logging.md](docs/logging.md) for log locations, `LOCUS_LOG` / `settings.json` filters, and `locus-log` usage.
 See [docs/configuration.md](docs/configuration.md) for all settings files and environment variables.
@@ -74,10 +94,19 @@ cargo nextest run --release -p db-redis --profile integration --run-ignored igno
 ./scripts/ci/stop-local.ps1                  # stops what the scripts started
 ```
 
+On Linux one script starts them all in Docker, with MySQL as well, and writes the variables to `.ci-tools/ci.env`:
+
+```sh
+(cd sidecar && go build -o bin/sidecar .)
+scripts/ci/setup-servers.sh        # needs Docker and pwsh; `setup-servers.sh stop` removes the containers
+set -a; . .ci-tools/ci.env; set +a
+cargo nextest run --release --workspace --profile integration -E 'kind(test)'
+```
+
 - `devenv/fixtures-real/student.tsv` is masked real data and never committed; without it
   `scripts/ci/gen-fixtures.ps1` writes a deterministic synthetic file with the same columns and row count.
 - `LOCUS_TEST_SLACK=4` multiplies every latency limit in the timing tests (CI sets it; default 1).
-- `PG_TEST_PASSWORD` overrides the Windows credential `Locus/test/postgres` for the PostgreSQL tests.
+- `PG_TEST_PASSWORD` overrides the Windows credential `Locus/test/postgres` for the PostgreSQL tests; on Linux it is the only way to give the password.
 - The SQL Server and Oracle tests (`mssql_*`, `oracle_live`, `routines_live`, `structure_live` and the `sql_server` ones in
   `locus-core`) need a server and the `MSSQL_TEST_*` / `ORACLE_TEST_*` variables (`docs/configuration.md`). CI runs them on
   Linux against containers (jobs `sidecar · SQL Server` and `sidecar · Oracle`).

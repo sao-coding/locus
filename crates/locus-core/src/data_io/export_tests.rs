@@ -186,15 +186,12 @@ fn column_kinds_from_type_names() {
 
 // ---- xlsx ----------------------------------------------------------------
 
-/// One member of the xlsx (a zip) through the system `tar`, which reads zip.
+/// One member of the xlsx, which is a zip.
 fn zip_text(path: &std::path::Path, name: &str) -> String {
-    let out = std::process::Command::new("tar")
-        .arg("-xOf")
-        .arg(path)
-        .arg(name)
-        .output()
-        .expect("tar");
-    String::from_utf8_lossy(&out.stdout).into_owned()
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name(name).unwrap(), &mut text).unwrap();
+    text
 }
 
 fn xlsx(sp: Spec, rows: &[Row]) -> std::path::PathBuf {

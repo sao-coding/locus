@@ -216,7 +216,8 @@ impl RedisTab {
 impl RedisTab {
     /// The list width as drawn: the saved one, but the details pane keeps room in a narrow window.
     fn left_width(window: &Window) -> f32 {
-        let room = f32::from(window.viewport_size().width) - DETAIL_MIN_W - EDGE_W;
+        let room =
+            f32::from(crate::shell::windows::frame(window).size.width) - DETAIL_MIN_W - EDGE_W;
         list_width().min(room.max(LIST_W_MIN))
     }
 

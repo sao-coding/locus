@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod custom_tests;
 pub(crate) mod dnd;
+pub(crate) mod file_dialog;
 pub(crate) mod files;
 pub(crate) mod glass;
 pub(crate) mod groups;

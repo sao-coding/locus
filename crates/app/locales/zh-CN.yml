@@ -230,7 +230,7 @@ error:
   internal: Locus 内部发生错误
   no_connection: 请先为这个标签页选择连接。
   driver_gone: 数据库驱动在查询完成前就停止了。
-  credential: "Windows 凭据管理器出错：%{msg}"
+  credential: "%{store}出错：%{msg}"
   save: "无法保存连接列表：%{msg}"
 conn:
   add_title: 新建连接
@@ -248,8 +248,10 @@ conn:
   port: 端口
   user: 用户名
   password: 密码
-  password_note: 密码只存放在 Windows 凭据管理器，不会写入文件。
-  password_note_keep: 已保存的密码保留在 Windows 凭据管理器；留空即沿用。
+  store_windows: Windows 凭据管理器
+  store_linux: Linux 密钥环
+  password_note: 密码只存放在 %{store}，不会写入文件。
+  password_note_keep: 已保存的密码保留在 %{store}；留空即沿用。
   database: 默认数据库（选填）
   kind: 数据库类型
   service: 服务名（Service name，例如 ORCLPDB1）
@@ -374,7 +376,7 @@ palette:
 settings:
   title: 设置
   theme: 主题
-  theme_system: 跟随 Windows
+  theme_system: 跟随系统
   theme_light: 浅色
   theme_dark: 深色
   row_limit: 新标签页的行数上限
@@ -396,6 +398,7 @@ settings:
   mat_mica_alt: Mica Alt
   translucency: 侧边栏透明度（配合材质时）
 file:
+  no_dialog: "无法打开文件对话框：%{msg}"
   close_title: "要保存“%{name}”的更改吗？"
   close_body: 这个标签页有尚未保存到文件的更改，不保存就关闭会丢失这些更改。
   dont_save: 不保存直接关闭
@@ -1126,9 +1129,10 @@ ssh:
   key_file: 私钥文件
   password: SSH 密码
   passphrase: 密钥口令（若有）
-  secret_store: 保存在 Windows 凭据管理器，不会写进 connections.json。
+  secret_store: 保存在 %{store}，不会写进 connections.json。
   secret_keep: 已保存密码。留空即保留。
   agent_note: 使用 Windows OpenSSH agent 或 Pageant。
+  agent_note_linux: 使用 SSH_AUTH_SOCK 指向的 SSH agent。
   err_host: 请输入 SSH 主机。
   err_port: SSH 端口必须是 1 到 65535 的数字。
   err_user: 请输入 SSH 用户。
@@ -1602,7 +1606,7 @@ dataerr:
   history_save: "无法保存查询历史：%{msg}"
   saved_save: "无法保存常用查询或片段：%{msg}"
   spaces_save: "无法保存工作区布局：%{msg}"
-  cred_delete: "连接已删除，但无法从 Windows 凭据管理器移除其密码：%{msg}"
+  cred_delete: "连接已删除，但无法从 %{store}移除其密码：%{msg}"
 
 keymap:
   invalid: "keymap.json：有 %{n} 个条目无法使用，已跳过（详情见日志）。"
@@ -1691,7 +1695,7 @@ mcp:
   apply: "应用"
   url: "地址"
   token: "令牌"
-  token_note: "客户端以 Authorization: Bearer 发送。保存在 Windows 凭据管理器。重新生成后所有客户端都需要新令牌。"
+  token_note: "客户端以 Authorization: Bearer 发送。保存在 %{store}。重新生成后所有客户端都需要新令牌。"
   token_none: "第一次打开服务器时创建"
   regenerate: "重新生成"
   copy: "复制"
@@ -1822,7 +1826,7 @@ git:
   set_fetch: 自动抓取
   set_fetch_note: 打开仓库时，在后台定期运行 git fetch。默认关闭。
   set_path: Git 可执行文件
-  set_path_note: git.exe 的完整路径。留空则使用 PATH 中的 git。
+  set_path_note: git 可执行文件的完整路径。留空则使用 PATH 中的 git。
   set_path_placeholder: git（取自 PATH）
   set_pull: 拉取方式
   set_pull_note: 拉取时如何合并远程的更改。“仅快进”不会在你不知情时产生合并提交。

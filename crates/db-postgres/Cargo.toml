@@ -15,7 +15,7 @@ native-tls.workspace = true
 futures-util.workspace = true
 bytes = "=1.12.2"
 
-[dev-dependencies]
+[target.'cfg(windows)'.dev-dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials"] }
 
 [lints]

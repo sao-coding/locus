@@ -6,7 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 # Where Locus keeps its files. The one place that reads APPDATA, LOCALAPPDATA,
-# USERPROFILE and LOCUS_DATA_DIR; every other crate asks here.
+# USERPROFILE, HOME, the XDG_* folders and LOCUS_DATA_DIR; every other crate asks here.
 
 [dependencies]
 

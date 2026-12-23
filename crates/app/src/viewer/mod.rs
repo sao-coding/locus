@@ -170,10 +170,10 @@ impl ValueViewer {
             .unwrap_or(if self.bytes.is_some() { "bin" } else { "txt" });
         let name = format!("value.{ext}");
         let dir = locus_paths::documents_dir();
-        let rx = cx.prompt_for_new_path(&dir, Some(&name));
+        let rx = crate::shell::file_dialog::save(&dir, &name, cx);
         let data = self.raw_bytes();
         cx.spawn(async move |_, cx| {
-            let Ok(Ok(Some(path))) = rx.await else { return };
+            let Some(path) = rx.await else { return };
             let p = path.clone();
             // A large blob must not block the UI thread.
             let r = cx

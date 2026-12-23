@@ -7,16 +7,33 @@
 //!    but creating `data` next to any `locus.exe` turns portable mode on.
 //!    If that folder cannot be written to (say the zip was unpacked under Program Files),
 //!    Locus falls back to AppData and [`portable_fallback`] names the folder so the app can say so.
-//! 3. `%APPDATA%\Locus` (settings, connections, history, logs) and `%LOCALAPPDATA%\Locus`
-//!    (downloaded updates, the unpacked sidecar).
+//! 3. The system's folders:
+//!    - Windows: `%APPDATA%\Locus` (settings, connections, history, logs) and
+//!      `%LOCALAPPDATA%\Locus` (downloaded updates, the unpacked sidecar).
+//!    - Linux (XDG): `$XDG_DATA_HOME/locus` (`~/.local/share/locus`) and `$XDG_CACHE_HOME/locus`
+//!      (`~/.cache/locus`) for the same two.
 //!
-//! Saved passwords are never files: they live in Windows Credential Manager on this machine.
+//! Below, "AppData" stands for the folders of 3 on either system.
+//!
+//! Saved passwords are never files: they live in Windows Credential Manager, or in the Secret
+//! Service (GNOME Keyring, KWallet) on Linux.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const APP_FOLDER: &str = "Locus";
+#[cfg(not(windows))]
+mod linux;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(not(windows))]
+use linux as system;
+#[cfg(windows)]
+use windows as system;
+
+use system::{APP_FOLDER, local_base};
+pub use system::{documents_dir, home_dir, roaming_base};
 
 /// The folder next to `locus.exe` that turns on portable mode and holds its data.
 pub const PORTABLE_FOLDER: &str = "data";
@@ -146,31 +163,22 @@ fn dirs() -> Dirs {
     dirs_from(Inputs {
         override_dir: data_dir_override().map(Into::into),
         portable: portable(),
-        appdata: env("APPDATA"),
-        local_appdata: env("LOCALAPPDATA"),
+        appdata: roaming_base().map(Into::into),
+        local_appdata: local_base().map(Into::into),
     })
 }
 
-/// User data: `LOCUS_DATA_DIR`, `<exe>\data` (portable) or `%APPDATA%\Locus`.
+/// User data: `LOCUS_DATA_DIR`, `<exe>\data` (portable) or `%APPDATA%\Locus`
+/// (`~/.local/share/locus` on Linux).
 pub fn data_dir() -> Option<PathBuf> {
     dirs().data
 }
 
-/// Machine-local data: `<exe>\data` (portable) or `%LOCALAPPDATA%\Locus`.
+/// Machine-local data: `<exe>\data` (portable) or `%LOCALAPPDATA%\Locus`
+/// (`~/.cache/locus` on Linux).
 /// Not moved by `LOCUS_DATA_DIR`.
 pub fn local_dir() -> Option<PathBuf> {
     dirs().local
-}
-
-/// The user's home folder (`USERPROFILE`).
-pub fn home_dir() -> Option<PathBuf> {
-    env("USERPROFILE").map(PathBuf::from)
-}
-
-/// `~\Documents`, the starting folder of file dialogs; empty when unknown, so
-/// the dialog picks its own.
-pub fn documents_dir() -> PathBuf {
-    documents_dir_from(home_dir())
 }
 
 fn documents_dir_from(home: Option<PathBuf>) -> PathBuf {
@@ -245,11 +253,16 @@ mod tests {
         })
     }
 
+    /// `base` with `parts` joined by this system's separator.
+    fn under(base: &str, parts: &[&str]) -> Option<PathBuf> {
+        Some(parts.iter().fold(PathBuf::from(base), |d, s| d.join(s)))
+    }
+
     fn appdata_dirs() -> Dirs {
         Dirs {
-            data: p(r"C:\Users\u\AppData\Roaming\Locus"),
-            local: p(r"C:\Users\u\AppData\Local\Locus"),
-            updates: p(r"C:\Users\u\AppData\Local\Locus\updates"),
+            data: under(ROAMING, &[APP_FOLDER]),
+            local: under(LOCAL, &[APP_FOLDER]),
+            updates: under(LOCAL, &[APP_FOLDER, "updates"]),
         }
     }
 
@@ -268,7 +281,7 @@ mod tests {
     fn marker_present_is_portable() {
         assert_eq!(
             portable_at(r"D:\Tools\Locus", true, true),
-            Portable::On(PathBuf::from(r"D:\Tools\Locus\data"))
+            Portable::On(under(r"D:\Tools\Locus", &["data"]).unwrap())
         );
     }
 
@@ -283,7 +296,7 @@ mod tests {
             },
             |_| unreachable!("no folder, nothing to probe"),
         );
-        assert_eq!(*seen.borrow(), vec![PathBuf::from(r"E:\usb\Locus\data")]);
+        assert_eq!(*seen.borrow(), [under(r"E:\usb\Locus", &["data"]).unwrap()]);
     }
 
     #[test]
@@ -291,7 +304,7 @@ mod tests {
         let state = portable_at(r"C:\Program Files\Locus", true, false);
         assert_eq!(
             state,
-            Portable::Unwritable(PathBuf::from(r"C:\Program Files\Locus\data"))
+            Portable::Unwritable(under(r"C:\Program Files\Locus", &["data"]).unwrap())
         );
         assert_eq!(resolve(None, &state), appdata_dirs());
     }
@@ -308,9 +321,9 @@ mod tests {
         assert_eq!(
             d,
             Dirs {
-                data: p(r"D:\Tools\Locus\data"),
-                local: p(r"D:\Tools\Locus\data"),
-                updates: p(r"D:\Tools\Locus\data\updates"),
+                data: under(r"D:\Tools\Locus", &["data"]),
+                local: under(r"D:\Tools\Locus", &["data"]),
+                updates: under(r"D:\Tools\Locus", &["data", "updates"]),
             }
         );
     }
@@ -324,7 +337,7 @@ mod tests {
             local_appdata: None,
         });
         assert_eq!(d.data, p(r"D:\L\data"));
-        assert_eq!(d.updates, p(r"D:\L\data\updates"));
+        assert_eq!(d.updates, under(r"D:\L\data", &["updates"]));
     }
 
     #[test]
@@ -336,8 +349,8 @@ mod tests {
         ] {
             let d = resolve(os(r"C:\tmp\locus-test"), &portable);
             assert_eq!(d.data, p(r"C:\tmp\locus-test"));
-            assert_eq!(d.updates, p(r"C:\tmp\locus-test\updates"));
-            assert_eq!(d.local, p(r"C:\Users\u\AppData\Local\Locus"));
+            assert_eq!(d.updates, under(r"C:\tmp\locus-test", &["updates"]));
+            assert_eq!(d.local, under(LOCAL, &[APP_FOLDER]));
         }
     }
 
@@ -355,11 +368,11 @@ mod tests {
         assert_eq!(resolve(None, &single), appdata_dirs());
         assert_eq!(
             resolve(None, &zip).data,
-            p(r"D:\Tools\locus-1.0-portable\data")
+            under(r"D:\Tools\locus-1.0-portable", &["data"])
         );
         assert_eq!(
             resolve(None, &single_marked).data,
-            p(r"C:\Users\u\Downloads\data")
+            under(r"C:\Users\u\Downloads", &["data"])
         );
     }
 
@@ -409,7 +422,7 @@ mod tests {
     fn documents_dir_joins_home_or_is_empty() {
         assert_eq!(
             documents_dir_from(Some(PathBuf::from(r"C:\Users\u"))),
-            PathBuf::from(r"C:\Users\u\Documents")
+            under(r"C:\Users\u", &["Documents"]).unwrap()
         );
         assert_eq!(documents_dir_from(None), PathBuf::new());
     }

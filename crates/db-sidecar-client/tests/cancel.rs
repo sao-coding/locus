@@ -115,10 +115,10 @@ async fn back_pressure_stops_the_sidecar() {
         let allowed = DEFAULT_WINDOW as u64 + consumed;
         sleep(Duration::from_millis(500)).await;
         let pid = d.sidecar_pid().unwrap();
-        let ws0 = working_set_mb(pid);
+        let ws0 = process::working_set_mb(pid);
         let frames0 = d.batch_frames_received() - base;
         sleep(Duration::from_millis(2500)).await; // 3 s without reading
-        let ws1 = working_set_mb(pid);
+        let ws1 = process::working_set_mb(pid);
         let frames1 = d.batch_frames_received() - base;
         assert_eq!(frames1, frames0, "batches kept arriving while nobody read");
         assert!(

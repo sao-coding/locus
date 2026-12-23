@@ -137,6 +137,9 @@ impl Def {
     }
 }
 
+/// Only Windows has an animation setting that Locus follows.
+const MOTION_MORE: &str = if cfg!(windows) { "set.m_motion" } else { "" };
+
 /// Every setting. A page shows its settings in this order, one section per `sec`.
 #[rustfmt::skip]
 pub(super) const DEFS: &[Def] = &[
@@ -147,7 +150,7 @@ pub(super) const DEFS: &[Def] = &[
     d(Cat::Appearance, "set.s_window", Ctl::Material, "settings.material", "sp.d_material", "acrylic mica glass blur frosted 毛玻璃 壓克力 亚克力"),
     d(Cat::Appearance, "set.s_window", Ctl::Translucency, "t0.translucency", "t3.d_translucency", "transparency glass 毛玻璃"),
     d(Cat::Appearance, "set.s_window", Ctl::SpaceTint, "shell.space_tint", "shell.space_tint_note", "color colour tint"),
-    d(Cat::Appearance, "set.s_motion", Ctl::Motion, "settings.motion", "sp.d_motion", "motion animation reduce").more("set.m_motion"),
+    d(Cat::Appearance, "set.s_motion", Ctl::Motion, "settings.motion", "sp.d_motion", "motion animation reduce").more(MOTION_MORE),
     d(Cat::Appearance, "set.s_grid", Ctl::GridStripes, "settings.stripes", "sp.d_stripes", "zebra stripes 斑馬紋 斑马纹"),
 
     d(Cat::Fonts, "font.editor_name", Ctl::FontFamily(Place::Editor), "font.family", "font.editor_desc", "font monospace 字體"),

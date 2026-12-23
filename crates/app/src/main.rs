@@ -31,13 +31,17 @@ mod viewer;
 
 pub(crate) use locus_ui as ui;
 
-use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 use shell::Locus;
 use std::time::Instant;
 
 const LOG: locus_log::Logger = locus_log::default_logger!();
 
+/// Only a Windows GUI program starts without its terminal's console.
+#[cfg(not(windows))]
+fn attach_console() {}
+
+#[cfg(windows)]
 fn attach_console() {
     // The exe is a GUI app; in bench mode the harness reads stdout through a
     // pipe, which works without a console. When started from a terminal,
@@ -157,7 +161,7 @@ fn main() {
             .detach();
 
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-            let mut opts = TitleBar::window_options();
+            let mut opts = shell::windows::window_options();
             opts.window_bounds = Some(WindowBounds::Windowed(bounds));
             opts.window_min_size = Some(size(px(720.), px(480.)));
             if let Some(tb) = &mut opts.titlebar {
@@ -263,15 +267,17 @@ mod embedded_sidecar_test {
     #[cfg(feature = "embed-sidecar")]
     #[::core::prelude::v1::test]
     fn embed_sidecar_build_carries_the_whole_sidecar() {
-        // A Windows exe (MZ header), byte for byte the sidecar build.rs found.
+        // A program of this system (MZ or ELF header), byte for byte the sidecar build.rs found.
         assert!(
             EMBEDDED_SIDECAR.len() > 1 << 20,
             "{}",
             EMBEDDED_SIDECAR.len()
         );
-        assert_eq!(&EMBEDDED_SIDECAR[..2], b"MZ");
-        let built =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecar/bin/sidecar.exe");
+        let header: &[u8] = if cfg!(windows) { b"MZ" } else { b"\x7fELF" };
+        assert!(EMBEDDED_SIDECAR.starts_with(header));
+        let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../sidecar/bin")
+            .join(locus_core::connection::driver::SIDECAR_FILE);
         if let Ok(b) = std::fs::read(&built) {
             assert_eq!(
                 b,

@@ -64,8 +64,12 @@ async fn spawn_refuses_an_old_sidecar_before_it_connects() {
 
 #[test]
 fn probe_refuses_something_that_is_not_a_sidecar() {
-    // cmd.exe ignores --hello and prints no frame.
-    let cmd = std::path::PathBuf::from(std::env::var_os("ComSpec").unwrap());
+    // Both ignore --hello and print no frame.
+    let cmd = if cfg!(windows) {
+        std::path::PathBuf::from(std::env::var_os("ComSpec").unwrap())
+    } else {
+        "/bin/cat".into()
+    };
     let e = db_sidecar_client::probe(&cmd).unwrap_err();
     assert!(e.message.contains("hello"), "{}", e.message);
 }
