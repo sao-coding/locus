@@ -14,7 +14,7 @@ fn old_shortcut(k: &Keystroke) -> Option<Shortcut> {
     }
     let (c, s, a) = (m.control, m.shift, m.alt);
     Some(match (k.key.as_str(), c, s, a) {
-        ("enter", true, false, false) => Shortcut::Run,
+        ("enter", true, false, false) | ("f5", false, false, false) => Shortcut::Run,
         ("enter", true, false, true) => Shortcut::TxCommit,
         ("z", true, false, true) => Shortcut::TxRollback,
         ("t", true, false, true) => Shortcut::TxMode,
@@ -22,13 +22,14 @@ fn old_shortcut(k: &Keystroke) -> Option<Shortcut> {
         ("e", true, false, false) => Shortcut::Explain,
         ("f", true, false, false) => Shortcut::Find,
         ("h", true, false, false) => Shortcut::Replace,
-        ("enter", true, true, false) => Shortcut::RunScript,
+        ("enter", true, true, false) => Shortcut::RunStatement,
         ("escape", false, false, false) => Shortcut::Cancel,
         // Ctrl+. is taken by the zh-TW IME; Shift+F5 (Visual Studio's Stop) is not.
         (".", true, false, false) | ("f5", false, true, false) => Shortcut::Cancel,
         ("t", true, false, false) => Shortcut::NewTab,
         ("n", true, true, false) => Shortcut::NewWindow,
         ("o", true, false, false) => Shortcut::OpenFile,
+        ("o", true, true, false) => Shortcut::FindSpace,
         ("s", true, false, false) => Shortcut::Save,
         ("s", true, true, false) => Shortcut::SaveAs,
         ("p", true, true, false) | ("k", true, false, false) => Shortcut::Palette,
@@ -174,6 +175,16 @@ fn every_action_is_documented() {
     }
 }
 
+#[gpui_kit::test]
+fn the_keys_of_a_space_leave_out_the_symbols(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let d = defaults(cx);
+        cx.bind_keys(d);
+        assert_eq!(space_keys(1, cx), "Ctrl+2 / Ctrl+Shift+2");
+        assert_eq!(space_keys(9, cx), "");
+    });
+}
+
 #[test]
 fn key_text() {
     let m = Modifiers {
@@ -314,5 +325,5 @@ fn user_keymap_overrides_and_reports_bad_entries(cx: &mut TestAppContext) {
     assert_eq!(got, ["Run"]);
     // The key text follows the user's keymap.
     let text = vcx.update(|_, cx| command_keys(Shortcut::Run, cx));
-    assert_eq!(text, "Ctrl+R");
+    assert_eq!(text, "Ctrl+R / F5");
 }

@@ -4,7 +4,11 @@ use super::*;
 /// Shortcuts the shell takes before the editor's own key bindings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Shortcut {
+    /// Ctrl+Enter: the selection, or everything in the editor.
     Run,
+    /// Ctrl+Shift+Enter: the selection, or the statement at the cursor.
+    RunStatement,
+    /// Everything, whatever is selected (palette only).
     RunScript,
     Cancel,
     NewTab,
@@ -15,6 +19,8 @@ pub(crate) enum Shortcut {
     PrevTab,
     Space(usize),
     NextSpace,
+    /// Ctrl+Shift+O: the palette on the Spaces, the one used before first.
+    FindSpace,
     OpenFile,
     Save,
     SaveAs,
@@ -136,7 +142,9 @@ impl Locus {
         // A pop-out window has no sidebar to toggle; Ctrl+W closes the window (it is the only tab).
         if self.viewer {
             match s {
-                Shortcut::ToggleSidebar | Shortcut::IconSidebar => return false,
+                Shortcut::ToggleSidebar | Shortcut::IconSidebar | Shortcut::FindSpace => {
+                    return false;
+                }
                 Shortcut::CloseTab => {
                     self.close_window(window, cx);
                     return true;
@@ -150,6 +158,7 @@ impl Locus {
             && matches!(
                 s,
                 Shortcut::Run
+                    | Shortcut::RunStatement
                     | Shortcut::RunScript
                     | Shortcut::Cancel
                     | Shortcut::Save
@@ -162,7 +171,8 @@ impl Locus {
             return false;
         }
         match s {
-            Shortcut::Run => self.run_tab(tab, RunMode::Current, None, window, cx),
+            Shortcut::Run => self.run_tab(tab, RunMode::All, None, window, cx),
+            Shortcut::RunStatement => self.run_tab(tab, RunMode::Current, None, window, cx),
             Shortcut::RunScript => self.run_tab(tab, RunMode::Script, None, window, cx),
             Shortcut::Cancel => {
                 // A diagram first closes its search, then clears its selection.
@@ -269,6 +279,7 @@ impl Locus {
             Shortcut::Save => self.save_tab(tab, false, false, window, cx),
             Shortcut::SaveAs => self.save_tab(tab, true, false, window, cx),
             Shortcut::Palette => self.open_palette(window, cx),
+            Shortcut::FindSpace => self.open_space_search(window, cx),
             Shortcut::Settings => self.open_settings(window, cx),
             Shortcut::Export => tab.update(cx, |t, cx| t.export_current(window, cx)),
             Shortcut::ImportData => {
@@ -312,27 +323,65 @@ impl Locus {
     }
 }
 
-/// Every key binding for the Settings tab's read-only Shortcuts list: the
-/// palette's commands that have keys, then the bindings that have no palette
-/// entry. Read from the live keymap (user keymap included).
-pub(crate) fn listing(cx: &App) -> Vec<(String, String)> {
-    use crate::shell::keymap::{act, command_keys, keys_text};
-    let mut v: Vec<(String, String)> = crate::palette::ACTIONS
-        .iter()
-        .map(|(s, k)| (t!(*k).into_owned(), command_keys(*s, cx)))
-        .filter(|(_, keys)| !keys.is_empty())
-        .collect();
-    v.push((
-        t!("sp.k_palette").into_owned(),
-        command_keys(Shortcut::Palette, cx),
-    ));
-    v.push((
-        t!("sp.k_space").into_owned(),
-        "Ctrl+1…9 / Ctrl+Shift+1…9".into(),
-    ));
-    v.push((
-        t!("sp.k_copy").into_owned(),
-        keys_text(&[&act::GridCopy], cx),
-    ));
-    v
+impl Shortcut {
+    /// Its group in Settings › Shortcuts (a locale key).
+    fn group(self) -> &'static str {
+        use Shortcut::*;
+        match self {
+            Run | RunStatement | RunScript | Cancel | Explain | ExplainAnalyze | TxCommit
+            | TxRollback | TxMode => "set.k_run",
+            Format | Find | Replace | SaveQuery | ShowVariables | OpenObject => "set.k_edit",
+            NewTab | NewWindow | CloseTab | NextTab | PrevTab | OpenFile | Save | SaveAs
+            | Export | ImportData | OpenSaved | History => "set.k_files",
+            Palette | Settings | SplitRight | SplitLeft | SplitUp | SplitDown | ClosePane
+            | NextPane | PrevPane | ToggleZoom | NewSplit | Unsplit | ToggleSidebar
+            | IconSidebar | ToggleSchema | OpenDiagram => "set.k_view",
+            Space(_) | NextSpace | PrevSpace | FindSpace | BindFolder | UnbindFolder
+            | ImportDbeaver | LockAllProd | RenameObject => "set.k_spaces",
+            ToggleGit | GitCommit | GitPull | GitPush | GitFetch | GitSwitchBranch | GitRefresh => {
+                "git.set_cat"
+            }
+        }
+    }
+}
+
+/// Every command with its group in Settings › Shortcuts (a locale key), a group's commands
+/// together: the palette itself, then what it lists.
+pub(crate) fn commands() -> impl Iterator<Item = (Shortcut, &'static str)> {
+    const GROUPS: [&str; 6] = [
+        "set.k_run",
+        "set.k_edit",
+        "set.k_files",
+        "set.k_view",
+        "set.k_spaces",
+        "git.set_cat",
+    ];
+    let all = || {
+        let listed = crate::palette::ACTIONS.iter().map(|(s, _)| *s);
+        std::iter::once(Shortcut::Palette).chain(listed)
+    };
+    GROUPS
+        .into_iter()
+        .flat_map(move |g| all().filter(move |s| s.group() == g).map(move |s| (s, g)))
+}
+
+/// What the palette and Settings call it.
+pub(crate) fn command_name(s: Shortcut) -> String {
+    let listed = crate::palette::ACTIONS.iter().find(|(a, _)| *a == s);
+    match (s, listed) {
+        (Shortcut::Palette, _) => t!("sp.k_palette").into_owned(),
+        (Shortcut::Space(i), _) => format!("{} {}", t!("sp.k_space"), i + 1),
+        (_, Some((_, k))) => t!(*k).into_owned(),
+        _ => s.name().into(),
+    }
+}
+
+/// [`command_name`] of the action `name` (without `locus::`).
+pub(crate) fn name_of(name: &str) -> String {
+    let spaces = (0..9).map(Shortcut::Space);
+    let found = commands()
+        .map(|(s, _)| s)
+        .chain(spaces)
+        .find(|s| s.name() == name);
+    found.map_or_else(|| name.to_string(), command_name)
 }

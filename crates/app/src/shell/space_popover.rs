@@ -202,13 +202,12 @@ impl Locus {
     /// The light / dark the active Space pins, applied to the app theme when it changes
     /// (switching Spaces or picking it in the popover).
     pub(crate) fn sync_space_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        use std::sync::atomic::Ordering;
         let code = match self.space().theme.appearance {
             Appearance::Auto => 0,
             Appearance::Light => 1,
             Appearance::Dark => 2,
         };
-        if crate::shell::style::SPACE_APPEARANCE.swap(code, Ordering::Relaxed) != code {
+        if crate::shell::style::SPACE_APPEARANCE.replace(code) != code {
             cx.defer_in(window, |_, window, cx| apply_theme(window, cx));
         }
     }

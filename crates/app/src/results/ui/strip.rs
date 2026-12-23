@@ -469,7 +469,11 @@ impl QueryTab {
                     "export",
                     "download",
                     t!("export.button").to_string(),
-                    t!("export.tooltip").to_string(),
+                    crate::shell::keymap::with_key(
+                        t!("export.tooltip"),
+                        crate::shell::Shortcut::Export,
+                        cx,
+                    ),
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.export_current(window, cx))),
             );

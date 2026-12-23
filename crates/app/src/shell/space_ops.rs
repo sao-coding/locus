@@ -8,6 +8,12 @@ impl Locus {
         if i != self.active_space {
             let dir = if i > self.active_space { 1.0 } else { -1.0 };
             self.bump_anim(dir);
+            // Not there while a Space is being deleted.
+            if let Some(s) = self.spaces.get(self.active_space) {
+                let id = s.id.clone();
+                self.left_spaces.retain(|s| *s != id);
+                self.left_spaces.insert(0, id);
+            }
         }
         self.active_space = i;
         self.renaming = None;
@@ -15,6 +21,23 @@ impl Locus {
         self.focus_editor(window, cx);
         self.schedule_save(cx);
         cx.notify();
+    }
+
+    /// The Spaces to go to, the one used last first; those not visited since the start follow
+    /// in their order, and the active one is last.
+    pub(crate) fn spaces_by_use(&self) -> Vec<usize> {
+        let used = self
+            .left_spaces
+            .iter()
+            .filter_map(|id| self.spaces.iter().position(|s| s.id == *id));
+        let mut out: Vec<usize> = Vec::new();
+        for i in used.chain(0..self.spaces.len()) {
+            if i != self.active_space && !out.contains(&i) {
+                out.push(i);
+            }
+        }
+        out.push(self.active_space);
+        out
     }
 
     /// Adds a Space (one blank tab) without switching to it; returns its index.
@@ -39,6 +62,7 @@ impl Locus {
             focused: 0,
             view: SidebarView::Tabs,
             folder: None,
+            seen_front: None,
         });
         n
     }

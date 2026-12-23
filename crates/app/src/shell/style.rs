@@ -3,23 +3,18 @@ use super::*;
 pub(crate) use crate::ui::kbd::kbd;
 pub(crate) use crate::ui::spinner::spinner;
 pub(crate) use crate::ui::tooltip::{Tip, tip, watch_menus};
-use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+use std::cell::Cell;
 
-/// Window material index into `locus_settings::MATERIALS` (settings).
-pub(crate) static MATERIAL: AtomicU8 = AtomicU8::new(0);
-/// Translucency choice (settings), f32 bits.
-pub(crate) static TRANSLUCENCY: AtomicU32 = AtomicU32::new(0);
-/// "Space tint" setting (0..2).
-pub(crate) static SPACE_TINT: AtomicU32 = AtomicU32::new(0x3f80_0000);
-/// Light / dark pinned by the active Space (0 = follow the setting, 1 = light, 2 = dark).
-pub(crate) static SPACE_APPEARANCE: AtomicU8 = AtomicU8::new(0);
-
-pub(crate) fn space_color(hue: f32, cx: &App) -> Hsla {
-    if cx.theme().is_dark() {
-        hsla(hue, 0.45, 0.50, 1.0)
-    } else {
-        hsla(hue, 0.6, 0.48, 1.0)
-    }
+// Only the UI thread uses these. Per thread, so tests running side by side do not share them.
+thread_local! {
+    /// Window material index into `locus_settings::MATERIALS` (settings).
+    static MATERIAL: Cell<usize> = const { Cell::new(0) };
+    /// Translucency choice (settings).
+    static TRANSLUCENCY: Cell<f32> = const { Cell::new(0.0) };
+    /// "Space tint" setting (0..2).
+    static SPACE_TINT: Cell<f32> = const { Cell::new(1.0) };
+    /// Light / dark pinned by the active Space (0 = follow the setting, 1 = light, 2 = dark).
+    pub(crate) static SPACE_APPEARANCE: Cell<u8> = const { Cell::new(0) };
 }
 
 /// `a` mixed toward `b` by `w` (0..1), in RGB.
@@ -38,14 +33,10 @@ pub(crate) fn mix(a: Hsla, b: Hsla, w: f32) -> Hsla {
 /// Alpha of the window gradient now: material, theme and translucency choice.
 pub(crate) fn glass_alpha(dark: bool) -> f32 {
     let m = locus_settings::MATERIALS
-        .get(MATERIAL.load(Ordering::Relaxed) as usize)
+        .get(MATERIAL.get())
         .copied()
         .unwrap_or("mica");
-    locus_settings::glass_alpha(
-        m,
-        dark,
-        f32::from_bits(TRANSLUCENCY.load(Ordering::Relaxed)),
-    )
+    locus_settings::glass_alpha(m, dark, TRANSLUCENCY.get())
 }
 
 /// Window colour of key colour `c` at tint weight `w`, with the glass alpha.
@@ -56,16 +47,14 @@ pub(crate) fn window_stop(
     cx: &App,
 ) -> Hsla {
     let t = crate::shell::theme::tokens(cx);
-    let k = f32::from_bits(SPACE_TINT.load(Ordering::Relaxed))
-        * strength
-        * if t.dark { 1.0 } else { 0.6 };
+    let k = SPACE_TINT.get() * strength * if t.dark { 1.0 } else { 0.6 };
     let mut col = mix(t.win, tint_color(c, cx), w * k);
     col.a = glass_alpha(t.dark);
     col
 }
 
 fn space_k(dark: bool, strength: f32) -> f32 {
-    f32::from_bits(SPACE_TINT.load(Ordering::Relaxed)) * strength * if dark { 1.0 } else { 0.6 }
+    SPACE_TINT.get() * strength * if dark { 1.0 } else { 0.6 }
 }
 
 /// Surface of the main card: `main` carrying 6 % of the Space colour. The editor, grid,
@@ -167,6 +156,32 @@ pub(crate) fn window_bg(look: Look, cx: &App) -> Vec<Background> {
     }
 }
 
+/// Colours of a small picture of the window.
+pub(crate) struct Sketch {
+    pub tokens: &'static crate::shell::theme::Tokens,
+    /// The window gradient, opaque.
+    pub top: Hsla,
+    pub bottom: Hsla,
+    pub card: Hsla,
+}
+
+/// The window as it looks in the dark or light theme with the Space tint setting at `tint`.
+pub(crate) fn sketch(look: Look, dark: bool, tint: f32) -> Sketch {
+    let t = crate::shell::theme::tokens_of(dark);
+    let k = tint * look.strength * if dark { 1.0 } else { 0.6 };
+    let (top, bottom) = window_weights(look.n, dark);
+    let tinted = |base, c, w: f32| {
+        let (h, s, l) = locus_core::workspace::space_theme::tint_hsl(c, dark);
+        mix(base, hsla(h, s, l, 1.0), w * k)
+    };
+    Sketch {
+        tokens: t,
+        top: tinted(t.win, look.primary(), top),
+        bottom: tinted(t.win, look.colors[look.n - 1], bottom),
+        card: tinted(t.main, look.primary(), 0.06),
+    }
+}
+
 /// What the tint helpers need of the active Space's theme (`Copy`, compared every frame).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Look {
@@ -203,7 +218,7 @@ impl Default for Look {
     }
 }
 
-/// A key colour as drawn in the current light / dark theme (`space_color` for a hue-only Space).
+/// A key colour as drawn in the current light / dark theme.
 pub(crate) fn tint_color(c: locus_core::workspace::space_theme::SpaceColor, cx: &App) -> Hsla {
     let (h, s, l) = locus_core::workspace::space_theme::tint_hsl(c, cx.theme().is_dark());
     hsla(h, s, l, 1.0)
@@ -220,7 +235,7 @@ pub(crate) fn swatch_color(c: locus_core::workspace::space_theme::SpaceColor, cx
 pub fn apply_theme(window: &mut Window, cx: &mut App) {
     use gpui_kit::component::{Theme, ThemeMode};
     let s = crate::settings::get(cx).clone();
-    let space_pin = match SPACE_APPEARANCE.load(Ordering::Relaxed) {
+    let space_pin = match SPACE_APPEARANCE.get() {
         1 => Some("light".to_string()),
         2 => Some("dark".to_string()),
         _ => None,
@@ -255,15 +270,14 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
         m.duration_slow = Duration::ZERO;
     }
     let material = super::glass::current(s.material.as_deref());
-    MATERIAL.store(
+    MATERIAL.set(
         locus_settings::MATERIALS
             .iter()
             .position(|m| *m == material)
-            .unwrap_or(0) as u8,
-        Ordering::Relaxed,
+            .unwrap_or(0),
     );
-    TRANSLUCENCY.store(s.translucency_value().to_bits(), Ordering::Relaxed);
-    SPACE_TINT.store(s.space_tint().to_bits(), Ordering::Relaxed);
+    TRANSLUCENCY.set(s.translucency_value());
+    SPACE_TINT.set(s.space_tint());
     // Window material behind the (partly see-through) sidebar and title bar. Only when it is
     // another one: Windows 10 loses the blur when acrylic is set on a window that has it.
     let id = window.window_handle().window_id();
@@ -283,7 +297,7 @@ pub fn apply_theme(window: &mut Window, cx: &mut App) {
 /// Whether the material on screen is not the one to use now.
 pub(crate) fn material_changed(cx: &App) -> bool {
     let now = super::glass::current(crate::settings::get(cx).material.as_deref());
-    let shown = MATERIAL.load(Ordering::Relaxed) as usize;
+    let shown = MATERIAL.get();
     locus_settings::MATERIALS.get(shown) != Some(&now)
 }
 

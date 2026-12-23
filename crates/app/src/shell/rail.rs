@@ -31,7 +31,14 @@ impl Locus {
             let panel = spec.panel;
             btn::icon(spec.rail_id, crate::shell::icons::icon(spec.icon))
                 .selected(rp == Some(panel))
-                .tooltip(t!(spec.tip).into_owned())
+                .tooltip(keymap::with_key(
+                    t!(spec.tip),
+                    match panel {
+                        RightPanel::Git => Shortcut::ToggleGit,
+                        _ => Shortcut::ToggleSchema,
+                    },
+                    cx,
+                ))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_right_panel(panel, cx)))
         });
         v_flex()
@@ -49,14 +56,22 @@ impl Locus {
             .child(
                 btn::icon("rail-history", crate::shell::icons::icon("history"))
                     .selected(on_history)
-                    .tooltip(t!("shell.rail_history").into_owned())
+                    .tooltip(keymap::with_key(
+                        t!("shell.rail_history"),
+                        Shortcut::History,
+                        cx,
+                    ))
                     .on_click(cx.listener(|this, _, window, cx| this.open_history(window, cx))),
             )
             .child(div().flex_1())
             .child(
                 btn::icon("rail-settings", crate::shell::icons::icon("gear"))
                     .selected(on_settings)
-                    .tooltip(t!("shell.settings").into_owned())
+                    .tooltip(keymap::with_key(
+                        t!("shell.settings"),
+                        Shortcut::Settings,
+                        cx,
+                    ))
                     .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx))),
             )
             .test_support()

@@ -16,6 +16,8 @@ sidebar:
   toggle: "Sidebar: full, icons, hidden (Ctrl+B hides, Ctrl+Shift+B icons)"
   move_conn_to: "Move to Space “%{space}”"
   remove_conn: Remove from this Space
+  group_by_conn: Group tabs by connection
+  no_conn: No connection
   tls_unverified_tip: "Encrypted, but the server certificate is not checked: someone who can intercept the connection could pose as the server."
   tls_disabled_tip: "Not encrypted: the password and every row travel in plain text."
 space:
@@ -69,11 +71,14 @@ space:
   delete_title: "Delete “%{name}”?"
   delete_body: "Its tabs are closed and running queries in them are cancelled. The connections stay saved and can be added to another Space."
   delete: Delete Space
-  switch_tip: "%{name} (Ctrl+PgUp / Ctrl+PgDn: previous / next Space)"
+  switch_tip: "%{name} (%{keys})"
+  find: "Find a Space…"
+  current: "current"
+  n_tabs: "%{n} tabs"
 tab:
   new: New tab (Ctrl+T)
   untitled: Untitled query
-  close: Close tab (Ctrl+W)
+  close: Close tab
   rename: Rename
   pin: Pin to top
   unpin: Unpin
@@ -99,12 +104,11 @@ pane:
   split_left: Split left (Ctrl+Shift+K ←)
   split_up: Split up (Ctrl+Shift+K ↑)
   unsplit: Close this pane (un-split)
-  close: Close pane (Ctrl+Shift+W)
+  close: Close pane
 toolbar:
   run: Run
-  run_hint: Run the selection, or the statement at the cursor (Ctrl+Enter)
-  run_script_hint: Run the whole script (Ctrl+Shift+Enter)
-  cancel_hint: Stop the running query on the server (Esc or Shift+F5)
+  run_hint: Run the selection, or everything in the editor
+  cancel_hint: Stop the running query on the server
   pick_connection: Choose a connection
   pick_connection_hint: Connection this tab uses
   no_space_connections: This Space has no connections yet
@@ -338,7 +342,8 @@ objects:
     events: Events
     synonyms: Synonyms
 actions:
-  run: Run statement
+  run: Run all, or the selection
+  run_statement: Run the statement at the cursor
   run_script: Run whole script
   cancel: Cancel the running query
   new_tab: New tab
@@ -381,8 +386,6 @@ settings:
   page_idle: A paused paged query is released after
   minutes: "%{n} min"
   motion: Animations
-  motion_on: "On"
-  motion_off: Reduce motion
   stripes: Alternate row shading in result grids
   count: Count the rows of a paged query in the background
   count_on: "On"
@@ -408,7 +411,7 @@ history:
   empty: Queries run on this connection appear here. Click inserts one, double-click opens it in a new tab.
 export:
   button: Export
-  tooltip: Export this result to CSV or JSON (Ctrl+Shift+E)
+  tooltip: Export this result to CSV or JSON
   title: Export result
   body: "Every row of the result in front, in the current sort order. NULL is written as an empty field (CSV) or null (JSON)."
   csv: CSV
@@ -461,8 +464,8 @@ shell:
   move_window_busy: A tab with a running query or an open transaction cannot move to another window.
   pop_out: Open in new window
   search: Search…
-  search_tip: Search and commands (Ctrl+K)
-  toggle_sidebar: Show / hide the sidebar (Ctrl+B)
+  search_tip: Search and commands
+  toggle_sidebar: Show / hide the sidebar
   no_conns: No connections in this Space — add one…
   new_query: New query
   new_query_here: New query on this connection
@@ -487,14 +490,14 @@ shell:
   stop: Stop
   run_options: Run options
   run_current: Run current statement / selection
-  run_all: Run all
-  save: Save query (Ctrl+S)
-  right_panel: Right panel (Ctrl+J)
-  rail_schema: Schema (Ctrl+J)
+  run_all: Run all / selection
+  save: Save query
+  right_panel: Right panel
+  rail_schema: Schema
   rail_history: History
-  settings: Settings (Ctrl+,)
+  settings: Settings
   panel_schema: Schema
-  rail_git: Git (Ctrl+Shift+G)
+  rail_git: Git
   panel_git: Git
   panel_history: History
   schema_search: Search loaded tables, columns, routines
@@ -564,6 +567,18 @@ prod:
 
 # --- results-tools: editor tools and the result area -----------------------------
 tools:
+  cat: 'Toolbar'
+  label: 'Toolbar buttons'
+  desc: 'The buttons beside Run; top to bottom here is left to right there. A right-click on the toolbar switches them too.'
+  add: 'Can be added'
+  full: '%{n} at most. Remove one to add another.'
+  none: 'No buttons. Add some below.'
+  up: 'Move left'
+  down: 'Move right'
+  remove: 'Remove'
+  more: 'More buttons'
+  put: 'Add to the toolbar'
+  customize: 'Customize toolbar…'
   format: Format SQL
   find: Find in editor
   replace: Replace in editor
@@ -594,7 +609,7 @@ copy:
   nothing: Nothing to copy
 plan:
   idle_title: No plan yet
-  idle_body: "Run Explain (Ctrl+E) to see the plan of the statement at the cursor, or Explain Analyze from the Run menu to see measured times (it runs the statement)."
+  idle_body: "Run Explain%{key} to see the plan of the statement at the cursor, or Explain Analyze from the Run menu to see measured times (it runs the statement)."
   running: Reading the plan…
   running_analyze: Running the statement and measuring…
   failed: The plan could not be read
@@ -622,23 +637,23 @@ stats:
   footer: "%{phase} · %{elapsed}"
 explain:
   button: Explain
-  tooltip: "Show the query plan of the statement at the cursor (Ctrl+E)"
+  tooltip: "Show the query plan of the statement at the cursor"
   menu: Explain
   menu_analyze: Explain Analyze
   unsupported_engine: Explain is not available for Oracle yet.
   unsupported_statement: Explain works on SELECT, INSERT, UPDATE and DELETE statements.
   no_statement: There is no statement to explain.
 format:
-  tooltip: "Format SQL (Shift+Alt+F)"
+  tooltip: "Format SQL"
   done: SQL formatted
   done_selection: Selection formatted
   unchanged: "Nothing changed: the SQL is already formatted, or the formatter could not read it with confidence (unterminated string, unbalanced brackets, procedure body, DELIMITER…)."
   upper: Upper case
   as_typed: As typed
-  setting_keywords: "Format SQL: keywords"
-  setting_indent: "Format SQL: indent (spaces)"
+  setting_keywords: "Keywords"
+  setting_indent: "Indent (spaces)"
 find:
-  tooltip: "Find / Replace (Ctrl+F, Ctrl+H in the editor)"
+  tooltip: "Find / Replace"
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: Auto arrange
@@ -695,7 +710,7 @@ erv3:
   copied_mermaid: Mermaid copied
   copied_ddl: "CREATE TABLE of %{n} tables copied"
   counts: "%{n} tables · %{fk} foreign keys"
-  hint: Drag a header to move · double-click opens a query · click a line to insert a JOIN · Ctrl+F finds a table · Ctrl+wheel zooms
+  hint: Drag a header to move · double-click opens a query · click a line to insert a JOIN · Find%{find} looks for a table · Ctrl+wheel zooms
   m_centre: Centre on this table
   m_query: Open query
   m_schema: Show in Schema panel
@@ -748,7 +763,6 @@ font:
   missing: "\"%{name}\" is not on this computer; %{used} is used."
   ligatures: "Ligatures"
   ligatures_desc: "Draw !=, <> and >= as one sign. Only the display changes, and the font has to have them."
-  reset: "Back to default"
   search: "Search fonts"
   no_match: "No matching font"
   mono_only: "Monospaced fonts only"
@@ -780,12 +794,12 @@ sp:
   cat_appearance: Appearance
   cat_queries: Queries and results
   cat_editor: Editor
-  d_fmt_case: Keyword case used by Format SQL (Shift+Alt+F).
+  d_fmt_case: Keyword case used by Format SQL.
   d_fmt_indent: Spaces per indent level used by Format SQL.
-  cat_production: Production
+  cat_production: "Writes and transactions"
   cat_mcp: MCP
   cat_shortcuts: Shortcuts
-  cat_about: About
+  cat_about: "About and updates"
   about_name: Locus
   about_tagline: A fast desktop SQL client.
   about_version: Version
@@ -805,45 +819,137 @@ sp:
   about_notes_none: This release has no notes.
   about_notes_open: View on GitHub
   d_language: Language of the whole interface.
-  d_theme: Light, dark, or follow the system.
-  d_motion: Turn animations off if they distract you.
+  d_motion: "Panels sliding, menus fading in and the like."
   new_tab_pos: "New tab position"
-  d_new_tab_pos: Where a newly opened tab goes in the tab list. Pinned tabs stay above either way.
+  d_new_tab_pos: "The arrow beside \"Tabs\" in the sidebar switches it too."
   new_tab_bottom: Bottom
   new_tab_top: Top
-  d_stripes: Shades odd and even rows of a result grid in two close tones so rows are easier to tell apart.
-  d_material: "Frosted glass behind the sidebar and title bar. Needs “Transparency effects” to be on in Windows."
+  d_stripes: "Two close shades make rows easier to tell apart."
+  d_material: "What the sidebar and title bar are made of."
   d_translucency: How see-through the window tint is when a material is chosen.
   d_cap: A query is stopped with a note when its result reaches this many rows.
   d_idle: A paged query holds a server cursor; it is released after this long unused.
-  d_auto_plan: Runs a plain EXPLAIN (never ANALYZE) in the background after a single SELECT, so the Plan tab is ready. MySQL and PostgreSQL only.
+  d_auto_plan: "MySQL and PostgreSQL only."
   d_count: Counts the rows of a paged SELECT in the background to show "of N".
   param_enabled: "Query parameters"
   d_param_enabled: "Ask for values before running a statement that has parameters (:name, ?, ...). Off: the statement is sent as written."
   param_colon: "Parameter prefix  :name"
-  d_param_colon: "A word after a colon, as in :id, is a parameter."
+  d_param_colon: "Such as :id."
   param_at: "Parameter prefix  @name"
-  d_param_at: "Also treat @name as a parameter. MySQL / MariaDB and SQL Server: an @name that the same script sets or declares (SET @x =, @x :=, INTO @x, DECLARE @x) stays a session variable. PostgreSQL: only @ directly followed by a name counts, never the operator in \"@ x\". Oracle: @file at the start of a line is a script call. SQLite always treats @name as a parameter."
+  d_param_at: "Such as @region."
   param_dollar: "Parameter prefix  $name"
-  d_param_dollar: "Also treat $name as a parameter. PostgreSQL $1 and $tag$ quotes keep their meaning. SQLite always treats $name as a parameter."
+  d_param_dollar: "Such as $plan."
   param_anon: "Anonymous parameters  ?"
-  d_param_anon: "A ? is a parameter (MySQL, SQLite, SQL Server). The ? of PostgreSQL is an operator and never counts."
+  d_param_anon: "Asked for in the order they appear."
   no_match: "No settings match “%{q}”"
   k_space: Switch Space
   k_copy: Copy the selected cells
   k_palette: Command palette
+set:
+  g_personal: "Personal"
+  g_query: "Queries"
+  g_sources: "Sources and tools"
+  s_tabs: "Tabs"
+  s_window: "Sidebar and title bar"
+  s_motion: "Motion"
+  s_grid: "Result grid"
+  s_format: "Format SQL"
+  s_params: "Parameters"
+  s_rows: "Rows"
+  s_paging: "Paged queries"
+  s_paging_d: "Large results fetched a part at a time"
+  s_plan: "Query plan"
+  s_confirm: "Before a write"
+  s_tx: "Manual transactions"
+  s_guard: "Protection now"
+  s_git_exe: "Program"
+  s_git_sync: "Sync"
+  s_git_commit: "Commit"
+  s_server: "Server"
+  s_clients: "Client setup"
+  s_updates: "Updates"
+  k_run: "Run"
+  k_edit: "Edit"
+  k_files: "Tabs and files"
+  k_view: "View and panes"
+  k_spaces: "Spaces and connections"
+  k_note: 'Click a shortcut to change it, + to add one. It works at once and is kept in keymap.json in the data folder.'
+  k_add: 'Add a shortcut'
+  k_change: 'Click to change it'
+  k_remove: 'Remove %{key}'
+  k_press: 'Press the new shortcut, or Esc to cancel.'
+  k_plain: '%{key} needs Ctrl or Alt with it. F1 to F12 work alone.'
+  k_win: 'The Windows key cannot be used.'
+  k_typing: '%{key} is already used for typing, in tables or by the system. Try another.'
+  k_start: '%{key} (%{name}) starts with this key. Try another.'
+  k_taken: '%{key} is now "%{name}", which would lose it. Enter confirms too.'
+  k_take: 'Use it here'
+  k_cancel: 'Cancel'
+  k_reset_none: 'Reset to the default: no shortcut'
+  changed: "Changed"
+  changed_title: "Changed settings"
+  changed_n: "%{n} changed"
+  changed_none: "Every setting has its default value."
+  results: "Search results"
+  reset: "Reset"
+  reset_to: "Back to the default: %{v}"
+  reset_page: "Reset this page"
+  reset_all: "Reset all"
+  reset_one: "\"%{name}\" is back to its default"
+  reset_many: "%{n} settings are back to their defaults"
+  undo: "Undo"
+  more: "Details"
+  needs: "Has an effect only while \"%{name}\" is on"
+  needs_glass: "Has an effect only with a see-through window background"
+  pin_light: "The Space \"%{space}\" is always light. The choice here applies to the other Spaces."
+  pin_dark: "The Space \"%{space}\" is always dark. The choice here applies to the other Spaces."
+  glass_off: "\"Transparency effects\" is off in the Windows settings, so the window is opaque now. Your choice is kept and returns when it is on."
+  mat_blur_d: "Shows what is behind the window"
+  mat_mica_d: "A hint of the wallpaper"
+  mat_mica_alt_d: "More of the wallpaper"
+  mat_opaque_d: "Shows nothing behind"
+  tint_0: "None"
+  tint_1: "Light"
+  tint_2: "Standard"
+  tint_3: "Strong"
+  tint_4: "Strongest"
+  m_new_tab_pos: "Pinned tabs always stay on top; new tabs go below them."
+  m_motion: "With \"Animation effects\" off in the Windows settings, Locus does not animate either."
+  m_auto_plan: "Runs a plain EXPLAIN in the background after a single SELECT, never ANALYZE, so the query does not run again."
+  par_n: "Asks for %{n} value(s) before it runs: the marked parts."
+  par_none: "Asks for nothing: the statement is sent as written."
+  gd_normal: "Other connections"
+  gd_prod: "Production connections"
+  gd_open: "When opened"
+  gd_rw: "Can write"
+  gd_ro: "Read-only until unlocked"
+  gd_write: "Before a write"
+  gd_ask: "Asks first"
+  gd_run: "Runs at once"
+  gd_always: "Always asks"
+  gd_tx: "New query tabs"
+  gd_auto: "Auto-commit"
+  gd_manual: "Commit or roll back yourself"
+  gd_idle: "Idle transaction"
+  gd_idle_n: "Warns after %{n} min"
+  gd_idle_0: "No warning"
+  m_param_at: "Also treat @name as a parameter. MySQL / MariaDB and SQL Server: an @name that the same script sets or declares (SET @x =, @x :=, INTO @x, DECLARE @x) stays a session variable. PostgreSQL: only @ directly followed by a name counts, never the operator in \"@ x\". Oracle: @file at the start of a line is a script call. SQLite always treats @name as a parameter."
+  m_param_dollar: "Also treat $name as a parameter. PostgreSQL $1 and $tag$ quotes keep their meaning. SQLite always treats $name as a parameter."
+  m_param_anon: "A ? is a parameter (MySQL, SQLite, SQL Server). The ? of PostgreSQL is an operator and never counts."
 pal:
   act_history: Open query history
   placeholder: "Search…   > commands   @ tabs   # tables   ! history   $ connections"
   s_all: All
   s_commands: Commands
   s_tabs: Tabs
+  s_spaces: "Spaces"
   s_objects: Tables
   s_history: History
   s_connections: Connections
   g_recent: Recent
   g_commands: Commands
   g_tabs: Open tabs
+  g_spaces: "Spaces"
   g_tables: Tables
   g_views: Views
   g_schemas: Schemas
@@ -864,8 +970,8 @@ split2:
   act_zoom: Maximise the focused pane for now / restore
   act_new: "Split: new query on the right"
   act_unsplit: "Split: dissolve this split (keeps the tabs)"
-  zoom_tip: Maximise this pane for now (Ctrl+Shift+M)
-  restore_tip: Restore the split (Ctrl+Shift+M, Esc)
+  zoom_tip: Maximise this pane for now
+  restore_tip: Restore the split
   row_tip: Click to focus; drop a tab here to add it as a pane
   expand: Show each pane
   collapse: Collapse
@@ -887,11 +993,11 @@ t0:
 
 t3:
   pal_placeholder: "Search…"
-  d_translucency: "Only the sidebar and title bar get more see-through with a window material; the editor, results and pages stay opaque. Default is the first step; each step to the right shows more of what is behind the window."
+  d_translucency: "The editor and pages stay opaque."
 
 t2:
   editor_placeholder: "Type SQL…"
-  run_hint: "Ctrl+Enter to run"
+  run_hint: "%{key} to run"
   diagram_fit: "Fit"
   diagram_fit_tip: "Fit the whole diagram in the window"
 
@@ -913,7 +1019,7 @@ t4:
   find_case: "Match case"
   find_prev: "Previous match"
   find_next: "Next match (Enter)"
-  find_replace_toggle: "Replace (Ctrl+H)"
+  find_replace_toggle: "Replace"
   find_close: "Close (Esc)"
   replace_one: "Replace this match"
   replace_all: "Replace all"
@@ -1117,14 +1223,14 @@ structure:
 txn:
   mode_auto: Auto-commit
   mode_manual: Manual
-  mode_tip: "Transaction mode of this tab (Ctrl+Alt+T). Auto-commit: every statement commits. Manual: the first change starts a transaction on the tab's own connection; end it with Commit or Rollback."
+  mode_tip: "Transaction mode of this tab%{key}. Auto-commit: every statement commits. Manual: the first change starts a transaction on the tab's own connection; end it with Commit or Rollback."
   pill_open: "Transaction open · %{n} statements · %{conn}"
   pill_aborted: "Transaction failed · %{n} statements · %{conn} · only Rollback works"
   commit: Commit
   rollback: Rollback
   cancel: Cancel
-  commit_tip: Commit the open transaction (Ctrl+Alt+Enter)
-  rollback_tip: Roll back the open transaction (Ctrl+Alt+Z)
+  commit_tip: Commit the open transaction
+  rollback_tip: Roll back the open transaction
   act_commit: Commit transaction
   act_rollback: Roll back transaction
   act_mode: "Transaction mode: Auto-commit / Manual"
@@ -1149,7 +1255,7 @@ txn:
   setting_prod_manual: Production tabs start in Manual mode
   setting_prod_manual_note: Query tabs on a Production connection run in a transaction you commit or roll back yourself.
   setting_idle: Idle transaction warning
-  setting_idle_note: Warn when a Manual transaction has had no statement for this long.
+  setting_idle_note: "For every connection: a manual transaction without a statement for this long."
 redis:
   db_index: DB index (0-15)
   err_db: The DB index must be a number from 0 to 15.
@@ -1349,7 +1455,7 @@ qp:
   kind_var: Variable
   kind_param: Parameter
   run: Run
-  one_statement: Parameters work with one statement at a time. Select a single statement and run again.
+  one_statement: Parameters work with one statement at a time. Put the cursor in the statement and use "Run the statement at the cursor"%{key}.
   type_tip: "Click to change the type: text, number, date, NULL"
   not_number: Not a number
   t_text: Text
@@ -1502,6 +1608,7 @@ dataerr:
 
 keymap:
   invalid: "keymap.json: %{n} entries could not be used and were skipped (details in the log)."
+  not_changed: 'keymap.json could not be changed: %{msg}'
 
 colmenu:
   tip: "Filter / order"
@@ -1540,8 +1647,8 @@ upd:
   dismiss: "Dismiss"
   check_now: "Check now"
   hint: "Locus %{v} available"
-  hint_tip: "A new version is available: open Settings › About"
-  toast: "Locus %{v} is available: see Settings › About."
+  hint_tip: "A new version is available: open Settings › About and updates"
+  toast: "Locus %{v} is available: see Settings › About and updates."
   auto_download: "Download updates automatically"
   auto_download_note: "A new version is downloaded and its signature checked in the background; it is installed only when you choose Restart and update."
   beta: "Receive test versions (beta)"
@@ -1557,7 +1664,7 @@ upd:
   restart: "Restart and update"
   release_page: "Release page"
   hint_ready: "Restart to update to Locus %{v}"
-  toast_ready: "Locus %{v} is ready: restart to update (Settings › About)."
+  toast_ready: "Locus %{v} is ready: restart to update (Settings › About and updates)."
   not_ready: "The update is not downloaded yet."
   cannot_write: "Locus cannot replace itself in this folder (%{msg}). Download the new version from the release page."
   updated: "Updated to Locus %{v}."
@@ -1651,7 +1758,7 @@ git:
   commit_all: Commit all
   commit_anyway: Commit anyway
   commit_files: "%{n} files"
-  commit_tip: Commit (Ctrl+Enter). With nothing staged, changes to tracked files are committed.
+  commit_tip: Commit%{key}. With nothing staged, changes to tracked files are committed.
   create_branch: "Create branch “%{name}”"
   detached: detached HEAD
   diff_bad_spec: This diff tab cannot be read.
@@ -1687,7 +1794,7 @@ git:
   loading: Loading…
   missing: Git was not found
   missing_note: "Locus runs your installed git (%{program}). Install it, or set its path in Settings › Git."
-  msg_placeholder: Message (Ctrl+Enter to commit)
+  msg_placeholder: Message
   n_files: "%{n} files"
   no_commits: No commits yet.
   no_folder: No folder bound to this Space
@@ -1717,7 +1824,7 @@ git:
   set_fetch: Fetch automatically
   set_fetch_note: Run git fetch in the background while a repository is open. Off by default.
   set_path: Git executable
-  set_path_note: Full path of git.exe. Empty uses the git found on PATH.
+  set_path_note: Full path of the git program. Empty uses the git found on PATH.
   set_path_placeholder: git (from PATH)
   set_pull: Pull mode
   set_pull_note: How Pull joins remote changes. Fast-forward only never creates a merge by surprise.

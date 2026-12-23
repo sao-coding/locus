@@ -3,6 +3,7 @@
 //!
 //! The app turns these strings into GPUI `KeyBinding`s (`app::shell::keymap`).
 //! Action names are `locus::<Name>`; `docs/keymap.md` lists them.
+pub mod edit;
 
 /// Context of the shell's root element; every default below is bound in it.
 pub const WORKSPACE: &str = "Workspace";
@@ -20,8 +21,10 @@ pub const GRID: &str = "Grid";
 /// (keystrokes, action name without `locus::`), bound in `Workspace`.
 /// When an action has several keys, the one listed last is shown first.
 pub const DEFAULTS: &[(&str, &str)] = &[
+    // As in SQL Server Management Studio.
+    ("f5", "Run"),
     ("ctrl-enter", "Run"),
-    ("ctrl-shift-enter", "RunScript"),
+    ("ctrl-shift-enter", "RunStatement"),
     ("ctrl-alt-enter", "TxCommit"),
     ("ctrl-alt-z", "TxRollback"),
     ("ctrl-alt-t", "TxMode"),
@@ -38,8 +41,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("ctrl-o", "OpenFile"),
     ("ctrl-s", "Save"),
     ("ctrl-shift-s", "SaveAs"),
-    ("ctrl-k", "Palette"),
     ("ctrl-shift-p", "Palette"),
+    ("ctrl-k", "Palette"),
     ("ctrl-j", "ToggleSchema"),
     ("ctrl-shift-h", "History"),
     ("ctrl-shift-g", "ToggleGit"),
@@ -52,14 +55,14 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("ctrl-shift-tab", "PrevTab"),
     ("ctrl-b", "ToggleSidebar"),
     ("ctrl-shift-b", "IconSidebar"),
-    ("ctrl-\\", "SplitRight"),
-    ("ctrl-shift-|", "SplitDown"),
-    ("ctrl-shift-\\", "SplitDown"),
     // Ctrl+Shift+K then an arrow (Ctrl+K alone opens the palette).
     ("ctrl-shift-k left", "SplitLeft"),
     ("ctrl-shift-k right", "SplitRight"),
     ("ctrl-shift-k up", "SplitUp"),
     ("ctrl-shift-k down", "SplitDown"),
+    ("ctrl-\\", "SplitRight"),
+    ("ctrl-shift-|", "SplitDown"),
+    ("ctrl-shift-\\", "SplitDown"),
     ("ctrl-shift-w", "ClosePane"),
     // Toad's key for the same thing.
     ("f4", "OpenObject"),
@@ -67,6 +70,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("shift-f6", "PrevPane"),
     ("ctrl-pagedown", "NextSpace"),
     ("ctrl-pageup", "PrevSpace"),
+    ("ctrl-shift-o", "FindSpace"),
     // Spaces: see `space_keys`.
 ];
 
@@ -120,9 +124,8 @@ pub const SNIPPET: &str = "SnippetMode > Input";
 pub const SNIPPET_DEFAULTS: &[(&str, &str)] =
     &[("shift-tab", "PrevSnippetStop"), ("escape", "ExitSnippet")];
 
-/// Every default as (context, keystrokes, action name without namespace),
-/// in the order they are bound.
-pub fn default_bindings() -> Vec<(String, String, String)> {
+/// The shell's keys, those of the Spaces included: (keystrokes, action name without namespace).
+pub fn workspace_defaults() -> Vec<(String, String)> {
     let mut flat: Vec<(String, String)> = DEFAULTS
         .iter()
         .map(|(k, a)| (k.to_string(), a.to_string()))
@@ -132,6 +135,13 @@ pub fn default_bindings() -> Vec<(String, String, String)> {
             flat.push((k, format!("Space{n}")));
         }
     }
+    flat
+}
+
+/// Every default as (context, keystrokes, action name without namespace),
+/// in the order they are bound.
+pub fn default_bindings() -> Vec<(String, String, String)> {
+    let flat = workspace_defaults();
     let mut out = Vec::new();
     for ctx in workspace_contexts() {
         for (k, a) in &flat {

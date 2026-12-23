@@ -298,7 +298,12 @@ pub(crate) static LIGHT: LazyLock<Tokens> = LazyLock::new(|| {
 
 /// The tokens of the theme in use.
 pub fn tokens(cx: &App) -> &'static Tokens {
-    if cx.theme().is_dark() { &DARK } else { &LIGHT }
+    tokens_of(cx.theme().is_dark())
+}
+
+/// The tokens of the dark or the light theme, for a picture of the one not in use.
+pub fn tokens_of(dark: bool) -> &'static Tokens {
+    if dark { &DARK } else { &LIGHT }
 }
 
 // ---- fonts ------------------------------------------------------------------------

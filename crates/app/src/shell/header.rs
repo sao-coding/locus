@@ -46,7 +46,12 @@ impl Locus {
         let col = self.space().accent(cx);
         // A larger interface font needs the room sooner.
         let zoom = f32::from(cx.theme().font_size) / scale::TX_BASE;
-        let (tight_w, no_hint_w) = (HEAD_TIGHT_W * zoom, HEAD_NO_HINT_W * zoom);
+        let more = toolbar::extra_width(crate::settings::get(cx));
+        let (tight_w, no_hint_w) = (HEAD_TIGHT_W * zoom + more, HEAD_NO_HINT_W * zoom + more);
+        let prod = conn
+            .as_ref()
+            .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
+        let room = toolbar::room(self.card_head_w.get(), zoom, prod);
         let hint = self.card_head_w.get() >= no_hint_w;
         let tight = self.card_head_w.get() < tight_w;
         let crumb = self.header_crumb(
@@ -83,9 +88,6 @@ impl Locus {
         });
 
         // Run split button (Stop while a query runs or is paused).
-        let prod = conn
-            .as_ref()
-            .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         let can_run = conn.is_some() && !is_diagram;
         // Explain needs an engine with a plan statement (Oracle: hidden for now).
         let can_explain = can_run && self.explain_engine(cx).is_some();
@@ -119,6 +121,7 @@ impl Locus {
                         let old = probe.replace(w);
                         if (old < tight_w) != (w < tight_w)
                             || (old < no_hint_w) != (w < no_hint_w)
+                            || toolbar::room(old, zoom, prod) != toolbar::room(w, zoom, prod)
                             || statusbar::steps(old) != statusbar::steps(w)
                         {
                             // A notify while drawing is lost: the bar would keep the old width.
@@ -136,7 +139,7 @@ impl Locus {
             .children(tx_controls)
             .children(state)
             .child(div().flex_none().w(px(1.)).h(px(20.)).bg(t.on))
-            .child(self.header_actions(run, &tab, can_explain, tight, cx))
+            .child(self.header_actions(run, &tab, can_explain, (tight, room), cx))
             .into_any_element()
     }
 
@@ -302,7 +305,11 @@ impl Locus {
             .border_color(t.red)
             .text_color(t.red_text)
             .font_weight(FontWeight::SEMIBOLD)
-            .tooltip(t!("toolbar.cancel_hint").into_owned())
+            .tooltip(format!(
+                "{}{}",
+                t!("toolbar.cancel_hint"),
+                keymap::in_brackets(&keymap::command_keys(Shortcut::Cancel, cx))
+            ))
             .child(crate::shell::style::spinner(t.red_text))
             .label(if stopping {
                 t!("runview.status_cancelling").into_owned()
@@ -340,6 +347,7 @@ impl Locus {
         let tab_a = tab.clone();
         let me = cx.entity().downgrade();
         let tab_m = tab.clone();
+        let run_key = keymap::first_key(Shortcut::Run, cx);
         let caret = if prod {
             btn::icon("run-menu", crate::shell::icons::icon("caret-down")).text_color(t.red_text)
         } else {
@@ -347,28 +355,28 @@ impl Locus {
         }
         .tooltip(t!("shell.run_options").to_string())
         .disabled(!can_run)
-        .dropdown_menu(move |menu, _, _| {
+        .dropdown_menu(move |menu, _, cx| {
             let (m1, m2, t1, t2) = (me.clone(), me.clone(), tab_m.clone(), tab_m.clone());
             let (m3, m4) = (me.clone(), me.clone());
             menu.item(crate::ui::menu::row(
-                t!("shell.run_current").to_string(),
+                t!("shell.run_all").to_string(),
                 Some("play"),
-                Some("Ctrl+Enter"),
+                keymap::menu_key(Shortcut::Run, cx),
                 false,
                 move |window, cx| {
                     let _ = m1.update(cx, |this, cx| {
-                        this.run_tab(t1.clone(), RunMode::Current, None, window, cx)
+                        this.run_tab(t1.clone(), RunMode::All, None, window, cx)
                     });
                 },
             ))
             .item(crate::ui::menu::row(
-                t!("shell.run_all").to_string(),
+                t!("shell.run_current").to_string(),
                 Some("script"),
-                Some("Ctrl+Shift+Enter"),
+                keymap::menu_key(Shortcut::RunStatement, cx),
                 false,
                 move |window, cx| {
                     let _ = m2.update(cx, |this, cx| {
-                        this.run_tab(t2.clone(), RunMode::Script, None, window, cx)
+                        this.run_tab(t2.clone(), RunMode::Current, None, window, cx)
                     });
                 },
             ))
@@ -377,7 +385,7 @@ impl Locus {
                     .item(crate::ui::menu::row(
                         t!("explain.menu").to_string(),
                         Some("explain"),
-                        Some("Ctrl+E"),
+                        keymap::menu_key(Shortcut::Explain, cx),
                         false,
                         move |window, cx| {
                             let _ = m3.update(cx, |this, cx| this.explain(false, window, cx));
@@ -418,15 +426,19 @@ impl Locus {
                             .hover(move |s| s.bg(if prod { t.hv } else { t.acc_hover }))
                             .active(move |s| s.bg(if prod { t.on } else { t.acc_active }))
                     })
-                    .tooltip(tip(t!("toolbar.run_hint").into_owned()))
+                    .tooltip(tip(keymap::with_key(
+                        t!("toolbar.run_hint"),
+                        Shortcut::Run,
+                        cx,
+                    )))
                     .child(crate::shell::icons::icon("play").size(px(14.)))
                     .child(bar_text(t!("toolbar.run").into_owned(), scale::TX_BASE, cx))
-                    .when(hint, |d| {
-                        d.child(bar_mono("Ctrl+Enter", scale::TX_XS, cx).opacity(0.55))
+                    .when(hint && !run_key.is_empty(), |d| {
+                        d.child(bar_mono(run_key, scale::TX_XS, cx).opacity(0.55))
                     })
                     .when(can_run, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
-                            this.run_tab(tab_a.clone(), RunMode::Current, None, window, cx)
+                            this.run_tab(tab_a.clone(), RunMode::All, None, window, cx)
                         }))
                     })
                     .test_support(),
@@ -449,61 +461,38 @@ impl Locus {
             .into_any_element()
     }
 
-    /// Run, Explain, Format, Find, Save and the right-panel toggle.
+    /// Run, the buttons of the user's choice (`toolbar`), and the right-panel toggle.
     fn header_actions(
         &self,
         run: AnyElement,
         tab: &Entity<QueryTab>,
         can_explain: bool,
-        tight: bool,
+        (tight, room): (bool, usize),
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> impl IntoElement + use<> {
         let t = crate::shell::theme::tokens(cx);
-        let tab_s = tab.clone();
-        let explain_btn = if tight {
-            btn::icon("explain", crate::shell::icons::icon("explain")).secondary()
-        } else {
-            btn::secondary("explain")
-                .icon(crate::shell::icons::icon("explain"))
-                .label(t!("explain.button").into_owned())
-        }
-        .tooltip(t!("explain.tooltip").into_owned())
-        .on_click(cx.listener(|this, _, window, cx| this.explain(false, window, cx)));
-
+        let tools = self.header_tools(can_explain, tight, room, cx);
+        let menu = Self::toolbar_menu(cx);
         h_flex()
+            .id("head-actions")
             .flex_none()
             .gap(px(scale::S2))
             .items_center()
             .child(run)
-            .when(can_explain, |h| h.child(explain_btn))
+            .children(tools)
+            .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.ln2))
             .when(self.can_pop_out(tab, cx), |h| {
                 h.child(self.pop_out_button(cx))
             })
-            .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.ln2))
-            .child(
-                btn::icon("format", crate::shell::icons::icon("format"))
-                    .tooltip(t!("format.tooltip").into_owned())
-                    .on_click(cx.listener(|this, _, window, cx| this.format_sql(window, cx))),
-            )
-            .child(
-                btn::icon("find", crate::shell::icons::icon("search"))
-                    .tooltip(t!("find.tooltip").into_owned())
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.find_replace(false, window, cx)),
-                    ),
-            )
-            .child(
-                btn::icon("header-save", crate::shell::icons::icon("save"))
-                    .tooltip(t!("shell.save").into_owned())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.save_tab(tab_s.clone(), false, false, window, cx)
-                    })),
-            )
             .when(!self.viewer, |h| {
                 h.child(
                     btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
                         .selected(self.right_panel.is_some())
-                        .tooltip(t!("shell.right_panel").into_owned())
+                        .tooltip(keymap::with_key(
+                            t!("shell.right_panel"),
+                            Shortcut::ToggleSchema,
+                            cx,
+                        ))
                         .on_click(cx.listener(|this, _, _, cx| {
                             let p = if this.right_panel.is_some() {
                                 None
@@ -514,6 +503,7 @@ impl Locus {
                         })),
                 )
             })
+            .context_menu(menu)
     }
 }
 

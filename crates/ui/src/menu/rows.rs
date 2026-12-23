@@ -11,8 +11,8 @@
 use super::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::Icon;
 use gpui_kit::{
-    App, Edges, Entity, Hsla, IntoElement, ParentElement as _, Pixels, Point, Styled as _, Window,
-    anchored, deferred, px,
+    App, Edges, Entity, Hsla, IntoElement, ParentElement as _, Pixels, Point, SharedString,
+    Styled as _, Window, anchored, deferred, px,
 };
 
 /// The icon of a row: the named glyph, or none (the column stays, so labels keep one x).
@@ -27,7 +27,7 @@ pub fn slot(name: Option<&str>) -> Icon {
 pub fn row(
     label: String,
     icon: Option<&'static str>,
-    kbd: Option<&'static str>,
+    kbd: Option<SharedString>,
     danger: bool,
     f: impl Fn(&mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
@@ -63,7 +63,7 @@ pub fn plain(label: String, icon: Option<&'static str>) -> PopupMenuItem {
 
 /// A row that cannot be used now (muted, no click, skipped by the keyboard). Prefer hiding a
 /// row; use this only where seeing that the action exists helps.
-pub fn off(label: String, icon: Option<&'static str>, kbd: Option<&'static str>) -> PopupMenuItem {
+pub fn off(label: String, icon: Option<&'static str>, kbd: Option<SharedString>) -> PopupMenuItem {
     PopupMenuItem::new(label)
         .icon(slot(icon))
         .kbd(kbd)

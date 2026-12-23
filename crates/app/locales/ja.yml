@@ -16,6 +16,8 @@ sidebar:
   toggle: "サイドバー：フル、アイコン、非表示（Ctrl+B で非表示、Ctrl+Shift+B でアイコン）"
   move_conn_to: "スペース「%{space}」へ移動"
   remove_conn: このスペースから削除
+  group_by_conn: 接続ごとにまとめる
+  no_conn: 接続なし
   tls_unverified_tip: "暗号化されていますが、サーバー証明書は検証されません。通信を傍受できる人がサーバーになりすませます。"
   tls_disabled_tip: "暗号化されていません。パスワードもすべての行も平文で送られます。"
 space:
@@ -69,11 +71,14 @@ space:
   delete_title: "「%{name}」を削除しますか？"
   delete_body: "スペース内のタブは閉じられ、実行中のクエリはキャンセルされます。接続は保存されたままで、別のスペースに追加できます。"
   delete: スペースを削除
-  switch_tip: "%{name}（Ctrl+PgUp / Ctrl+PgDn：前 / 次のスペース）"
+  switch_tip: "%{name}（%{keys}）"
+  find: "スペースを検索…"
+  current: "現在"
+  n_tabs: "%{n} 個のタブ"
 tab:
   new: 新しいタブ (Ctrl+T)
   untitled: 無題のクエリ
-  close: タブを閉じる (Ctrl+W)
+  close: タブを閉じる
   rename: 名前を変更
   pin: 先頭に固定
   unpin: 固定を解除
@@ -99,12 +104,11 @@ pane:
   split_left: 左に分割 (Ctrl+Shift+K ←)
   split_up: 上に分割 (Ctrl+Shift+K ↑)
   unsplit: このペインを閉じる（分割解除）
-  close: ペインを閉じる (Ctrl+Shift+W)
+  close: ペインを閉じる
 toolbar:
   run: 実行
-  run_hint: 選択範囲、またはカーソル位置の文を実行 (Ctrl+Enter)
-  run_script_hint: スクリプト全体を実行 (Ctrl+Shift+Enter)
-  cancel_hint: 実行中のクエリをサーバー上で停止 (Esc または Shift+F5)
+  run_hint: 選択範囲、またはエディターの内容をすべて実行
+  cancel_hint: 実行中のクエリをサーバー上で停止
   pick_connection: 接続を選択
   pick_connection_hint: このタブが使う接続
   no_space_connections: このスペースにはまだ接続がありません
@@ -338,7 +342,8 @@ objects:
     events: イベント
     synonyms: シノニム
 actions:
-  run: 文を実行
+  run: すべて、または選択範囲を実行
+  run_statement: カーソル位置の文を実行
   run_script: スクリプト全体を実行
   cancel: 実行中のクエリをキャンセル
   new_tab: 新しいタブ
@@ -381,8 +386,6 @@ settings:
   page_idle: 一時停止したページングクエリを解放するまでの時間
   minutes: "%{n} 分"
   motion: アニメーション
-  motion_on: "オン"
-  motion_off: 動きを減らす
   stripes: 結果グリッドの行を交互に色付け
   count: ページングクエリの行数をバックグラウンドで数える
   count_on: "オン"
@@ -408,7 +411,7 @@ history:
   empty: この接続で実行したクエリがここに表示されます。クリックで挿入、ダブルクリックで新しいタブで開きます。
 export:
   button: エクスポート
-  tooltip: この結果を CSV または JSON にエクスポート (Ctrl+Shift+E)
+  tooltip: この結果を CSV または JSON にエクスポート
   title: 結果をエクスポート
   body: "表示中の結果のすべての行を、現在の並び順でエクスポートします。NULL は空のフィールド (CSV) または null (JSON) として書き込まれます。"
   csv: CSV
@@ -461,8 +464,8 @@ shell:
   move_window_busy: 実行中のクエリまたは未完了のトランザクションがあるタブは別のウィンドウへ移動できません。
   pop_out: 新しいウィンドウで開く
   search: 検索…
-  search_tip: 検索とコマンド (Ctrl+K)
-  toggle_sidebar: サイドバーの表示 / 非表示 (Ctrl+B)
+  search_tip: 検索とコマンド
+  toggle_sidebar: サイドバーの表示 / 非表示
   no_conns: このスペースに接続がありません — 追加…
   new_query: 新しいクエリ
   new_query_here: この接続で新しいクエリ
@@ -487,14 +490,14 @@ shell:
   stop: 停止
   run_options: 実行オプション
   run_current: 現在の文 / 選択範囲を実行
-  run_all: すべて実行
-  save: クエリを保存 (Ctrl+S)
-  right_panel: 右パネル (Ctrl+J)
-  rail_schema: スキーマ (Ctrl+J)
+  run_all: すべて / 選択範囲を実行
+  save: クエリを保存
+  right_panel: 右パネル
+  rail_schema: スキーマ
   rail_history: 履歴
-  settings: 設定 (Ctrl+,)
+  settings: 設定
   panel_schema: スキーマ
-  rail_git: Git (Ctrl+Shift+G)
+  rail_git: Git
   panel_git: Git
   panel_history: 履歴
   schema_search: 読み込み済みのテーブル、列、ルーチンを検索
@@ -564,6 +567,18 @@ prod:
 
 # --- results-tools: editor tools and the result area -----------------------------
 tools:
+  cat: 'ツールバー'
+  label: 'ツールバーのボタン'
+  desc: '「実行」の右に並ぶボタンです。上から下の順に、左から右へ並びます。ツールバーの右クリックでも切り替えられます。'
+  add: '追加できるボタン'
+  full: '最大 %{n} 個です。追加するには先に 1 つ削除してください。'
+  none: 'ボタンがありません。下から追加してください。'
+  up: '左へ移動'
+  down: '右へ移動'
+  remove: '削除'
+  more: 'その他のボタン'
+  put: 'ツールバーに追加'
+  customize: 'ツールバーをカスタマイズ…'
   format: SQL を整形
   find: エディターで検索
   replace: エディターで置換
@@ -594,7 +609,7 @@ copy:
   nothing: コピーするものがありません
 plan:
   idle_title: プランはまだありません
-  idle_body: "Explain (Ctrl+E) でカーソル位置の文のプランを表示するか、実行メニューの Explain Analyze で実測時間を表示します（文を実行します）。"
+  idle_body: "Explain%{key} でカーソル位置の文のプランを表示するか、実行メニューの Explain Analyze で実測時間を表示します（文を実行します）。"
   running: プランを読み取り中…
   running_analyze: 文を実行して計測中…
   failed: プランを読み取れませんでした
@@ -622,23 +637,23 @@ stats:
   footer: "%{phase} · %{elapsed}"
 explain:
   button: Explain
-  tooltip: "カーソル位置の文のクエリプランを表示 (Ctrl+E)"
+  tooltip: "カーソル位置の文のクエリプランを表示"
   menu: Explain
   menu_analyze: Explain Analyze
   unsupported_engine: Oracle ではまだ Explain を利用できません。
   unsupported_statement: Explain は SELECT、INSERT、UPDATE、DELETE 文で使えます。
   no_statement: Explain する文がありません。
 format:
-  tooltip: "SQL を整形 (Shift+Alt+F)"
+  tooltip: "SQL を整形"
   done: SQL を整形しました
   done_selection: 選択範囲を整形しました
   unchanged: "変更なし：SQL はすでに整形済みか、整形ツールが確実に読み取れませんでした（閉じていない文字列、括弧の不一致、プロシージャ本体、DELIMITER など）。"
   upper: 大文字
   as_typed: 入力のまま
-  setting_keywords: "SQL の整形：キーワード"
-  setting_indent: "SQL の整形：インデント（スペース数）"
+  setting_keywords: "キーワード"
+  setting_indent: "インデント（スペース数）"
 find:
-  tooltip: "検索 / 置換（エディターで Ctrl+F、Ctrl+H）"
+  tooltip: "検索 / 置換"
 # ---- er-app: diagram tabs v3 ----
 erv3:
   arrange: 自動配置
@@ -695,7 +710,7 @@ erv3:
   copied_mermaid: Mermaid をコピーしました
   copied_ddl: "%{n} 個のテーブルの CREATE TABLE をコピーしました"
   counts: "%{n} テーブル · 外部キー %{fk} 件"
-  hint: ヘッダーをドラッグで移動 · ダブルクリックでクエリを開く · 線をクリックで JOIN を挿入 · Ctrl+F でテーブルを検索 · Ctrl+ホイールでズーム
+  hint: ヘッダーをドラッグで移動 · ダブルクリックでクエリを開く · 線をクリックで JOIN を挿入 · 検索%{find}でテーブルを探す · Ctrl+ホイールでズーム
   m_centre: このテーブルを中心にする
   m_query: クエリを開く
   m_schema: スキーマパネルで表示
@@ -748,7 +763,6 @@ font:
   missing: "このコンピューターに「%{name}」がないため、%{used} を使用しています。"
   ligatures: "合字"
   ligatures_desc: "!=、<>、>= を 1 つの記号として表示します。表示だけが変わり、対応するフォントが必要です。"
-  reset: "既定に戻す"
   search: "フォントを検索"
   no_match: "一致するフォントがありません"
   mono_only: "等幅フォントのみ表示"
@@ -780,12 +794,12 @@ sp:
   cat_appearance: 外観
   cat_queries: クエリと結果
   cat_editor: エディター
-  d_fmt_case: SQL の整形 (Shift+Alt+F) で使うキーワードの大文字・小文字。
+  d_fmt_case: SQL の整形で使うキーワードの大文字・小文字。
   d_fmt_indent: SQL の整形で 1 段階のインデントに使うスペースの数。
-  cat_production: 本番
+  cat_production: "書き込みとトランザクション"
   cat_mcp: MCP
   cat_shortcuts: ショートカット
-  cat_about: バージョン情報
+  cat_about: "バージョンと更新"
   about_name: Locus
   about_tagline: 高速なデスクトップ SQL クライアント。
   about_version: バージョン
@@ -805,45 +819,137 @@ sp:
   about_notes_none: このリリースには更新内容がありません。
   about_notes_open: GitHub で完全な更新履歴を見る
   d_language: インターフェース全体の言語。
-  d_theme: ライト、ダーク、またはシステムに合わせます。
-  d_motion: アニメーションが気になる場合はオフにします。
+  d_motion: "パネルのスライドやメニューのフェードなど。"
   new_tab_pos: 新しいタブの位置
-  d_new_tab_pos: 新しく開いたタブをタブ一覧のどこに置くか。先頭に固定したタブは常に一番上に表示されます。
+  d_new_tab_pos: "サイドバーの「タブ」の横にある矢印でも切り替えられます。"
   new_tab_bottom: 下
   new_tab_top: 上
-  d_stripes: 結果グリッドの奇数行と偶数行を近い 2 色で塗り分け、行を見分けやすくします。
-  d_material: "サイドバーとタイトルバーのすりガラス効果。Windows の「透明効果」をオンにする必要があります。"
+  d_stripes: "近い 2 色で塗り分け、行を見分けやすくします。"
+  d_material: "サイドバーとタイトルバーの素材。"
   d_translucency: 素材を選んだとき、ウィンドウの色がどのくらい透けるか。
   d_cap: 結果がこの行数に達すると、メモを表示してクエリを停止します。
   d_idle: ページングクエリはサーバーカーソルを保持します。この時間使われないと解放されます。
-  d_auto_plan: 単一の SELECT の後、バックグラウンドで通常の EXPLAIN（ANALYZE は使いません）を実行し、プランタブを準備します。MySQL と PostgreSQL のみ。
+  d_auto_plan: "MySQL と PostgreSQL のみ。"
   d_count: ページングされた SELECT の行数をバックグラウンドで数え、「全 N 件中」を表示します。
   param_enabled: "クエリパラメーター"
   d_param_enabled: "パラメーター (:name、?、...) を含む文を実行する前に値を尋ねます。オフの場合、文は書かれたとおりに送信されます。"
   param_colon: "パラメーターの接頭辞  :name"
-  d_param_colon: ":id のように、コロンの後ろの単語はパラメーターです。"
+  d_param_colon: ":id など。"
   param_at: "パラメーターの接頭辞  @name"
-  d_param_at: "@name もパラメーターとして扱います。MySQL / MariaDB と SQL Server：同じスクリプトが設定または宣言する @name (SET @x =、@x :=、INTO @x、DECLARE @x) はセッション変数のままです。PostgreSQL：@ の直後に名前が続く場合のみ対象で、\"@ x\" の演算子は対象外です。Oracle：行頭の @file はスクリプト呼び出しです。SQLite は常に @name をパラメーターとして扱います。"
+  d_param_at: "@region など。"
   param_dollar: "パラメーターの接頭辞  $name"
-  d_param_dollar: "$name もパラメーターとして扱います。PostgreSQL の $1 と $tag$ の引用符は従来の意味のままです。SQLite は常に $name をパラメーターとして扱います。"
+  d_param_dollar: "$plan など。"
   param_anon: "無名パラメーター  ?"
-  d_param_anon: "? はパラメーターです (MySQL、SQLite、SQL Server)。PostgreSQL の ? は演算子であり、対象になりません。"
+  d_param_anon: "現れた順に尋ねます。"
   no_match: "「%{q}」に一致する設定はありません"
   k_space: スペースを切り替え
   k_copy: 選択したセルをコピー
   k_palette: コマンドパレット
+set:
+  g_personal: "個人用設定"
+  g_query: "クエリ"
+  g_sources: "データソースとツール"
+  s_tabs: "タブ"
+  s_window: "サイドバーとタイトルバー"
+  s_motion: "動き"
+  s_grid: "結果グリッド"
+  s_format: "SQL の整形"
+  s_params: "パラメーター"
+  s_rows: "行数"
+  s_paging: "ページングクエリ"
+  s_paging_d: "一部ずつ取得する大きな結果"
+  s_plan: "クエリプラン"
+  s_confirm: "書き込みの前"
+  s_tx: "手動トランザクション"
+  s_guard: "現在の保護"
+  s_git_exe: "実行ファイル"
+  s_git_sync: "同期"
+  s_git_commit: "コミット"
+  s_server: "サーバー"
+  s_clients: "クライアントの設定"
+  s_updates: "アップデート"
+  k_run: "実行"
+  k_edit: "編集"
+  k_files: "タブとファイル"
+  k_view: "表示とペイン"
+  k_spaces: "スペースと接続"
+  k_note: 'ショートカットをクリックすると変更、「＋」で追加できます。すぐに反映され、データフォルダーの keymap.json に保存されます。'
+  k_add: 'ショートカットを追加'
+  k_change: 'クリックして変更'
+  k_remove: '%{key} を削除'
+  k_press: '新しいショートカットを押してください。Esc でキャンセルします。'
+  k_plain: '%{key} は Ctrl か Alt と組み合わせてください。F1～F12 は単独で使えます。'
+  k_win: 'Windows キーは使えません。'
+  k_typing: '%{key} は入力、表、またはシステムで使われています。別のキーにしてください。'
+  k_start: '%{key} (%{name}) がこのキーで始まります。別のキーにしてください。'
+  k_taken: '%{key} は現在「%{name}」です。変更すると、そちらでは使えなくなります。Enter でも確定できます。'
+  k_take: 'こちらで使う'
+  k_cancel: 'キャンセル'
+  k_reset_none: '既定値に戻す：ショートカットなし'
+  changed: "変更済み"
+  changed_title: "変更した設定"
+  changed_n: "%{n} 件変更済み"
+  changed_none: "すべての設定が既定値です。"
+  results: "検索結果"
+  reset: "リセット"
+  reset_to: "既定値に戻す：%{v}"
+  reset_page: "このページをリセット"
+  reset_all: "すべてリセット"
+  reset_one: "「%{name}」を既定値に戻しました"
+  reset_many: "%{n} 件の設定を既定値に戻しました"
+  undo: "元に戻す"
+  more: "詳細"
+  needs: "「%{name}」がオンのときだけ有効です"
+  needs_glass: "透過するウィンドウ背景を選んだときだけ有効です"
+  pin_light: "スペース「%{space}」は常にライトです。ここでの選択は、ほかのスペースに反映されます。"
+  pin_dark: "スペース「%{space}」は常にダークです。ここでの選択は、ほかのスペースに反映されます。"
+  glass_off: "Windows の「透明効果」がオフのため、現在は不透明で表示しています。選択は保持され、オンにすると元に戻ります。"
+  mat_blur_d: "後ろの画面が透けます"
+  mat_mica_d: "壁紙の色が少し入ります"
+  mat_mica_alt_d: "壁紙の色が強めに入ります"
+  mat_opaque_d: "背景は透けません"
+  tint_0: "なし"
+  tint_1: "薄い"
+  tint_2: "標準"
+  tint_3: "濃い"
+  tint_4: "最も濃い"
+  m_new_tab_pos: "固定したタブは常に一番上にあり、新しいタブはその下に入ります。"
+  m_motion: "Windows の「アニメーション効果」がオフのときは、Locus もアニメーションを表示しません。"
+  m_auto_plan: "単一の SELECT の後にバックグラウンドで通常の EXPLAIN を実行します。ANALYZE は使わないので、クエリが再実行されることはありません。"
+  par_n: "実行前に %{n} 個の値を尋ねます（色の付いた部分）。"
+  par_none: "何も尋ねず、書かれたとおりに送信します。"
+  gd_normal: "その他の接続"
+  gd_prod: "本番の接続"
+  gd_open: "開いたとき"
+  gd_rw: "書き込み可"
+  gd_ro: "ロック解除まで読み取り専用"
+  gd_write: "書き込みの前"
+  gd_ask: "先に確認"
+  gd_run: "すぐに実行"
+  gd_always: "常に確認"
+  gd_tx: "新しいクエリタブ"
+  gd_auto: "自動コミット"
+  gd_manual: "手動でコミット／ロールバック"
+  gd_idle: "アイドルのトランザクション"
+  gd_idle_n: "%{n} 分後に警告"
+  gd_idle_0: "警告なし"
+  m_param_at: "@name もパラメーターとして扱います。MySQL / MariaDB と SQL Server：同じスクリプトが設定または宣言する @name (SET @x =、@x :=、INTO @x、DECLARE @x) はセッション変数のままです。PostgreSQL：@ の直後に名前が続く場合のみ対象で、\"@ x\" の演算子は対象外です。Oracle：行頭の @file はスクリプト呼び出しです。SQLite は常に @name をパラメーターとして扱います。"
+  m_param_dollar: "$name もパラメーターとして扱います。PostgreSQL の $1 と $tag$ の引用符は従来の意味のままです。SQLite は常に $name をパラメーターとして扱います。"
+  m_param_anon: "? はパラメーターです (MySQL、SQLite、SQL Server)。PostgreSQL の ? は演算子であり、対象になりません。"
 pal:
   act_history: クエリ履歴を開く
   placeholder: "検索…   > コマンド   @ タブ   # テーブル   ! 履歴   $ 接続"
   s_all: すべて
   s_commands: コマンド
   s_tabs: タブ
+  s_spaces: "スペース"
   s_objects: テーブル
   s_history: 履歴
   s_connections: 接続
   g_recent: 最近
   g_commands: コマンド
   g_tabs: 開いているタブ
+  g_spaces: "スペース"
   g_tables: テーブル
   g_views: ビュー
   g_schemas: スキーマ
@@ -864,8 +970,8 @@ split2:
   act_zoom: フォーカス中のペインを一時的に最大化 / 元に戻す
   act_new: "分割：右に新しいクエリ"
   act_unsplit: "分割：この分割を解除（タブは残ります）"
-  zoom_tip: このペインを一時的に最大化 (Ctrl+Shift+M)
-  restore_tip: 分割を元に戻す (Ctrl+Shift+M、Esc)
+  zoom_tip: このペインを一時的に最大化
+  restore_tip: 分割を元に戻す
   row_tip: クリックでフォーカス。タブをここにドロップするとペインとして追加します
   expand: 各ペインを表示
   collapse: 折りたたむ
@@ -887,11 +993,11 @@ t0:
 
 t3:
   pal_placeholder: "検索…"
-  d_translucency: "ウィンドウ素材を使うとき、サイドバーとタイトルバーだけがより透けます。エディター、結果、ページは不透明のままです。デフォルトは最初の段階で、右へ進むごとにウィンドウの背後がより多く見えます。"
+  d_translucency: "エディターとページは不透明のままです。"
 
 t2:
   editor_placeholder: "SQL を入力…"
-  run_hint: "Ctrl+Enter で実行"
+  run_hint: "%{key} で実行"
   diagram_fit: "全体"
   diagram_fit_tip: "図全体をウィンドウに収める"
 
@@ -913,7 +1019,7 @@ t4:
   find_case: "大文字と小文字を区別"
   find_prev: "前の一致"
   find_next: "次の一致 (Enter)"
-  find_replace_toggle: "置換 (Ctrl+H)"
+  find_replace_toggle: "置換"
   find_close: "閉じる (Esc)"
   replace_one: "この一致を置換"
   replace_all: "すべて置換"
@@ -1117,14 +1223,14 @@ structure:
 txn:
   mode_auto: 自動コミット
   mode_manual: 手動
-  mode_tip: "このタブのトランザクションモード (Ctrl+Alt+T)。自動コミット：各文がコミットされます。手動：最初の変更でタブ専用の接続上でトランザクションが始まり、コミットまたはロールバックで終了します。"
+  mode_tip: "このタブのトランザクションモード%{key}。自動コミット：各文がコミットされます。手動：最初の変更でタブ専用の接続上でトランザクションが始まり、コミットまたはロールバックで終了します。"
   pill_open: "トランザクション中 · %{n} 件の文 · %{conn}"
   pill_aborted: "トランザクション失敗 · %{n} 件の文 · %{conn} · ロールバックのみ可能"
   commit: コミット
   rollback: ロールバック
   cancel: キャンセル
-  commit_tip: 開いているトランザクションをコミット (Ctrl+Alt+Enter)
-  rollback_tip: 開いているトランザクションをロールバック (Ctrl+Alt+Z)
+  commit_tip: 開いているトランザクションをコミット
+  rollback_tip: 開いているトランザクションをロールバック
   act_commit: トランザクションをコミット
   act_rollback: トランザクションをロールバック
   act_mode: "トランザクションモード：自動コミット / 手動"
@@ -1149,7 +1255,7 @@ txn:
   setting_prod_manual: 本番のタブを手動モードで開始する
   setting_prod_manual_note: 本番接続のクエリタブは、自分でコミットまたはロールバックするトランザクションの中で実行されます。
   setting_idle: アイドルトランザクションの警告
-  setting_idle_note: 手動トランザクションでこの時間文が実行されなかった場合に警告します。
+  setting_idle_note: "すべての接続が対象です。手動トランザクションがこの時間使われないと知らせます。"
 redis:
   db_index: DB インデックス (0-15)
   err_db: DB インデックスは 0 から 15 の数値にしてください。
@@ -1349,7 +1455,7 @@ qp:
   kind_var: 変数
   kind_param: パラメーター
   run: 実行
-  one_statement: パラメーターは 1 つの文ずつ使えます。文を 1 つだけ選択して、もう一度実行してください。
+  one_statement: パラメーターは 1 つの文ずつ使えます。実行する文にカーソルを置いて「カーソル位置の文を実行」%{key}を使ってください。
   type_tip: "クリックで型を変更：テキスト、数値、日付、NULL"
   not_number: 数値ではありません
   t_text: テキスト
@@ -1502,6 +1608,7 @@ dataerr:
 
 keymap:
   invalid: "keymap.json：%{n} 件のエントリが使用できずスキップされました（詳細はログを参照）。"
+  not_changed: 'keymap.json を変更できません：%{msg}'
 
 colmenu:
   tip: "絞り込み / 並べ替え"
@@ -1540,8 +1647,8 @@ upd:
   dismiss: "閉じる"
   check_now: "今すぐ確認"
   hint: "Locus %{v} が利用できます"
-  hint_tip: "新しいバージョンが利用できます：設定 › バージョン情報 を開いてください"
-  toast: "Locus %{v} が利用できます：設定 › バージョン情報 をご覧ください。"
+  hint_tip: "新しいバージョンが利用できます：設定 › バージョンと更新 を開いてください"
+  toast: "Locus %{v} が利用できます：設定 › バージョンと更新 をご覧ください。"
   auto_download: "アップデートを自動でダウンロードする"
   auto_download_note: "新しいバージョンはバックグラウンドでダウンロードされ、署名が検証されます。インストールされるのは、「再起動して更新」を選んだときだけです。"
   beta: "テストバージョン（ベータ）を受け取る"
@@ -1557,7 +1664,7 @@ upd:
   restart: "再起動して更新"
   release_page: "リリースページ"
   hint_ready: "再起動して Locus %{v} に更新"
-  toast_ready: "Locus %{v} の準備ができました：再起動して更新してください（設定 › バージョン情報）。"
+  toast_ready: "Locus %{v} の準備ができました：再起動して更新してください（設定 › バージョンと更新）。"
   not_ready: "アップデートはまだダウンロードされていません。"
   cannot_write: "Locus はこのフォルダーでは自身を置き換えられません (%{msg})。新しいバージョンをリリースページからダウンロードしてください。"
   updated: "Locus %{v} に更新しました。"
@@ -1651,7 +1758,7 @@ git:
   commit_all: すべてコミット
   commit_anyway: このままコミット
   commit_files: "%{n} ファイル"
-  commit_tip: コミット (Ctrl+Enter)。何もステージされていない場合は、追跡中のファイルの変更がコミットされます。
+  commit_tip: コミット%{key}。何もステージされていない場合は、追跡中のファイルの変更がコミットされます。
   create_branch: "ブランチ「%{name}」を作成"
   detached: 切り離された HEAD
   diff_bad_spec: この差分タブは読み取れません。
@@ -1687,7 +1794,7 @@ git:
   loading: 読み込み中…
   missing: Git が見つかりません
   missing_note: "Locus はインストール済みの git (%{program}) を実行します。インストールするか、設定 › Git でパスを指定してください。"
-  msg_placeholder: メッセージ（Ctrl+Enter でコミット）
+  msg_placeholder: メッセージ
   n_files: "%{n} ファイル"
   no_commits: まだコミットがありません。
   no_folder: このスペースにはフォルダーが関連付けられていません
@@ -1717,7 +1824,7 @@ git:
   set_fetch: 自動でフェッチ
   set_fetch_note: リポジトリを開いている間、バックグラウンドで git fetch を実行します。デフォルトはオフです。
   set_path: Git の実行ファイル
-  set_path_note: git.exe のフルパス。空の場合は PATH にある git を使います。
+  set_path_note: git の実行ファイルのフルパス。空の場合は PATH にある git を使います。
   set_path_placeholder: git (PATH から)
   set_pull: プルのモード
   set_pull_note: プルがリモートの変更をどう取り込むか。Fast-forward のみなら、思わぬマージが作られることはありません。

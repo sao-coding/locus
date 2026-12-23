@@ -319,6 +319,7 @@ impl Locus {
             log_error(&t!("error.save", msg = e.to_string()));
             return;
         }
+        self.conn_hues.remove(id);
         self.conns = list;
         self.sync_mcp_conns(cx);
         self.pool.retire_with_reason(id, "deleted");
@@ -410,18 +411,66 @@ pub(crate) fn log_error(msg: &str) {
     locus_log::warn!(LOG => "{msg}");
 }
 
+/// Hues (degrees) given to connections without a chosen colour. Neighbours in the list are far
+/// apart, and red is left out: it marks Production.
+const AUTO_HUES: [f32; 8] = [210., 45., 150., 285., 180., 95., 320., 245.];
+
+/// The hue (degrees) for one more connection next to the hues in use: a free one, or once all
+/// are taken the least used.
+fn next_hue(used: &[f32]) -> f32 {
+    let near = |a: f32, b: f32| {
+        let d = (a - b).abs() % 360.;
+        d.min(360. - d) < 18.
+    };
+    AUTO_HUES
+        .into_iter()
+        .min_by_key(|h| used.iter().filter(|u| near(**u, *h)).count())
+        .unwrap_or(AUTO_HUES[0])
+}
+
+/// The colour chosen for a connection in its dialog.
+fn chosen_color(c: &SavedConnection) -> Option<Hsla> {
+    c.color
+        .as_deref()
+        .and_then(crate::connections::form::parse_hex)
+}
+
 impl Locus {
-    /// A connection's accent: its chosen colour, else one derived from its id.
+    /// Gives every connection without a chosen colour a hue of its own. It is kept
+    /// (spaces.json), so a connection never changes colour because of another one.
+    pub(crate) fn assign_conn_hues(&mut self, cx: &mut Context<Self>) {
+        let unset = |l: &Self| {
+            let mut left = l.conns.iter().filter(|c| chosen_color(c).is_none());
+            left.find(|c| !l.conn_hues.contains_key(&c.id))
+                .map(|c| c.id.clone())
+        };
+        while let Some(id) = unset(self) {
+            let used: Vec<f32> = self
+                .conns
+                .iter()
+                .filter_map(|c| match chosen_color(c) {
+                    // A grey has no hue to keep clear of.
+                    Some(x) => (x.s > 0.1).then_some(x.h * 360.),
+                    None => self.conn_hues.get(&c.id).copied(),
+                })
+                .collect();
+            self.conn_hues.insert(id, next_hue(&used));
+            self.schedule_save(cx);
+        }
+    }
+
+    /// A connection's accent: its chosen colour, else its automatic one.
     pub(crate) fn conn_color(&self, id: &str, cx: &App) -> Hsla {
-        self.conns
-            .iter()
-            .find(|c| c.id == id)
-            .and_then(|c| {
-                c.color
-                    .as_deref()
-                    .and_then(crate::connections::form::parse_hex)
-            })
-            .unwrap_or_else(|| space_color(conn_hue(id), cx))
+        let conn = self.conns.iter().find(|c| c.id == id);
+        if let Some(c) = conn.and_then(chosen_color) {
+            return c;
+        }
+        let hue = self.conn_hues.get(id).copied().unwrap_or(AUTO_HUES[0]) / 360.;
+        if crate::shell::theme::tokens(cx).dark {
+            hsla(hue, 0.60, 0.62, 1.0)
+        } else {
+            hsla(hue, 0.65, 0.42, 1.0)
+        }
     }
 }
 
@@ -447,4 +496,25 @@ pub(crate) async fn open_slot(
     let d = Arc::new(d);
     *open = Some(d.clone());
     Ok(d)
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::{AUTO_HUES, next_hue};
+
+    #[test]
+    fn hues_differ_until_they_run_out() {
+        let mut used = Vec::new();
+        for want in AUTO_HUES.into_iter().chain(AUTO_HUES) {
+            let hue = next_hue(&used);
+            assert_eq!(hue, want);
+            used.push(hue);
+        }
+    }
+
+    #[test]
+    fn a_hue_near_one_in_use_is_left_out() {
+        assert_eq!(next_hue(&[AUTO_HUES[0] + 5.]), AUTO_HUES[1]);
+        assert_eq!(next_hue(&[AUTO_HUES[1], AUTO_HUES[2]]), AUTO_HUES[0]);
+    }
 }

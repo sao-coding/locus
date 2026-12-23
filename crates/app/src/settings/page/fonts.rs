@@ -45,12 +45,7 @@ impl Place {
         }
     }
 
-    fn text(self, what: &str) -> String {
-        let k = format!("font.{}_{what}", self.key());
-        t!(&k).into_owned()
-    }
-
-    fn family(self, s: &Settings) -> Option<&str> {
+    pub(super) fn family(self, s: &Settings) -> Option<&str> {
         match self {
             Place::Editor => s.editor_font.as_deref(),
             Place::Grid => s.grid_font.as_deref(),
@@ -58,7 +53,7 @@ impl Place {
         }
     }
 
-    fn set_family(self, s: &mut Settings, v: Option<String>) {
+    pub(super) fn set_family(self, s: &mut Settings, v: Option<String>) {
         *match self {
             Place::Editor => &mut s.editor_font,
             Place::Grid => &mut s.grid_font,
@@ -67,7 +62,7 @@ impl Place {
     }
 
     /// (size in use, whether the user picked it, sizes allowed)
-    fn size(self, s: &Settings) -> (f32, bool, RangeInclusive<f32>) {
+    pub(super) fn size(self, s: &Settings) -> (f32, bool, RangeInclusive<f32>) {
         match self {
             Place::Editor => (
                 s.editor_font_size(),
@@ -87,7 +82,7 @@ impl Place {
         }
     }
 
-    fn set_size(self, s: &mut Settings, v: Option<f32>) {
+    pub(super) fn set_size(self, s: &mut Settings, v: Option<f32>) {
         *match self {
             Place::Editor => &mut s.editor_font_size,
             Place::Grid => &mut s.grid_font_size,
@@ -352,94 +347,33 @@ fn show_list(list: &Entity<ListState<FontList>>, window: &mut Window, cx: &mut A
 }
 
 impl SettingsPage {
-    /// Saves a change and applies it everywhere.
-    fn change(&mut self, f: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
-        crate::settings::update(cx, f);
-        self.s = crate::settings::get(cx).clone();
-        cx.emit(SettingsPageEvent::Changed);
-        cx.notify();
-    }
-
-    /// Rows of Settings › Fonts that match the search `q`.
-    pub(super) fn font_rows(&self, q: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let t = th::tokens(cx);
-        let mut rows = Vec::new();
-        for (i, place) in PLACES.into_iter().enumerate() {
-            let id = 3000 + i * 10;
-            let (name, desc) = (place.text("name"), place.text("desc"));
-            let lig = place == Place::Editor;
-            let lig_text = t!("font.ligatures").into_owned();
-            if !q.is_empty() && !matches_query(&format!("{name} {desc} {lig_text}"), q) {
-                continue;
-            }
-            rows.push(
-                div()
-                    .when(!rows.is_empty(), |d| d.pt(px(S7)))
-                    .text_size(text_rem(TX_MD))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(t.tx1)
-                    .child(name)
-                    .into_any_element(),
-            );
-            let missing = place
-                .family(&self.s)
-                .filter(|n| {
-                    !th::installed_fonts(cx)
-                        .iter()
-                        .any(|i| i.eq_ignore_ascii_case(n))
-                })
-                .map(|n| {
-                    t!("font.missing", name = n, used = place.used(cx).to_string()).into_owned()
-                });
-            rows.push(self.row(
-                id,
-                t!("font.family").into_owned(),
-                missing.unwrap_or(desc),
-                self.font_button(place, i, cx),
-                cx,
-            ));
-            rows.push(self.row(
-                id + 1,
-                t!("font.size").into_owned(),
-                String::new(),
-                self.size_stepper(place, cx),
-                cx,
-            ));
-            if lig {
-                rows.push(self.row(
-                    id + 2,
-                    lig_text,
-                    t!("font.ligatures_desc").into_owned(),
-                    self.controls(Ctl::Ligatures, cx),
-                    cx,
-                ));
-            }
-            rows.push(self.preview(place, cx));
-        }
-        rows
-    }
-
-    /// "Back to default", only there when the value is not the default.
-    fn reset_button(
-        id: String,
-        changed: bool,
-        reset: impl Fn(&mut Settings) + 'static,
-        cx: &mut Context<Self>,
-    ) -> Option<btn::Btn> {
-        changed.then(|| {
-            btn::icon(SharedString::from(id), crate::shell::icons::icon("undo"))
-                .compact()
-                .tooltip(t!("font.reset").into_owned())
-                .on_click(cx.listener(move |this, _, _, cx| this.change(&reset, cx)))
+    /// The note under a family that is not on this computer.
+    pub(super) fn missing_font(&self, place: Place, cx: &App) -> Option<String> {
+        let name = place.family(&self.s)?;
+        let installed = th::installed_fonts(cx)
+            .iter()
+            .any(|i| i.eq_ignore_ascii_case(name));
+        (!installed).then(|| {
+            t!(
+                "font.missing",
+                name = name,
+                used = place.used(cx).to_string()
+            )
+            .into_owned()
         })
     }
 
-    fn font_button(&self, place: Place, i: usize, cx: &mut Context<Self>) -> AnyElement {
-        let picker = &self.fonts[i];
-        let label = match place.family(&self.s) {
+    /// What the button of `place` says: the family picked, or what "Automatic" is.
+    pub(super) fn font_label(place: Place, s: &Settings, cx: &App) -> String {
+        match place.family(s) {
             Some(n) => n.to_string(),
             None => t!("font.auto_is", name = place.automatic(cx).to_string()).into_owned(),
-        };
+        }
+    }
+
+    pub(super) fn font_button(&self, place: Place, cx: &mut Context<Self>) -> AnyElement {
+        let picker = &self.fonts[place as usize];
+        let label = Self::font_label(place, &self.s, cx);
         let (list, open) = (picker.list.clone(), picker.open.clone());
         let key = place.key();
         let mono_only = list.read(cx).delegate().mono_only;
@@ -496,22 +430,12 @@ impl SettingsPage {
                     )
                     .children(toggle)
             });
-        h_flex()
-            .gap(px(S3))
-            .items_center()
-            .children(Self::reset_button(
-                format!("font-reset-{key}"),
-                place.family(&self.s).is_some(),
-                move |s| place.set_family(s, None),
-                cx,
-            ))
-            .child(pop)
-            .into_any_element()
+        pop.into_any_element()
     }
 
     /// `−  14 px  +`
-    fn size_stepper(&self, place: Place, cx: &mut Context<Self>) -> AnyElement {
-        let (size, picked, range) = place.size(&self.s);
+    pub(super) fn size_stepper(&self, place: Place, cx: &mut Context<Self>) -> AnyElement {
+        let (size, _, range) = place.size(&self.s);
         let key = place.key();
         let step = |name: &str, icon: &'static str, tip: &str, to: f32, cx: &mut Context<Self>| {
             btn::icon(
@@ -529,12 +453,6 @@ impl SettingsPage {
         h_flex()
             .gap(px(S3))
             .items_center()
-            .children(Self::reset_button(
-                format!("size-reset-{key}"),
-                picked,
-                move |s| place.set_size(s, None),
-                cx,
-            ))
             .child(less)
             .child(
                 div()
@@ -550,7 +468,7 @@ impl SettingsPage {
     }
 
     /// A sample in the font, as the place draws it.
-    fn preview(&self, place: Place, cx: &App) -> AnyElement {
+    pub(super) fn preview(&self, place: Place, cx: &App) -> AnyElement {
         let t = th::tokens(cx);
         let (size, ..) = place.size(&self.s);
         let text = match place {
@@ -561,7 +479,7 @@ impl SettingsPage {
         let sample = div()
             .id(SharedString::from(format!("font-preview-{}", place.key())))
             .test_support()
-            .mt(px(S5))
+            .w_full()
             .px(px(S5))
             .py(px(S4))
             .rounded(px(R_MD))
@@ -599,9 +517,6 @@ mod tests {
             p.set_size(&mut s, None);
             assert_eq!(p.family(&s), None);
             assert!(!p.size(&s).1);
-            for what in ["name", "desc"] {
-                assert!(!p.text(what).starts_with("font."), "{p:?} {what}");
-            }
         }
     }
 

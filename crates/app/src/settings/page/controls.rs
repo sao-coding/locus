@@ -1,9 +1,6 @@
 use super::*;
 use crate::ui::input;
 
-/// Narrowest text column of a setting row before its control moves below it.
-const ROW_TEXT_W: f32 = 180.0;
-
 impl SettingsPage {
     fn choice(id: String, label: String, on: bool, f: impl Fn(&mut Settings) + 'static) -> Choice {
         Choice {
@@ -33,8 +30,8 @@ impl SettingsPage {
         ]
     }
 
-    fn choices(&self, ctl: Ctl) -> Vec<Choice> {
-        let s = &self.s;
+    /// What `ctl` can be set to, the one `s` has marked. Empty: it is typed or stepped.
+    pub(super) fn choices(&self, ctl: Ctl, s: &Settings) -> Vec<Choice> {
         macro_rules! c {
             ($id:expr, $label:expr, $on:expr, $f:expr) => {
                 Self::choice($id, $label, $on, $f)
@@ -42,7 +39,7 @@ impl SettingsPage {
         }
         match ctl {
             Ctl::Language => {
-                let cur = rust_i18n::locale().to_string();
+                let cur = ctl.value(s);
                 locus_settings::LANGUAGES
                     .iter()
                     .copied()
@@ -59,7 +56,7 @@ impl SettingsPage {
                     .collect()
             }
             Ctl::Theme => {
-                let cur = s.theme.clone().unwrap_or_else(|| "system".into());
+                let cur = ctl.value(s);
                 [
                     ("system", "settings.theme_system"),
                     ("light", "settings.theme_light"),
@@ -79,23 +76,7 @@ impl SettingsPage {
             Ctl::Ligatures => Self::on_off("ligatures", s.editor_ligatures(), |s, on| {
                 s.editor_ligatures = Some(on)
             }),
-            Ctl::Motion => {
-                let rm = s.reduce_motion;
-                vec![
-                    c!(
-                        "motion-on".into(),
-                        t!("settings.motion_on").into_owned(),
-                        !rm,
-                        |s: &mut Settings| s.reduce_motion = false
-                    ),
-                    c!(
-                        "motion-off".into(),
-                        t!("settings.motion_off").into_owned(),
-                        rm,
-                        |s: &mut Settings| s.reduce_motion = true
-                    ),
-                ]
-            }
+            Ctl::Motion => Self::on_off("motion", !s.reduce_motion, |s, on| s.reduce_motion = !on),
             Ctl::NewTabPos => {
                 let top = s.new_tabs_on_top();
                 vec![
@@ -173,13 +154,16 @@ impl SettingsPage {
             }
             Ctl::SpaceTint => {
                 let cur = s.space_tint();
-                [0.0f32, 0.5, 1.0, 1.5, 2.0]
+                TINTS
                     .into_iter()
                     .enumerate()
                     .map(|(i, v)| {
                         c!(
                             format!("st-{i}"),
-                            format!("{v}"),
+                            {
+                                let k = format!("set.tint_{i}");
+                                t!(&k).into_owned()
+                            },
                             (cur - v).abs() < 0.01,
                             move |s: &mut Settings| s.space_tint = Some(v)
                         )
@@ -419,7 +403,10 @@ impl SettingsPage {
                     ),
                 ]
             }
-            Ctl::GitPath => Vec::new(),
+            Ctl::GitPath | Ctl::McpPort | Ctl::FontFamily(_) | Ctl::FontSize(_) | Ctl::Toolbar => {
+                Vec::new()
+            }
+            Ctl::Mcp => Self::on_off("mcp", s.mcp_enabled, |s, on| s.mcp_enabled = on),
             Ctl::GitPull => {
                 let cur = s.git_pull();
                 [
@@ -489,11 +476,7 @@ impl SettingsPage {
     }
 
     pub(super) fn cat_name(c: Cat) -> String {
-        let k = CATS
-            .iter()
-            .find(|(x, _, _)| *x == c)
-            .map(|(_, k, _)| *k)
-            .unwrap_or("");
+        let k = CATS.iter().find(|x| x.0 == c).map(|x| x.1).unwrap_or("");
         t!(k).into_owned()
     }
 
@@ -502,69 +485,38 @@ impl SettingsPage {
         self.s = crate::settings::get(cx).clone();
     }
 
-    /// One row "label / description / control".
-    pub(crate) fn row(
-        &self,
-        id: usize,
-        label: String,
-        desc: String,
-        control: AnyElement,
-        cx: &App,
-    ) -> AnyElement {
-        let t = crate::shell::theme::tokens(cx);
-        h_flex()
-            .id(("srow", id))
-            // The control moves below the text when the text would get too narrow to read.
-            .flex_wrap()
-            .gap_x(px(S7))
-            .gap_y(px(S3))
-            .py(px(S5))
-            .items_center()
-            .border_b_1()
-            .border_color(t.ln)
-            .child(
-                v_flex()
-                    .flex_grow_1()
-                    .flex_basis(px(ROW_TEXT_W))
-                    .min_w_0()
-                    .gap(px(S1))
-                    .child(div().text_color(t.tx).child(label))
-                    .children((!desc.is_empty()).then(|| {
-                        div()
-                            .text_size(text_rem(TX_SM))
-                            .line_height(px(18.))
-                            .text_color(t.tx3)
-                            .whitespace_normal()
-                            .child(desc)
-                    })),
-            )
-            .child(div().flex_none().max_w_full().child(control))
-            .into_any_element()
+    /// Saves a change and applies it.
+    pub(super) fn change(&mut self, f: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
+        crate::settings::update(cx, f);
+        self.s = crate::settings::get(cx).clone();
+        cx.emit(SettingsPageEvent::Changed);
+        cx.notify();
     }
 
-    pub(super) fn controls(&self, ctl: Ctl, cx: &mut Context<Self>) -> AnyElement {
-        if ctl == Ctl::GitPath {
-            return div()
-                .w(px(200.))
-                .child(input::field(&self.git_path))
-                .into_any_element();
-        }
-        if ctl.is_toggle() {
-            return self.switch(ctl, cx);
+    /// What sets `ctl`, beside its text ([`Ctl::is_picture`] ones go below it).
+    fn control(&self, ctl: Ctl, cx: &mut Context<Self>) -> AnyElement {
+        match ctl {
+            Ctl::GitPath => {
+                return div()
+                    .w(px(200.))
+                    .child(input::field(&self.git_path))
+                    .into_any_element();
+            }
+            Ctl::McpPort => return self.mcp_port_field(cx),
+            Ctl::FontFamily(p) => return self.font_button(p, cx),
+            Ctl::FontSize(p) => return self.size_stepper(p, cx),
+            _ if ctl.is_toggle() => return self.switch(ctl, cx),
+            _ => {}
         }
         let mut items = Vec::new();
-        for ch in self.choices(ctl) {
+        for ch in self.choices(ctl, &self.s) {
             let (apply, lang) = (ch.apply.clone(), ch.lang);
-            let l = cx.listener(move |this, _: &ClickEvent, _, cx| {
-                match lang {
-                    Some(l) => cx.emit(SettingsPageEvent::Language(l)),
-                    None => {
-                        crate::settings::update(cx, |s| apply(s));
-                        this.s = crate::settings::get(cx).clone();
-                        cx.emit(SettingsPageEvent::Changed);
-                    }
+            let l = cx.listener(move |this, _: &ClickEvent, _, cx| match lang {
+                Some(l) => {
+                    cx.emit(SettingsPageEvent::Language(l));
+                    cx.notify();
                 }
-                cx.notify();
+                None => this.change(|s| apply(s), cx),
             });
             items.push(SegItem::new(
                 ch.id,
@@ -578,7 +530,7 @@ impl SettingsPage {
 
     /// An on/off setting as a switch: `choices` gives [on, off], in that order.
     fn switch(&self, ctl: Ctl, cx: &mut Context<Self>) -> AnyElement {
-        let mut ch = self.choices(ctl).into_iter();
+        let mut ch = self.choices(ctl, &self.s).into_iter();
         let (Some(on), Some(off)) = (ch.next(), ch.next()) else {
             return div().into_any_element();
         };
@@ -588,35 +540,171 @@ impl SettingsPage {
             .checked(on.on)
             .on_change(move |next, _, cx| {
                 let apply = if *next { &set_on } else { &set_off }.clone();
-                let _ = me.update(cx, |this, cx| {
-                    crate::settings::update(cx, |s| apply(s));
-                    this.s = crate::settings::get(cx).clone();
-                    cx.emit(SettingsPageEvent::Changed);
-                    cx.notify();
-                });
+                let _ = me.update(cx, |this, cx| this.change(|s| apply(s), cx));
             })
             .into_any_element()
     }
 
-    pub(super) fn render_cat(
+    /// The row of one setting.
+    pub(super) fn setting(&self, d: &Def, show: Show, cx: &mut Context<Self>) -> AnyElement {
+        let text = |k: &'static str| match k {
+            "" => String::new(),
+            _ => t!(k).into_owned(),
+        };
+        let ctl = d.ctl;
+        let page = show == Show::Page;
+        let why = (!ctl.has_effect(&self.s)).then(|| match ctl.parent().and_then(def) {
+            Some(p) if p.ctl != Ctl::Material => t!("set.needs", name = t!(p.label)).into_owned(),
+            _ => t!("set.needs_glass").into_owned(),
+        });
+        let mut row = Row::new(format!("set-{ctl:?}"), text(d.label))
+            .desc(text(d.desc))
+            .more(text(d.more))
+            .ctl(ctl)
+            .child(page && ctl.parent().is_some())
+            .why(why)
+            .notes(self.notes_of(ctl, cx));
+        row = if ctl == Ctl::Toolbar {
+            row.below(self.tools_editor(cx))
+        } else if ctl.is_picture() {
+            row.below(self.cards(ctl, cx))
+        } else {
+            row.control(self.control(ctl, cx))
+        };
+        if ctl == Ctl::GridStripes && page {
+            row = row.below(self.stripes_preview(cx));
+        }
+        self.draw(row, cx)
+    }
+
+    /// Why the window does not look the way `ctl` says, if so.
+    fn notes_of(&self, ctl: Ctl, cx: &App) -> Option<String> {
+        use locus_core::workspace::space_theme::Appearance;
+        match ctl {
+            Ctl::Theme => {
+                let host = self.host.as_ref()?.upgrade()?;
+                let space = host.read(cx).space();
+                let key = match space.theme.appearance {
+                    Appearance::Light => "set.pin_light",
+                    Appearance::Dark => "set.pin_dark",
+                    _ => return None,
+                };
+                Some(t!(key, space = space.name.clone()).into_owned())
+            }
+            Ctl::Material => (ctl.value(&self.s) != "opaque"
+                && !crate::shell::glass::transparency_on())
+            .then(|| t!("set.glass_off").into_owned()),
+            Ctl::FontFamily(p) => self.missing_font(p, cx),
+            _ => None,
+        }
+    }
+
+    /// Whether the search finds `d`: by its texts, those of its choices, its section and
+    /// its category.
+    fn matches(&self, d: &Def, q: &str) -> bool {
+        let mut hay = format!("{} {}", d.words, Self::cat_name(d.cat));
+        let keys = [d.label, d.desc, d.more, d.sec];
+        let choices = if d.ctl.is_toggle() {
+            // "On" and "Off" would find every switch.
+            Vec::new()
+        } else {
+            self.choices(d.ctl, &self.s)
+        };
+        for text in keys
+            .into_iter()
+            .filter(|k| !k.is_empty())
+            .map(|k| t!(k).into_owned())
+            .chain(choices.into_iter().map(|c| c.label))
+        {
+            hay.push(' ');
+            hay.push_str(&text);
+        }
+        matches_query(&hay, q)
+    }
+
+    /// The settings of `cat` that `show` lists, a section per title.
+    pub(super) fn setting_sections(
         &self,
         cat: Cat,
-        rows: Vec<AnyElement>,
-        show_title: bool,
-        cx: &App,
-    ) -> AnyElement {
-        let t = crate::shell::theme::tokens(cx);
-        v_flex()
-            .mb(px(S8))
-            .children(show_title.then(|| {
-                div()
-                    .pb(px(S4))
-                    .text_size(text_rem(TX_LG))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(t.tx1)
-                    .child(Self::cat_name(cat))
-            }))
-            .children(rows)
-            .into_any_element()
+        show: Show,
+        cx: &mut Context<Self>,
+    ) -> Vec<(&'static str, Section)> {
+        let mut out: Vec<(&'static str, Section)> = Vec::new();
+        for d in DEFS.iter().filter(|d| d.cat == cat) {
+            let listed = d.ctl.available(cx)
+                && match show {
+                    Show::Page => d.ctl.has_effect(&self.s),
+                    Show::Search(q) => self.matches(d, q),
+                    Show::Changed => self.differs(d.ctl, cx),
+                };
+            if !listed {
+                continue;
+            }
+            #[cfg(test)]
+            match d.ctl {
+                Ctl::UpdateDownload => self.shown.borrow_mut().push("row-auto-download"),
+                Ctl::UpdateBeta => self.shown.borrow_mut().push("row-beta"),
+                _ => {}
+            }
+            let row = self.setting(d, show, cx);
+            match out.last_mut() {
+                Some((sec, s)) if *sec == d.sec => s.rows.push(row),
+                _ => {
+                    let title = match d.sec {
+                        "" => String::new(),
+                        k => t!(k).into_owned(),
+                    };
+                    let mut s = Section::new(title);
+                    if d.sec == "set.s_paging" {
+                        s.note = t!("set.s_paging_d").into_owned();
+                    }
+                    s.rows.push(row);
+                    out.push((d.sec, s));
+                }
+            }
+        }
+        if show == Show::Page {
+            self.add_previews(cat, &mut out, cx);
+        }
+        out
+    }
+
+    /// [`Self::setting_sections`] of a category that adds rows of its own.
+    pub(crate) fn setting_rows(
+        &self,
+        cat: Cat,
+        show: Show,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        self.setting_sections(cat, show, cx)
+            .into_iter()
+            .flat_map(|(_, s)| s.rows)
+            .collect()
+    }
+
+    /// What the settings of a section come to, as its last row.
+    fn add_previews(
+        &self,
+        cat: Cat,
+        out: &mut Vec<(&'static str, Section)>,
+        cx: &mut Context<Self>,
+    ) {
+        let framed = |el: AnyElement| div().p(px(S6)).child(el).into_any_element();
+        for (sec, s) in out.iter_mut() {
+            let el = match *sec {
+                "set.s_format" => self.format_preview(cx),
+                "set.s_params" => self.param_preview(cx),
+                "font.editor_name" => self.preview(fonts::Place::Editor, cx),
+                "font.grid_name" => self.preview(fonts::Place::Grid, cx),
+                "font.ui_name" => self.preview(fonts::Place::Ui, cx),
+                _ => continue,
+            };
+            s.rows.push(framed(el));
+        }
+        if cat == Cat::Production {
+            let mut s = Section::new(t!("set.s_guard"));
+            s.rows.push(self.guard_table(cx));
+            out.push(("set.s_guard", s));
+        }
     }
 }

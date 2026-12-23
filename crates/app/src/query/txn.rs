@@ -577,7 +577,13 @@ impl Locus {
                 }
                 .into_owned(),
             )
-            .tooltip(t!("txn.mode_tip").to_string())
+            .tooltip(
+                t!(
+                    "txn.mode_tip",
+                    key = crate::shell::keymap::key_note(crate::shell::Shortcut::TxMode, cx)
+                )
+                .to_string(),
+            )
             .on_click(cx.listener(|this, _, window, cx| this.tx_toggle_mode(window, cx)));
         let mut row = h_flex()
             .min_w_0()
@@ -634,7 +640,11 @@ impl Locus {
                     btn::primary("tx-commit-btn")
                         .disabled(tr.tx.aborted)
                         .label(t!("txn.commit").into_owned())
-                        .tooltip(t!("txn.commit_tip").to_string())
+                        .tooltip(crate::shell::keymap::with_key(
+                            t!("txn.commit_tip"),
+                            crate::shell::Shortcut::TxCommit,
+                            cx,
+                        ))
                         .on_click(
                             cx.listener(|this, _, window, cx| this.tx_end_active(true, window, cx)),
                         ),
@@ -643,7 +653,11 @@ impl Locus {
                     btn::secondary("tx-rollback-btn")
                         .text_color(t.red_text)
                         .label(t!("txn.rollback").into_owned())
-                        .tooltip(t!("txn.rollback_tip").to_string())
+                        .tooltip(crate::shell::keymap::with_key(
+                            t!("txn.rollback_tip"),
+                            crate::shell::Shortcut::TxRollback,
+                            cx,
+                        ))
                         .on_click(
                             cx.listener(|this, _, window, cx| {
                                 this.tx_end_active(false, window, cx)

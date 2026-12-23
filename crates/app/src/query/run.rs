@@ -7,7 +7,7 @@ impl Locus {
     #[cfg(feature = "dev")]
     pub fn run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.active_tab(cx);
-        self.run_tab(tab, RunMode::Current, None, window, cx);
+        self.run_tab(tab, RunMode::All, None, window, cx);
     }
 
     /// Runs `sql` in the active tab (the editor is not touched).
@@ -124,7 +124,17 @@ impl Locus {
         let phs = params::detect_with(&sql, conn.kind, &opts);
         if given.is_none() && (!phs.is_empty() || !prep.undefined.is_empty()) {
             if !phs.is_empty() && stmts.len() > 1 {
-                crate::shell::toast::show(t!("qp.one_statement").to_string(), cx);
+                crate::shell::toast::show(
+                    t!(
+                        "qp.one_statement",
+                        key = crate::shell::keymap::key_note(
+                            crate::shell::Shortcut::RunStatement,
+                            cx
+                        )
+                    )
+                    .to_string(),
+                    cx,
+                );
                 return;
             }
             self.open_params(tab, conn, raw, raw_stmts, phs, prep.undefined, window, cx);
@@ -134,7 +144,17 @@ impl Locus {
         match given {
             Some(values) if !phs.is_empty() => {
                 if stmts.len() > 1 {
-                    crate::shell::toast::show(t!("qp.one_statement").to_string(), cx);
+                    crate::shell::toast::show(
+                        t!(
+                            "qp.one_statement",
+                            key = crate::shell::keymap::key_note(
+                                crate::shell::Shortcut::RunStatement,
+                                cx
+                            )
+                        )
+                        .to_string(),
+                        cx,
+                    );
                     return;
                 }
                 let (send, bound) = params::bind(&sql, &phs, &values);

@@ -7,6 +7,7 @@
 //! `Workspace`); actions bubble up to it from the focused element. The
 //! results grid's keys are handled by the query tab (context `Grid`).
 use super::*;
+use km::edit::KeymapFile;
 use locus_core::util::keymap as km;
 use std::rc::Rc;
 
@@ -36,6 +37,18 @@ macro_rules! commands {
                 match self {
                     $(Shortcut::$name => Box::new(act::$name),)*
                     Shortcut::Space(i) => space_action(i),
+                }
+            }
+
+            /// The name of its action, without `locus::`.
+            pub(crate) fn name(self) -> &'static str {
+                const SPACES: [&str; 9] = [
+                    "Space1", "Space2", "Space3", "Space4", "Space5", "Space6", "Space7", "Space8",
+                    "Space9",
+                ];
+                match self {
+                    $(Shortcut::$name => stringify!($name),)*
+                    Shortcut::Space(i) => SPACES[i.min(8)],
                 }
             }
         }
@@ -74,6 +87,7 @@ macro_rules! commands {
 
 commands!(
     Run,
+    RunStatement,
     RunScript,
     Cancel,
     NewTab,
@@ -91,6 +105,7 @@ commands!(
     ImportData,
     ImportDbeaver,
     PrevSpace,
+    FindSpace,
     ToggleSidebar,
     IconSidebar,
     SplitRight,
@@ -184,7 +199,14 @@ pub(crate) fn user(json: &str, cx: &App) -> (Vec<KeyBinding>, Vec<String>) {
             Some(km::WORKSPACE) => km::workspace_contexts().into_iter().map(Some).collect(),
             c => vec![c.map(str::to_string)],
         };
+        // A default key given to another command: switched off first, or its first command
+        // would still show it as its own.
+        let shell = matches!(e.context.as_deref(), None | Some(km::WORKSPACE));
+        let taken = shell && e.action.is_some() && km::edit::default_action(&e.keys).is_some();
         for ctx in contexts {
+            if taken && let Ok(b) = binding(&e.keys, Box::new(NoAction {}), ctx.as_deref(), cx) {
+                out.push(b);
+            }
             let action: Box<dyn Action> = match &e.action {
                 None => Box::new(NoAction {}),
                 Some(name) => match cx.build_action(name, None) {
@@ -207,24 +229,177 @@ pub(crate) fn user(json: &str, cx: &App) -> (Vec<KeyBinding>, Vec<String>) {
     (out, errs)
 }
 
+/// The shell's bindings: what the user's file says, and where they stand among the app's.
+#[derive(Default)]
+struct ShellKeys {
+    file: KeymapFile,
+    at: usize,
+    len: usize,
+}
+impl Global for ShellKeys {}
+
 /// Binds the defaults, then `<data dir>/keymap.json` if there is one. Call after
 /// `gpui_kit::init` (at the same context depth, later bindings win). Returns the
 /// problems with the user's file (logged here; the caller shows a toast).
 pub(crate) fn init(cx: &mut App) -> Vec<String> {
-    let d = defaults(cx);
-    cx.bind_keys(d);
-    let Some(path) = locus_paths::keymap_file() else {
-        return Vec::new();
+    apply(&read_file().unwrap_or_default(), cx)
+}
+
+/// The text of the user's file; empty when there is none.
+fn read_file() -> std::io::Result<String> {
+    // A test must not read or write the keys of whoever runs it.
+    let path = locus_paths::keymap_file().filter(|_| !cfg!(test));
+    match path.map(std::fs::read_to_string) {
+        None => Ok(String::new()),
+        Some(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Some(r) => r,
+    }
+}
+
+fn write_file(text: &str) -> std::io::Result<()> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    let path = locus_paths::keymap_file()
+        .ok_or_else(|| std::io::Error::other("there is no data folder"))?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    locus_settings::write_atomic(&path, text.as_bytes())
+}
+
+/// Binds the defaults and the user's `text` in place of what was bound before. The bindings
+/// of gpui-kit and others stay where they were, as their order decides who wins.
+fn apply(text: &str, cx: &mut App) -> Vec<String> {
+    let mut all: Vec<KeyBinding> = cx.key_bindings().borrow().bindings().cloned().collect();
+    let (at, len) = cx
+        .try_global::<ShellKeys>()
+        .map_or((all.len(), 0), |k| (k.at, k.len));
+    let mut ours = defaults(cx);
+    let (own, errs) = match text.trim() {
+        "" => Default::default(),
+        text => user(text, cx),
     };
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Vec::new();
+    ours.extend(own);
+    let keys = ShellKeys {
+        file: KeymapFile::parse(text).unwrap_or_default(),
+        at,
+        len: ours.len(),
     };
-    let (bindings, errs) = user(&text, cx);
-    cx.bind_keys(bindings);
+    all.splice(at..at + len, ours);
+    cx.clear_key_bindings();
+    cx.bind_keys(all);
+    cx.set_global(keys);
     for e in &errs {
         log::warn!("keymap.json: {e}");
     }
     errs
+}
+
+/// The user's keys as last read.
+pub(crate) fn file(cx: &App) -> KeymapFile {
+    cx.try_global::<ShellKeys>()
+        .map(|k| k.file.clone())
+        .unwrap_or_default()
+}
+
+/// Changes the user's `keymap.json` and binds its keys at once. It is read again first: it may
+/// have been edited by hand since. Returns the text it had, for "Undo"; `None` when it could
+/// not be changed, which is said in a toast.
+pub(crate) fn edit(cx: &mut App, change: impl FnOnce(&mut KeymapFile)) -> Option<String> {
+    let old = read_file();
+    #[cfg(test)]
+    let old = old.map(|_| file(cx).text());
+    let done = old.map_err(|e| e.to_string()).and_then(|old| {
+        let mut f = KeymapFile::parse(&old)?;
+        change(&mut f);
+        let text = f.text();
+        write_file(&text).map_err(|e| e.to_string())?;
+        apply(&text, cx);
+        Ok(old)
+    });
+    match done {
+        Ok(old) => Some(old),
+        Err(e) => {
+            log::warn!("keymap.json could not be changed: {e}");
+            crate::shell::toast::show(t!("keymap.not_changed", msg = e).into_owned(), cx);
+            None
+        }
+    }
+}
+
+/// Whether `keys` already does something while typing or in a table, which a command would
+/// take away: the text input's own keys (copy, undo, move by word, ...) and the grid's.
+pub(crate) fn is_for_typing(keys: &str, cx: &App) -> bool {
+    use km::edit::canon;
+    if km::edit::default_action(keys).is_some() {
+        return false;
+    }
+    let mut fixed = km::GRID_DEFAULTS.iter().chain(km::TREE_DEFAULTS);
+    if fixed.any(|(k, _)| canon(k) == keys) {
+        return true;
+    }
+    let (at, len) = cx
+        .try_global::<ShellKeys>()
+        .map_or((usize::MAX, 0), |k| (k.at, k.len));
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    let mut others = keymap
+        .bindings()
+        .enumerate()
+        .filter(|(i, _)| *i < at || *i >= at.saturating_add(len));
+    others.any(|(_, b)| {
+        b.predicate().is_some_and(|p| p.to_string() == "Input")
+            && matches!(b.keystrokes(), [k] if canon(&stroke(k.modifiers(), k.key())) == keys)
+    })
+}
+
+/// A keystroke as `keymap.json` writes it.
+pub(crate) fn stroke(m: &Modifiers, key: &str) -> String {
+    let on = |on: bool, s: &'static str| if on { s } else { "" };
+    format!(
+        "{}{}{}{}{key}",
+        on(m.control, "ctrl-"),
+        on(m.shift, "shift-"),
+        on(m.alt, "alt-"),
+        on(m.platform, "win-"),
+    )
+}
+
+/// The text of a key of `keymap.json` ("ctrl-shift-k left" → "Ctrl+Shift+K ←").
+pub(crate) fn keys_label(keys: &str) -> String {
+    let label = |s: &str| {
+        Keystroke::parse_with_os(s, OperatingSystem::Windows)
+            .map_or_else(|_| s.to_string(), |k| keystroke_text(&k.modifiers, &k.key))
+    };
+    keys.split(' ').map(label).collect::<Vec<_>>().join(" ")
+}
+
+/// `text` and the key of `s` in brackets; just `text` while it has none.
+pub(crate) fn with_key(text: impl AsRef<str>, s: Shortcut, cx: &App) -> String {
+    format!("{}{}", text.as_ref(), in_brackets(&first_key(s, cx)))
+}
+
+/// The key of `s` for the right end of a menu row; `None` while it has none.
+pub(crate) fn menu_key(s: Shortcut, cx: &App) -> Option<SharedString> {
+    Some(first_key(s, cx))
+        .filter(|k| !k.is_empty())
+        .map(Into::into)
+}
+
+/// The key of `s` in brackets, for the middle of a sentence.
+pub(crate) fn key_note(s: Shortcut, cx: &App) -> String {
+    in_brackets(&first_key(s, cx))
+}
+
+pub(crate) fn in_brackets(keys: &str) -> String {
+    if keys.is_empty() {
+        String::new()
+    } else if rust_i18n::locale().starts_with("zh") {
+        format!("（{keys}）")
+    } else {
+        format!(" ({keys})")
+    }
 }
 
 /// "Ctrl+Shift+K ←" for one binding.
@@ -289,6 +464,19 @@ pub(crate) fn first_key(s: Shortcut, cx: &App) -> String {
         .next()
         .unwrap_or_default()
         .to_string()
+}
+
+/// The keys of Space `i` ("Ctrl+2 / Ctrl+Shift+2"), without the symbols Ctrl+Shift+digit
+/// arrives as. Empty from the tenth on.
+pub(crate) fn space_keys(i: usize, cx: &App) -> String {
+    if i >= 9 {
+        return String::new();
+    }
+    keys_text(&[space_action(i).as_ref()], cx)
+        .split(" / ")
+        .filter(|k| k.ends_with(|c: char| c.is_alphanumeric()))
+        .collect::<Vec<_>>()
+        .join(" / ")
 }
 
 /// Key text of a palette command (Cancel also lists Esc).
