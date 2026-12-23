@@ -38,15 +38,17 @@
 
 ## ダウンロード
 
-最新のビルドは [Releases](../../releases/latest) から入手できます。いずれも 64 ビット版の Windows 10 または 11 が必要です。
+最新のビルドは [Releases](../../releases/latest) から入手できます。Windows 版には 64 ビット版の Windows 10 または 11 が必要です。Linux 版は実験的で、Ubuntu 22.04 以降、または glibc 2.35 以降の 64 ビット環境が必要です。
 
 | ファイル | |
 |---|---|
 | `locus-<version>-windows-x64-setup.exe` | インストーラー。ユーザー単位で管理者権限は不要。スタートメニューへの登録とアンインストーラー付き。 |
 | `locus-<version>-windows-x64-portable.zip` | ポータブル版。好きな場所に展開して `locus.exe` を実行します。`sidecar.exe` は同じフォルダーに置いてください。 |
 | `locus-<version>-windows-x64.exe` | 単一ファイル。インストール不要。初回使用時にヘルパーを展開するため、一部のウイルス対策ソフトが検出することがあります。その場合は別のビルドを選んでください。 |
+| `locus-<version>-linux-x64.AppImage` | Linux、単一ファイル。実行権限を付けて（`chmod +x`）実行します。 |
+| `locus-<version>-linux-x64.tar.gz` | Linux、アプリケーションメニューに登録されます。`tar -xzf locus-<version>-linux-x64.tar.gz -C ~/.local --strip-components=1` を実行し、一度ログインし直してください。 |
 
-ビルドにはコード署名がないため、初回は SmartScreen が警告を表示することがあります。
+Windows 版にはコード署名がないため、初回は SmartScreen が警告を表示することがあります。Linux 版はパスワードをデスクトップのキーリング（GNOME Keyring、KWallet）に保存します。自動更新はなく、新しいバージョンがあることだけを知らせます。
 
 <details>
 <summary>ダウンロードしたファイルの検証</summary>
@@ -220,7 +222,7 @@ Locus にはテレメトリもアカウントもありません。設定した�
 
 ### ソースからのビルド
 
-Windows、最近の stable 版 Rust、Go（Oracle / SQL Server 用ヘルパーのため）が必要です。
+Windows または Linux（必要なパッケージは [CONTRIBUTING.md](CONTRIBUTING.md#linux) を参照）、最近の stable 版 Rust、Go（Oracle / SQL Server 用ヘルパーのため）が必要です。
 
 ```powershell
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe

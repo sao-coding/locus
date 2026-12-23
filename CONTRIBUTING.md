@@ -24,7 +24,7 @@ snapshot and a fresh resolve breaks the build.
 
 ### Linux
 
-Experimental: it builds and runs, but there are no release files. On Ubuntu 22.04 (glibc 2.35, the
+Experimental. On Ubuntu 22.04 (glibc 2.35, the
 oldest system CI builds on) or newer:
 
 ```sh
@@ -33,6 +33,10 @@ sudo apt-get install clang cmake pkg-config libfontconfig-dev libxkbcommon-dev \
 cargo build --release -p app     # target/release/locus, and sidecar/bin/sidecar when Go is on PATH
 cargo test --workspace --lib --bins
 ```
+
+`scripts/ci/package-linux.sh <version>` packs the two programs into the release files, a tar.gz and an
+AppImage, in `dist/`. Build on Ubuntu 22.04 for that: the script refuses programs that need a newer
+glibc or a library that not every desktop has.
 
 What differs from Windows:
 

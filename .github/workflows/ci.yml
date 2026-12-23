@@ -116,11 +116,7 @@ jobs:
         with:
           persist-credentials: false
       - name: system packages
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends clang cmake pkg-config \
-            libfontconfig-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
-            libx11-xcb-dev libssl-dev
+        run: ./scripts/ci/setup-linux.sh
       - name: toolchain (rust-toolchain.toml)
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

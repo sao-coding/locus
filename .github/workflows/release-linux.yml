@@ -1,0 +1,75 @@
+# Builds the Linux downloads of a release (scripts/ci/package-linux.sh): a tar.gz and an AppImage.
+# Called by release.yml, which signs and publishes them. A pull request that changes the packaging
+# runs it too, so it is tried before a release; the files are then only kept as an artifact.
+name: release linux
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version without the leading v, e.g. 0.2.0 or 0.2.0-rc.1
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/release-linux.yml
+      - installer/linux/**
+      - scripts/ci/package-linux.sh
+      - scripts/ci/setup-linux.sh
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: tar.gz · AppImage
+    # The oldest system Locus supports: a program runs on the glibc it was built with or a newer one.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tag in a release, else the pull request.
+          ref: ${{ inputs.version && format('v{0}', inputs.version) || '' }}
+          persist-credentials: false
+      - name: tag matches Cargo.toml
+        if: inputs.version
+        shell: pwsh
+        run: ./scripts/ci/check-tag.ps1 -Tag "v$env:VERSION"
+      - name: version of a pull request
+        if: ${{ !inputs.version }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: system packages
+        run: ./scripts/ci/setup-linux.sh
+      - name: toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      # Saved from main by release-cache.yml. Restore only, and no CARGO_* settings here: they are
+      # part of the cache key.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+          save-if: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: sidecar/go.mod
+          cache-dependency-path: sidecar/go.sum
+      - name: build the sidecar
+        working-directory: sidecar
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' ../Cargo.toml | head -n 1)
+          go build -trimpath -ldflags "-s -w -X main.build=$version" -o bin/sidecar .
+      # LOCUS_VERSION: the full release version, as in release.yml.
+      - name: build
+        run: LOCUS_VERSION=$VERSION cargo build --locked --release -p app
+      - name: package
+        run: ./scripts/ci/package-linux.sh "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-linux
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

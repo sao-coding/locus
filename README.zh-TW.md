@@ -38,15 +38,17 @@
 
 ## 下載
 
-到 [Releases](../../releases/latest) 下載最新版。三種都需要 64 位元的 Windows 10 或 11。
+到 [Releases](../../releases/latest) 下載最新版。Windows 版需要 64 位元的 Windows 10 或 11。Linux 版是實驗性的，需要 Ubuntu 22.04 以上，或 glibc 2.35 以上的其他 64 位元系統。
 
 | 檔案 | |
 |---|---|
 | `locus-<版本>-windows-x64-setup.exe` | 安裝程式。裝在目前使用者底下、不需要系統管理員權限，會建立開始功能表捷徑和解除安裝程式。 |
 | `locus-<版本>-windows-x64-portable.zip` | 可攜版。解壓縮到任何位置後執行 `locus.exe`；`sidecar.exe` 要放在同一個資料夾。 |
 | `locus-<版本>-windows-x64.exe` | 單一檔案、不用安裝。第一次使用時會解壓出輔助程式，有些防毒軟體會因此攔截；遇到時請改用另外兩種。 |
+| `locus-<版本>-linux-x64.AppImage` | Linux，單一檔案。加上執行權限（`chmod +x`）後直接執行。 |
+| `locus-<版本>-linux-x64.tar.gz` | Linux，會出現在應用程式選單：執行 `tar -xzf locus-<版本>-linux-x64.tar.gz -C ~/.local --strip-components=1`，再登出、登入一次。 |
 
-執行檔尚未簽章，第一次執行時 SmartScreen 可能會警告。
+Windows 執行檔尚未簽章，第一次執行時 SmartScreen 可能會警告。Linux 版把密碼存在桌面的金鑰圈（GNOME Keyring、KWallet），也不會自動更新，只會提醒有新版本。
 
 <details>
 <summary>驗證下載的檔案</summary>
@@ -221,7 +223,7 @@ Locus 沒有遙測、沒有帳號。除了你設定的資料庫、SSH 主機和 
 
 ### 從原始碼建置
 
-需要 Windows、較新的 stable Rust，以及 Go（Oracle / SQL Server 輔助程式用）。
+需要 Windows 或 Linux（所需套件見 [CONTRIBUTING.md](CONTRIBUTING.md#linux)）、較新的 stable Rust，以及 Go（Oracle / SQL Server 輔助程式用）。
 
 ```powershell
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe
