@@ -12,7 +12,8 @@ pub enum Decision {
     Send,
     /// Locked Production and the script writes: send nothing.
     Blocked(WriteInfo),
-    /// Ask first. `type_keyword` is the word the user must type (Production only).
+    /// Ask first. `type_keyword` is the word the user must type: only on Production, and
+    /// only for a statement that can lose a whole table ([`must_type`]).
     Confirm {
         info: WriteInfo,
         type_keyword: Option<String>,
@@ -70,11 +71,14 @@ pub fn decide(env: Env, locked: bool, stmts: &[Classified], confirm_non_prod: bo
     match env {
         Env::Prod if locked => Decision::Blocked(info),
         Env::Prod => {
-            let kw = info.keyword().to_string();
-            Decision::Confirm {
-                info,
-                type_keyword: Some(kw),
-            }
+            let type_keyword = stmts.iter().find(|s| must_type(s)).map(|s| {
+                if s.keyword.is_empty() {
+                    "?".to_string()
+                } else {
+                    s.keyword.clone()
+                }
+            });
+            Decision::Confirm { info, type_keyword }
         }
         _ if confirm_non_prod => Decision::Confirm {
             info,
@@ -82,6 +86,12 @@ pub fn decide(env: Env, locked: bool, stmts: &[Classified], confirm_non_prod: bo
         },
         _ => Decision::Send,
     }
+}
+
+/// An unlocked Production connection shows every write before it is sent. Only what can
+/// lose a whole table also asks for its keyword: typed for every write, it is typed blindly.
+fn must_type(s: &Classified) -> bool {
+    s.writes && (s.missing_where || s.destroys)
 }
 
 /// Whether what the user typed enables the button (case-insensitive, trimmed).
@@ -185,22 +195,27 @@ mod tests {
     }
 
     #[test]
-    fn unlocked_prod_asks_for_the_keyword() {
-        match decide(Env::Prod, false, &c("DELETE FROM t WHERE id = 1"), false) {
-            Decision::Confirm { info, type_keyword } => {
-                assert_eq!(type_keyword.as_deref(), Some("DELETE"));
-                assert!(!info.missing_where);
+    fn unlocked_prod_asks_for_the_keyword_only_when_a_table_is_at_stake() {
+        // Always shown first: the non-Production setting does not switch this dialog off.
+        for (sql, want) in [
+            ("INSERT INTO t VALUES (1)", None),
+            ("UPDATE t SET a = 1 WHERE id = 1", None),
+            ("DELETE FROM t WHERE id = 1", None),
+            ("CREATE TABLE u (a int)", None),
+            ("DELETE FROM t", Some("DELETE")),
+            ("UPDATE t SET a = 1", Some("UPDATE")),
+            ("DROP TABLE t", Some("DROP")),
+            ("TRUNCATE TABLE t", Some("TRUNCATE")),
+            // The word is that of the statement at stake, not of the first one.
+            ("INSERT INTO t VALUES (1); DROP TABLE u", Some("DROP")),
+        ] {
+            match decide(Env::Prod, false, &c(sql), false) {
+                Decision::Confirm { type_keyword, .. } => {
+                    assert_eq!(type_keyword.as_deref(), want, "{sql}")
+                }
+                other => panic!("{sql}: {other:?}"),
             }
-            other => panic!("{other:?}"),
         }
-        // The non-Production setting does not switch the Production dialog off.
-        assert!(matches!(
-            decide(Env::Prod, false, &c("INSERT INTO t VALUES (1)"), false),
-            Decision::Confirm {
-                type_keyword: Some(_),
-                ..
-            }
-        ));
     }
 
     #[test]
@@ -258,7 +273,7 @@ mod tests {
                     vec!["UPDATE".to_string(), "DELETE".to_string()]
                 );
                 assert_eq!(info.count, 3);
-                assert_eq!(type_keyword.as_deref(), Some("UPDATE"));
+                assert_eq!(type_keyword, None);
             }
             other => panic!("{other:?}"),
         }

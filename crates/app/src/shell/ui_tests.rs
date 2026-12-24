@@ -813,6 +813,84 @@ fn unlock_waits_for_the_exact_name_and_needs_no_reason(cx: &mut TestAppContext) 
     assert!(e.get("reason").is_none(), "{e}");
 }
 
+/// Run closes the completion menu, which would stay above the confirmation.
+#[gpui_kit::test]
+fn run_closes_the_completion_menu(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 1500.);
+    let open = in_window(cx, h, |window, cx| {
+        let tab = l.read(cx).active_tab(cx);
+        let editor = tab.read(cx).editor.read(cx).state.clone();
+        editor.update(cx, |s, cx| {
+            let item = lsp_types::CompletionItem {
+                label: "AND".into(),
+                ..Default::default()
+            };
+            s.present_completion_items(0, "a", vec![item], cx);
+            assert!(s.completion_menu_state().open);
+        });
+        l.update(cx, |l, cx| {
+            let sql = Some("DELETE FROM t".to_string());
+            l.run_tab(tab, crate::query::tab::RunMode::Script, sql, window, cx)
+        });
+        editor.read(cx).completion_menu_state().open
+    });
+    assert!(!open);
+}
+
+/// Unlocked Production: a write is shown and goes with Enter; one that can lose a whole
+/// table waits for its keyword.
+#[gpui_kit::test]
+fn an_unlocked_write_goes_with_enter_unless_a_table_is_at_stake(cx: &mut TestAppContext) {
+    let (h, l) = prod_header(cx, 1500.);
+    open_unlock(cx, h);
+    in_window(cx, h, |w, cx| w.input("示範 · blog", cx));
+    frame(cx, h);
+    in_window(cx, h, |w, cx| w.click("unlock-ok", cx));
+    frame(cx, h);
+    let sent = std::rc::Rc::new(std::cell::Cell::new(0));
+    let ask = |cx: &mut TestAppContext, sql: &str| {
+        let count = sent.clone();
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |l, cx| {
+                let conn = l.conns[0].clone();
+                let g = crate::prod::Gated {
+                    tab: None,
+                    conn,
+                    classified: Locus::classify_run(sql),
+                    preview: sql.into(),
+                    go: std::rc::Rc::new(move |_, _, _| count.set(count.get() + 1)),
+                };
+                l.gate(g, window, cx)
+            })
+        });
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+        assert!(in_window(cx, h, |w, _| w.try_find("confirm-run").is_some()));
+    };
+    let enter = |cx: &mut TestAppContext| {
+        cx.simulate_keystrokes(h, "enter");
+        frame(cx, h);
+    };
+    ask(cx, "INSERT INTO t VALUES (1)");
+    assert_eq!(sent.get(), 0, "never without being shown");
+    in_window(cx, h, |w, _| {
+        crate::shell::ui_inspect::assert_clean(w, "prod-confirm-insert")
+    });
+    enter(cx);
+    assert_eq!(sent.get(), 1);
+    assert!(in_window(cx, h, |w, _| w.try_find("confirm-run").is_none()));
+    assert_eq!(audit().pop().unwrap()["event"], "confirmed_sent");
+
+    ask(cx, "DROP TABLE t");
+    enter(cx);
+    assert_eq!(sent.get(), 1, "waits for the keyword");
+    in_window(cx, h, |w, cx| w.input("drop", cx));
+    frame(cx, h);
+    enter(cx);
+    assert_eq!(sent.get(), 2);
+}
+
 #[gpui_kit::test]
 fn unlock_goes_through_for_each_duration(cx: &mut TestAppContext) {
     let (h, l) = prod_header(cx, 1500.);

@@ -33,6 +33,9 @@ impl Locus {
         if tab.read(cx).structure.is_some() {
             return;
         }
+        // Typing ends here: an open completion menu would cover the confirmation's buttons.
+        let editor = tab.read(cx).editor.read(cx).state.clone();
+        editor.update(cx, |s, cx| s.dismiss_completion_overlay(cx));
         let Some(conn) = tab
             .read(cx)
             .conn_id

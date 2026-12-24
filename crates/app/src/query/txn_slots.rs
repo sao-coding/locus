@@ -14,6 +14,8 @@ pub struct TxnSlots {
     )>,
     /// What the pill says besides the count (DDL committed, rolled back by the server, ...).
     pub note: Option<String>,
+    /// The error that made PostgreSQL abort the open transaction.
+    pub(crate) cause: Option<String>,
     pub(crate) idle_task: Option<Task<()>>,
     /// `session` was opened with settings the connection no longer has: it is
     /// kept only for the transaction still open on it.

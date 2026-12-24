@@ -32,6 +32,9 @@ pub struct Classified {
     pub writes: bool,
     /// An UPDATE or DELETE without a top-level `WHERE`.
     pub missing_where: bool,
+    /// Can remove data as a whole: `DROP`, `TRUNCATE`, `ALTER .. DROP`, an UPDATE or DELETE
+    /// inside a `WITH` (its `WHERE` is not checked), or a text the lexer could not read.
+    pub destroys: bool,
 }
 
 /// Classifies one statement (no terminating `;` needed).
@@ -41,6 +44,7 @@ pub fn classify(statement: &str) -> Classified {
     if lx.unsure {
         c.writes = true;
     }
+    c.destroys = c.writes && (lx.unsure || destroys(&lx.toks));
     c
 }
 
@@ -319,6 +323,20 @@ fn result(kw: &str, kind: StatementKind, writes: bool) -> Classified {
         keyword: kw.to_string(),
         writes,
         missing_where: false,
+        destroys: false,
+    }
+}
+
+fn destroys(t: &[T]) -> bool {
+    let first = (0..t.len()).find_map(|i| w(t, i));
+    let word = |s: &str| t.iter().any(|x| matches!(x, T::Word(v) if v == s));
+    match first {
+        Some("DROP" | "TRUNCATE") => true,
+        Some("ALTER") => word("DROP") || word("TRUNCATE"),
+        Some("WITH") => (1..t.len()).any(|i| {
+            is_p(t, i - 1, b'(') && matches!(w(t, i), Some("UPDATE" | "DELETE" | "TRUNCATE"))
+        }),
+        _ => false,
     }
 }
 
@@ -714,6 +732,27 @@ mod tests {
             false,
         );
         check("SELECT $1, $2 FROM t", K::Select, false, false);
+    }
+
+    #[test]
+    fn what_can_remove_data_as_a_whole() {
+        for (sql, want) in [
+            ("DROP TABLE t", true),
+            ("truncate t", true),
+            ("ALTER TABLE t DROP COLUMN a", true),
+            (
+                "WITH d AS (DELETE FROM t RETURNING *) SELECT * FROM d",
+                true,
+            ),
+            ("ALTER TABLE t ADD a int", false),
+            ("CREATE TABLE t (a int)", false),
+            ("INSERT INTO t VALUES ('DROP')", false),
+            ("UPDATE t SET a = 1 WHERE b = 2", false),
+            ("WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x", false),
+            ("SELECT 1", false),
+        ] {
+            assert_eq!(classify(sql).destroys, want, "{sql}");
+        }
     }
 
     #[test]

@@ -192,9 +192,10 @@ impl MysqlDriver {
     }
 }
 
-/// Applies the driver's read-only guard to `conn`.
-async fn apply_guard(inner: &Inner, conn: &mut Conn) -> Result<(), DbError> {
-    match inner.guard.load(Ordering::SeqCst) {
+/// Applies the driver's read-only guard to `conn` and returns the guard it is in now.
+async fn apply_guard(inner: &Inner, conn: &mut Conn) -> Result<u8, DbError> {
+    let guard = inner.guard.load(Ordering::SeqCst);
+    match guard {
         1 => conn
             .query_drop("SET SESSION TRANSACTION READ ONLY")
             .await
@@ -204,13 +205,13 @@ async fn apply_guard(inner: &Inner, conn: &mut Conn) -> Result<(), DbError> {
                     e.kind,
                     format!("could not make the session read-only: {}", e.message),
                 )
-            }),
+            })?,
         2 => {
             let _ = conn.query_drop("SET SESSION TRANSACTION READ WRITE").await;
-            Ok(())
         }
-        _ => Ok(()),
+        _ => {}
     }
+    Ok(guard)
 }
 
 impl Driver for MysqlDriver {
@@ -312,7 +313,7 @@ enum Source {
     /// Any pooled connection, returned to the pool when the query ends.
     Pool,
     /// The one connection of a [`MysqlSession`].
-    Pinned(Arc<tokio::sync::Mutex<Option<Conn>>>),
+    Pinned(Arc<tokio::sync::Mutex<Option<Conn>>>, Arc<AtomicU8>),
 }
 
 /// The connection a running query holds.
@@ -353,6 +354,8 @@ fn spawn_query(inner: &Arc<Inner>, source: Source, stmt: Stmt, opts: QueryOption
 pub struct MysqlSession {
     inner: Arc<Inner>,
     conn: Arc<tokio::sync::Mutex<Option<Conn>>>,
+    /// The value of `Inner::guard` the connection was last put in.
+    guarded: Arc<AtomicU8>,
 }
 
 impl MysqlDriver {
@@ -362,9 +365,10 @@ impl MysqlDriver {
         let task = self.inner.rt.spawn(async move {
             match tokio::time::timeout(CONNECT_TIMEOUT, inner.pool.get_conn()).await {
                 Ok(Ok(mut conn)) => {
-                    apply_guard(&inner, &mut conn).await?;
+                    let guard = apply_guard(&inner, &mut conn).await?;
                     Ok(MysqlSession {
                         inner,
+                        guarded: Arc::new(AtomicU8::new(guard)),
                         conn: Arc::new(tokio::sync::Mutex::new(Some(conn))),
                     })
                 }
@@ -417,7 +421,7 @@ impl Driver for MysqlSession {
     fn query(&self, sql: String, opts: QueryOptions) -> QueryHandle {
         spawn_query(
             &self.inner,
-            Source::Pinned(self.conn.clone()),
+            Source::Pinned(self.conn.clone(), self.guarded.clone()),
             Stmt::Text(sql),
             opts,
         )
@@ -426,7 +430,7 @@ impl Driver for MysqlSession {
     fn execute(&self, sql: String, params: Vec<Param>, opts: QueryOptions) -> QueryHandle {
         spawn_query(
             &self.inner,
-            Source::Pinned(self.conn.clone()),
+            Source::Pinned(self.conn.clone(), self.guarded.clone()),
             Stmt::Prepared(sql, to_values(params)),
             opts,
         )
@@ -553,7 +557,17 @@ async fn acquire(inner: &Arc<Inner>, source: Source) -> Result<Lease, DbError> {
             }
             Err(e) => Err(map_error(&e, Phase::Connect)),
         },
-        Source::Pinned(conn) => Ok(Lease::Pinned(conn.lock_owned().await)),
+        Source::Pinned(conn, guarded) => {
+            let mut conn = conn.lock_owned().await;
+            // The session outlives a lock or unlock of its connection: follow it. An open
+            // transaction keeps the mode it began with.
+            if let Some(c) = conn.as_mut()
+                && guarded.load(Ordering::SeqCst) != inner.guard.load(Ordering::SeqCst)
+            {
+                guarded.store(apply_guard(inner, c).await?, Ordering::SeqCst);
+            }
+            Ok(Lease::Pinned(conn))
+        }
     }
 }
 

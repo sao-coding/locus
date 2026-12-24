@@ -90,6 +90,8 @@ pub(crate) struct PgConn {
     in_tx: AtomicBool,
     /// [`READ_SAVEPOINT`] is set for the SELECT that runs now.
     held: AtomicBool,
+    /// The value of `Inner::guard` this connection was last put in.
+    guarded: AtomicU8,
 }
 
 /// Set before a SELECT inside a pinned session's transaction. Stopping the SELECT (paging,
@@ -266,27 +268,45 @@ impl Inner {
             notices,
             in_tx: AtomicBool::new(false),
             held: AtomicBool::new(false),
+            guarded: AtomicU8::new(0),
         })
     }
 
     /// Takes a connection and applies the read-only guard to it.
     async fn acquire(&self) -> Result<(PgConn, OwnedSemaphorePermit), DbError> {
         let (conn, permit) = self.acquire_raw().await?;
-        let sql = match self.guard.load(std::sync::atomic::Ordering::SeqCst) {
+        self.apply_guard(&conn).await?;
+        Ok((conn, permit))
+    }
+
+    async fn apply_guard(&self, conn: &PgConn) -> Result<(), DbError> {
+        let guard = self.guard.load(Ordering::SeqCst);
+        let sql = match guard {
             1 => "SET default_transaction_read_only = on",
             2 => "SET default_transaction_read_only = off",
-            _ => return Ok((conn, permit)),
+            _ => return Ok(()),
         };
-        match conn.client.simple_query(sql).await {
-            Ok(_) => Ok((conn, permit)),
-            Err(e) => {
-                let e = map_error(&e, false);
-                Err(DbError::new(
-                    e.kind,
-                    format!("could not set the session's read-only mode: {}", e.message),
-                ))
-            }
+        conn.quiet(sql).await.map_err(|e| {
+            let e = map_error(&e, false);
+            DbError::new(
+                e.kind,
+                format!("could not set the session's read-only mode: {}", e.message),
+            )
+        })?;
+        conn.guarded.store(guard, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// A pinned session outlives a lock or unlock of its connection: follows it before the
+    /// next statement. Not inside a transaction, which keeps the mode it began with (and
+    /// refuses the `SET` once it has failed).
+    async fn follow_guard(&self, conn: &PgConn) -> Result<(), DbError> {
+        if conn.in_tx.load(Ordering::SeqCst)
+            || conn.guarded.load(Ordering::SeqCst) == self.guard.load(Ordering::SeqCst)
+        {
+            return Ok(());
         }
+        self.apply_guard(conn).await
     }
 
     async fn acquire_raw(&self) -> Result<(PgConn, OwnedSemaphorePermit), DbError> {
@@ -345,7 +365,8 @@ async fn backend_pid(client: &Client) -> Result<u32, tokio_postgres::Error> {
 impl PgDriver {
     /// Puts every session this driver hands out into read-only mode
     /// (`default_transaction_read_only`), or back. Applied each time a
-    /// connection is taken, so new and reused connections are covered.
+    /// connection is taken, so new and reused connections are covered; an open
+    /// [`PgSession`] follows with its next statement outside a transaction.
     pub fn set_read_only(&self, on: bool) {
         self.inner
             .guard
@@ -578,6 +599,9 @@ async fn run_query(
         return Outcome::Cancelled;
     }
     let hold = matches!(lease, Lease::Pinned(_));
+    if hold && let Err(e) = inner.follow_guard(conn).await {
+        return Outcome::Failed(e);
+    }
     let (result, cancelled) = drive(inner, conn, &stmt, &opts, sink, ctl, stop_rx, hold).await;
     // Only now: a cancel request sent before could still hit this.
     if conn.held.swap(false, Ordering::SeqCst)
