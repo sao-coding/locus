@@ -154,10 +154,10 @@ pub(super) const DEFS: &[Def] = &[
     d(Cat::Appearance, "set.s_grid", Ctl::GridStripes, "settings.stripes", "sp.d_stripes", "zebra stripes 斑馬紋 斑马纹"),
 
     d(Cat::Fonts, "font.editor_name", Ctl::FontFamily(Place::Editor), "font.family", "font.editor_desc", "font monospace 字體"),
-    d(Cat::Fonts, "font.editor_name", Ctl::FontSize(Place::Editor), "font.size", "", "font size 字體 字型大小"),
+    d(Cat::Fonts, "font.editor_name", Ctl::FontSize(Place::Editor), "font.size", "font.editor_size_desc", "font size 字體 字型大小"),
     d(Cat::Fonts, "font.editor_name", Ctl::Ligatures, "font.ligatures", "font.ligatures_desc", "font ligatures"),
     d(Cat::Fonts, "font.grid_name", Ctl::FontFamily(Place::Grid), "font.family", "font.grid_desc", "font 字體"),
-    d(Cat::Fonts, "font.grid_name", Ctl::FontSize(Place::Grid), "font.size", "", "font size 字體 字型大小"),
+    d(Cat::Fonts, "font.grid_name", Ctl::FontSize(Place::Grid), "font.size", "font.grid_size_desc", "font size 字體 字型大小"),
     d(Cat::Fonts, "font.ui_name", Ctl::FontFamily(Place::Ui), "font.family", "font.ui_desc", "font 字體"),
     d(Cat::Fonts, "font.ui_name", Ctl::FontSize(Place::Ui), "font.size", "", "font size 字體 字型大小"),
 

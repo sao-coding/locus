@@ -2,11 +2,13 @@
 //! `locus_settings`).
 pub mod apply;
 pub mod page;
+pub(crate) mod zoom;
 
 use gpui_kit::*;
 use locus_settings::Settings;
 use rust_i18n::t;
 use std::sync::Mutex;
+use std::time::Duration;
 
 /// The settings, read once at start-up and kept here (`cx.global`). Change
 /// them with [`update`], which also saves.
@@ -29,6 +31,16 @@ pub fn init(settings: Settings, cx: &mut App) {
     apply_log_filters(&settings);
     crate::ui::theme::set_reduce_motion(settings.reduce_motion, cx);
     cx.set_global(AppSettings(settings));
+    cx.on_app_quit(|cx| {
+        // Quit during the pause of `update_soon`: the timer will not run any more.
+        if cx.try_global::<SaveSoon>().is_some_and(|s| s.0.is_some())
+            && let Err(e) = get(cx).save()
+        {
+            log::warn!("settings.json could not be saved: {e}");
+        }
+        async {}
+    })
+    .detach();
 }
 
 /// The current settings (defaults when `init` was not called, e.g. in tests).
@@ -46,6 +58,38 @@ static PENDING: Mutex<Option<Settings>> = Mutex::new(None);
 /// Changes the settings in memory, then saves them off the UI thread. A failed
 /// save is logged and shown once as a toast.
 pub fn update(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    apply_change(cx, change);
+    save(get(cx).clone(), cx);
+}
+
+/// How long [`update_soon`] waits for another change.
+const SAVE_PAUSE: Duration = Duration::from_millis(500);
+
+/// The save that waits for the end of the pause.
+#[derive(Default)]
+struct SaveSoon(Option<Task<()>>);
+impl Global for SaveSoon {}
+
+/// Like [`update`] for changes that come in quick succession (the mouse wheel): each works at
+/// once, the file is written when no other one followed for [`SAVE_PAUSE`].
+pub(crate) fn update_soon(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    apply_change(cx, change);
+    let pause = cx.background_executor().timer(SAVE_PAUSE);
+    let task = cx.spawn(async move |cx| {
+        pause.await;
+        cx.update(|cx| {
+            save(get(cx).clone(), cx);
+            if let Some(this) = cx.default_global::<SaveSoon>().0.take() {
+                this.detach();
+            }
+        });
+    });
+    // Drops, and so cancels, the one that waited before.
+    cx.set_global(SaveSoon(Some(task)));
+}
+
+/// Changes the settings in memory only.
+fn apply_change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     let prev_log = get(cx).log.clone();
     let mut s = get(cx).clone();
     change(&mut s);
@@ -53,12 +97,19 @@ pub fn update(cx: &mut App, change: impl FnOnce(&mut Settings)) {
         apply_log_filters(&s);
     }
     crate::ui::theme::set_reduce_motion(s.reduce_motion, cx);
-    cx.set_global(AppSettings(s.clone()));
-    save(s, cx);
+    cx.set_global(AppSettings(s));
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Calls of `save`, which writes nothing in a test.
+    static SAVES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Saves `s` in the background (also used by `update`).
 pub fn save(s: Settings, cx: &mut App) {
+    #[cfg(test)]
+    SAVES.set(SAVES.get() + 1);
     // A test must not write over the settings of whoever runs it.
     if cfg!(test) {
         return;

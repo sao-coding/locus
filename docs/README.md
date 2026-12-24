@@ -41,7 +41,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | `results/` | `grid.rs`, `ui.rs` | Result grid (sort, copy, staged edits, value viewer), result tabs, filter bar, pager, plan view |
 | `diagram/` | `tab.rs`, `ops.rs`, `ui.rs` | Diagram tab state, opening / JOIN insertion / DDL tabs, diagram card header and footer |
 | `history/` | `mod.rs`, `page.rs` | Shared history store entity, the History tab |
-| `settings/` | `page.rs`, `page/defs.rs`, `apply.rs` | The Settings tab, the list of settings with their defaults, applying saved settings and the language switch |
+| `settings/` | `page.rs`, `page/defs.rs`, `apply.rs`, `zoom.rs` | The Settings tab, the list of settings with their defaults, applying saved settings and the language switch, Ctrl + wheel font sizes |
 | `import/` | `mod.rs` | Import wizard dialog (file, columns, options, run) |
 | `activity/` | `mod.rs`, `ops.rs` | Server activity page tab: sessions (auto-refresh, kill), variables, status |
 | `redis/` | `mod.rs`, `browser.rs`, `key.rs`, `console.rs`, `info.rs`, `ops.rs` | Redis page tabs: key browser, key tab per type, console, server info; Production lock through `Ctx::locked` |

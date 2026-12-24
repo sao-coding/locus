@@ -13,7 +13,7 @@ mod about;
 mod cards;
 mod controls;
 mod defs;
-mod fonts;
+pub(crate) mod fonts;
 mod keys;
 mod manage;
 mod parts;
