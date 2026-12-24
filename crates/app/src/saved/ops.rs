@@ -4,6 +4,7 @@ use super::page::{SavedPage, SavedPageEvent};
 use crate::shell::scale::*;
 use crate::shell::*;
 use crate::ui::input;
+use locus_core::connection::store::Env;
 use locus_core::workspace::saved::SavedQuery;
 use locus_core::workspace::spaces::{TabData, TabPage};
 
@@ -25,10 +26,10 @@ impl Locus {
                     .and_then(|v| v.downcast::<SavedPage>().ok())
             });
         let Some(v) = view else { return };
-        let conns: Vec<(String, String)> = self
+        let conns: Vec<(String, String, Env)> = self
             .conns
             .iter()
-            .map(|c| (c.id.clone(), c.name.clone()))
+            .map(|c| (c.id.clone(), c.name.clone(), c.env))
             .collect();
         v.update(cx, |p, cx| p.set_conns(conns, cx));
     }

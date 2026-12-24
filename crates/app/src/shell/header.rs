@@ -2,7 +2,9 @@
 //! picker, database, tab), connection state, Run split button, Save and the
 //! right-panel toggle.
 use super::*;
+use crate::shell::tab_groups::conn_row;
 use crate::ui::menu::Tick;
+use locus_core::connection::store::Env;
 
 /// Below this header width the database picker and Explain show their icon
 /// only (the name and label move to the tooltip).
@@ -162,12 +164,12 @@ impl Locus {
 
         // Connection picker: the Space's connections.
         let me = cx.entity().downgrade();
-        let items: Vec<(String, String)> = self
+        let items: Vec<(String, String, Env)> = self
             .space()
             .connections
             .iter()
             .filter_map(|id| self.conns.iter().find(|c| &c.id == id))
-            .map(|c| (c.id.clone(), c.name.clone()))
+            .map(|c| (c.id.clone(), c.name.clone(), c.env))
             .collect();
         let current = conn.as_ref().map(|c| c.id.clone());
         // Connection picker: a full-height (28 px) target holding the engine
@@ -191,16 +193,16 @@ impl Locus {
                 .text_color(t.tx1),
             )
             .tooltip(t!("toolbar.pick_connection_hint").to_string())
-            .dropdown_menu(move |mut menu, _, _| {
+            .dropdown_menu(move |mut menu, _, cx| {
                 if items.is_empty() {
                     menu = menu.item(crate::ui::menu::head(
                         t!("toolbar.no_space_connections").to_string(),
                     ));
                 }
-                for (id, name) in items.iter().cloned() {
+                for (id, name, env) in items.iter().cloned() {
                     let me = me.clone();
                     let checked = current.as_deref() == Some(id.as_str());
-                    menu = menu.item(crate::ui::menu::new(name).tick(checked).on_click(
+                    menu = menu.item(conn_row(name, env, cx).tick(checked).on_click(
                         move |_, window, cx| {
                             let _ = me
                                 .update(cx, |this, cx| this.use_connection(id.clone(), window, cx));

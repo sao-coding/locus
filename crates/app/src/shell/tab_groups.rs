@@ -1,6 +1,7 @@
 //! Sidebar tab list grouped by connection: one foldable header per connection
 //! (its colour, name, tab count and a "new query here" button), its tabs below.
 use super::*;
+use locus_core::connection::store::Env;
 
 /// Colour dot in a group header and the line that runs down from it.
 const GROUP_DOT: f32 = 8.0;
@@ -30,19 +31,19 @@ pub(crate) fn group_order(keys: &[String], space_conns: &[String]) -> Vec<String
 
 /// The red "PROD" tag of a sidebar row.
 pub(crate) fn prod_tag(cx: &App) -> impl IntoElement {
-    let env = locus_core::connection::store::Env::Prod;
+    env_tag(Env::Prod, cx).id("tab-prod").test_support()
+}
+
+/// The environment of a connection next to its name.
+pub(crate) fn env_tag(env: Env, cx: &App) -> Div {
     let (bg, fg) = crate::shell::theme::env_colors(env, cx);
-    div()
-        .id("tab-prod")
-        .flex_none()
-        .px(px(scale::S3))
-        .rounded(px(4.))
-        .bg(bg)
-        .text_color(fg)
-        .text_size(scale::text_rem(scale::TX_TINY))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(env.badge())
-        .test_support()
+    crate::ui::menu::tag(env.badge(), bg, fg)
+}
+
+/// A menu row for a connection: its name and environment, as names alone can be the same.
+pub(crate) fn conn_row(name: String, env: Env, cx: &App) -> crate::ui::menu::PopupMenuItem {
+    let (bg, fg) = crate::shell::theme::env_colors(env, cx);
+    crate::ui::menu::new(name).tag(env.badge(), bg, fg)
 }
 
 impl Locus {

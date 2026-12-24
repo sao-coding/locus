@@ -1,7 +1,9 @@
 //! Sidebar frame (v3): search, Connections section, pinned tiles, New query,
 //! Tabs section with search, footer with Space dots; icon mode.
 use super::*;
+use crate::shell::tab_groups::conn_row;
 use crate::ui::{input, motion};
+use locus_core::connection::store::Env;
 
 /// Tallest the connection list gets before it scrolls.
 const CONNS_MAX_H: f32 = 200.0;
@@ -164,11 +166,11 @@ impl Locus {
             .filter_map(|id| self.conns.iter().find(|c| &c.id == id).cloned())
             .collect();
         let me = cx.entity().downgrade();
-        let others: Vec<(String, String)> = self
+        let others: Vec<(String, String, Env)> = self
             .conns
             .iter()
             .filter(|c| !s.connections.contains(&c.id))
-            .map(|c| (c.id.clone(), c.name.clone()))
+            .map(|c| (c.id.clone(), c.name.clone(), c.env))
             .collect();
         // `+` opens the new-connection form at once (its left column also lists
         // other Spaces' connections to reuse); right-click keeps the quick
@@ -177,7 +179,7 @@ impl Locus {
             .compact()
             .tooltip(t!("sidebar.add").into_owned())
             .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx)))
-            .context_menu(move |mut menu: PopupMenu, _, _| {
+            .context_menu(move |mut menu: PopupMenu, _, cx| {
                 let me1 = me.clone();
                 menu = menu.item(
                     crate::ui::menu::new(t!("sidebar.add_new").to_string()).on_click(
@@ -191,9 +193,9 @@ impl Locus {
                         t!("sidebar.add_existing").to_string(),
                     ));
                 }
-                for (id, name) in others.clone() {
+                for (id, name, env) in others.clone() {
                     let me = me.clone();
-                    menu = menu.item(crate::ui::menu::new(name).on_click(move |_, _, cx| {
+                    menu = menu.item(conn_row(name, env, cx).on_click(move |_, _, cx| {
                         let _ = me.update(cx, |this, cx| this.add_conn_to_space(&id, cx));
                     }));
                 }

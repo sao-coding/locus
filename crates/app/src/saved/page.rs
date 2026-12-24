@@ -4,10 +4,12 @@ use super::{SavedChanged, SavedLib};
 use crate::query::editor::SqlEditor;
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
+use crate::shell::tab_groups::{conn_row, env_tag};
 use crate::shell::*;
 use crate::ui::input;
 use crate::ui::menu::Tick;
 use gpui_kit::component::input::Editor;
+use locus_core::connection::store::Env;
 use locus_core::workspace::saved::{self, SavedQuery, Snippet};
 use std::rc::Rc;
 
@@ -30,7 +32,7 @@ enum Mode {
 
 pub(crate) struct SavedPage {
     lib: Entity<SavedLib>,
-    conns: Vec<(String, String)>,
+    conns: Vec<(String, String, Env)>,
     mode: Mode,
     search: Entity<InputState>,
     focus: FocusHandle,
@@ -101,7 +103,7 @@ impl SavedPage {
         self.focus.clone()
     }
 
-    pub fn set_conns(&mut self, conns: Vec<(String, String)>, cx: &mut Context<Self>) {
+    pub fn set_conns(&mut self, conns: Vec<(String, String, Env)>, cx: &mut Context<Self>) {
         if self.conns != conns {
             self.conns = conns;
             cx.notify();
@@ -418,18 +420,16 @@ impl SavedPage {
                 let conn = self
                     .conn_name(&self.f_conn)
                     .unwrap_or_else(|| t!("sq.any_conn").to_string());
-                let known_conn = self
-                    .f_conn
-                    .as_ref()
-                    .is_some_and(|c| self.conns.iter().any(|x| &x.0 == c));
-                let _ = known_conn;
-                let list2: Vec<(String, String)> = self.conns.clone();
+                let conn_of = |id: &String| self.conns.iter().find(|x| &x.0 == id);
+                let env = self.f_conn.as_ref().and_then(conn_of).map(|c| c.2);
+                let list2 = self.conns.clone();
                 let me = cx.entity().downgrade();
                 let cur = self.f_conn.clone();
                 let picker = crate::shell::btn::secondary("sq-conn")
                     .label(conn)
+                    .children(env.map(|e| env_tag(e, cx)))
                     .dropdown_caret(true)
-                    .dropdown_menu(move |mut menu, _, _| {
+                    .dropdown_menu(move |mut menu, _, cx| {
                         let m = me.clone();
                         menu = menu.item(
                             crate::ui::menu::new(t!("sq.any_conn").to_string())
@@ -441,10 +441,10 @@ impl SavedPage {
                                     });
                                 }),
                         );
-                        for (id, name) in list2.iter().cloned() {
+                        for (id, name, env) in list2.iter().cloned() {
                             let m = me.clone();
                             let checked = cur.as_deref() == Some(id.as_str());
-                            menu = menu.item(crate::ui::menu::new(name).tick(checked).on_click(
+                            menu = menu.item(conn_row(name, env, cx).tick(checked).on_click(
                                 move |_, _, cx| {
                                     let _ = m.update(cx, |this, cx| {
                                         this.f_conn = Some(id.clone());
