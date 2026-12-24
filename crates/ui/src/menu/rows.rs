@@ -11,8 +11,8 @@
 use super::{PopupMenu, PopupMenuItem};
 use gpui_kit::component::Icon;
 use gpui_kit::{
-    App, Edges, Entity, Hsla, IntoElement, ParentElement as _, Pixels, Point, SharedString,
-    Styled as _, Window, anchored, deferred, px,
+    App, Div, Edges, Entity, FontWeight, Hsla, IntoElement, ParentElement as _, Pixels, Point,
+    SharedString, Styled as _, Window, anchored, deferred, div, px, relative,
 };
 
 /// The icon of a row: the named glyph, or none (the column stays, so labels keep one x).
@@ -21,6 +21,21 @@ pub fn slot(name: Option<&str>) -> Icon {
         Some(n) => crate::icons::icon(n),
         None => Icon::empty(),
     }
+}
+
+/// The small tag of a row ([`PopupMenuItem::tag`]), also used outside menus.
+pub fn tag(text: impl Into<SharedString>, bg: Hsla, fg: Hsla) -> Div {
+    div()
+        .flex_none()
+        .px(px(crate::scale::S3))
+        .rounded(px(4.))
+        .bg(bg)
+        .text_color(fg)
+        .text_size(crate::scale::text_rem(crate::scale::TX_TINY))
+        // Its own: buttons and what opens from them have a tighter one.
+        .line_height(relative(1.618))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text.into())
 }
 
 /// One row: label, optional icon, optional shortcut, danger or not.

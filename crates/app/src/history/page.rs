@@ -6,6 +6,7 @@
 use crate::history::{History, HistoryChanged};
 use crate::shell::scale::*;
 use crate::shell::seg::{SegItem, seg};
+use crate::shell::tab_groups::{conn_row, env_tag};
 use crate::shell::*;
 use crate::ui::input;
 use crate::ui::menu::Tick;
@@ -468,20 +469,20 @@ impl Render for HistoryPage {
         let t = crate::shell::theme::tokens(cx);
         let me = cx.entity().downgrade();
         let cur_conn = self.filter.conn.clone();
-        let conn_label = cur_conn
-            .as_ref()
-            .and_then(|id| self.conn(id))
+        let cur = cur_conn.as_ref().and_then(|id| self.conn(id));
+        let conn_label = cur
             .map(|c| c.name.clone())
             .unwrap_or_else(|| t!("hp.all_conns").into_owned());
-        let list: Vec<(String, String)> = self
+        let list: Vec<(String, String, Env)> = self
             .conns
             .iter()
-            .map(|c| (c.id.clone(), c.name.clone()))
+            .map(|c| (c.id.clone(), c.name.clone(), c.env))
             .collect();
         let picker = crate::shell::btn::secondary("hp-conn")
             .label(conn_label)
+            .children(cur.map(|c| env_tag(c.env, cx)))
             .dropdown_caret(true)
-            .dropdown_menu(move |mut menu, _, _| {
+            .dropdown_menu(move |mut menu, _, cx| {
                 let m = me.clone();
                 menu = menu.item(
                     crate::ui::menu::new(t!("hp.all_conns").to_string())
@@ -490,10 +491,10 @@ impl Render for HistoryPage {
                             let _ = m.update(cx, |this, cx| this.set_conn_filter(None, cx));
                         }),
                 );
-                for (id, name) in list.iter().cloned() {
+                for (id, name, env) in list.iter().cloned() {
                     let m = me.clone();
                     let checked = cur_conn.as_deref() == Some(id.as_str());
-                    menu = menu.item(crate::ui::menu::new(name).tick(checked).on_click(
+                    menu = menu.item(conn_row(name, env, cx).tick(checked).on_click(
                         move |_, _, cx| {
                             let _ =
                                 m.update(cx, |this, cx| this.set_conn_filter(Some(id.clone()), cx));

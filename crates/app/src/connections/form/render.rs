@@ -163,6 +163,7 @@ impl ConnForm {
                                 .text_size(text_rem(TX_BASE))
                                 .child(c.name.clone()),
                         )
+                        .child(crate::shell::tab_groups::env_tag(c.env, cx))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(ConnFormEvent::UseExisting(id.clone()))
                         }))

@@ -16,7 +16,7 @@ use gpui_kit::component::{Icon, IconName, Side, ThemeStyled as _};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Anchor, App, AppContext as _, Bounds, ClickEvent, Context, DismissEvent, Edges, Entity,
-    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, MouseDownEvent,
+    EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, MouseDownEvent,
     ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled, Subscription, WeakEntity, Window, anchored, deferred,
     div, px,
@@ -71,6 +71,8 @@ pub enum PopupMenuItem {
         danger: bool,
         /// A muted value right of the label (a row count, ...).
         meta: Option<SharedString>,
+        /// A small coloured tag on the right: text, background and text colour.
+        tag: Option<(SharedString, Hsla, Hsla)>,
         /// The shortcut, right-aligned in mono.
         kbd: Option<SharedString>,
         /// A check on the right (for rows whose icon column holds their own icon).
@@ -103,6 +105,7 @@ impl PopupMenuItem {
             checked: None,
             danger: false,
             meta: None,
+            tag: None,
             kbd: None,
             mark: false,
             handler: None,
@@ -175,6 +178,14 @@ impl PopupMenuItem {
     pub fn meta(mut self, meta: Option<impl Into<SharedString>>) -> Self {
         if let PopupMenuItem::Item { meta: m, .. } = &mut self {
             *m = meta.map(Into::into);
+        }
+        self
+    }
+
+    /// A small tag right of the label, in its own background and text colour.
+    pub fn tag(mut self, text: impl Into<SharedString>, bg: Hsla, fg: Hsla) -> Self {
+        if let PopupMenuItem::Item { tag, .. } = &mut self {
+            *tag = Some((text.into(), bg, fg));
         }
         self
     }
@@ -891,6 +902,7 @@ impl PopupMenu {
                 checked,
                 danger,
                 meta,
+                tag,
                 kbd,
                 mark,
                 ..
@@ -915,6 +927,9 @@ impl PopupMenu {
                         crate::bartext::bar_text(m, TX_BASE, cx)
                             .flex_none()
                             .text_color(colors.quiet)
+                    }))
+                    .children(tag.clone().map(|(text, bg, fg)| {
+                        super::tag(text, bg, fg).id(("menu-tag", ix)).test_support()
                     }))
                     .when(*mark, |this| {
                         this.child(

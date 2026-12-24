@@ -246,3 +246,33 @@ fn sweep_header_with_many_and_no_buttons(cx: &mut TestAppContext) {
     }
     cx.update(|cx| cx.set_global(crate::settings::AppSettings(Default::default())));
 }
+
+/// Connections with the same name are told apart by their environment, also in long rows.
+#[gpui_kit::test]
+fn the_connection_menu_shows_environments(cx: &mut TestAppContext) {
+    let long = "a connection with a name much longer than a menu has room for in one row";
+    let (h, _l) = locus(
+        cx,
+        1300.,
+        vec![
+            sqlite("a", "orders", Env::Prod),
+            sqlite("b", "orders", Env::Dev),
+            sqlite("c", long, Env::Staging),
+        ],
+        &["a", "b", "c"],
+        Some("b"),
+    );
+    frames(cx, h);
+    click(cx, h, "conn-picker");
+    in_window(cx, h, |w, _| {
+        assert_clean(w, "connection menu");
+        let tags: Vec<_> = (0..3usize)
+            .map(|i| w.find(("menu-tag", i)).bounds())
+            .collect();
+        let panel = bounds(w, "popup-menu");
+        for t in &tags {
+            assert_eq!(t.right(), tags[0].right(), "one right edge");
+            assert!(t.right() < panel.right());
+        }
+    });
+}
