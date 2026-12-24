@@ -105,6 +105,12 @@ pub struct ConnectOptions {
     /// connection pass an Oracle logon trigger that admits only named client
     /// programs (TOAD, SQL*Plus, ...). Other engines ignore it.
     pub program: Option<String>,
+    /// SQL Server only: sign in as the Windows account of this process
+    /// (integrated authentication). `user` and `password` are not used.
+    pub windows_auth: bool,
+    /// SQL Server with `windows_auth`: the Kerberos service name of the server,
+    /// when `host` is not its real name (SSH tunnel). `None`: from `host` and `port`.
+    pub server_spn: Option<String>,
 }
 
 impl std::fmt::Debug for ConnectOptions {
@@ -118,6 +124,8 @@ impl std::fmt::Debug for ConnectOptions {
             .field("tls", &self.tls)
             .field("allow_legacy_certs", &self.allow_legacy_certs)
             .field("program", &self.program)
+            .field("windows_auth", &self.windows_auth)
+            .field("server_spn", &self.server_spn)
             .finish()
     }
 }

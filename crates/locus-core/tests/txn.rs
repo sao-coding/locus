@@ -40,6 +40,7 @@ fn conn(kind: DbKind, host: &str, port: u16, user: &str, db: Option<String>) -> 
     SavedConnection {
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
         env: Default::default(),
         kind,
         id: format!("t-{kind:?}"),

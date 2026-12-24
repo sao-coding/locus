@@ -49,6 +49,8 @@ pub struct EngineSpec {
     /// Oracle: offer a "program name" field (`v$session.program`), so a
     /// connection can pass a logon trigger that admits only named programs.
     pub supports_program_name: bool,
+    /// SQL Server: can sign in as the Windows account that runs Locus.
+    pub supports_windows_auth: bool,
     pub tls_note_key: Option<&'static str>,
     pub quote_style: QuoteStyle,
     pub statement_dialect: db_core::sql::SqlDialect,
@@ -63,6 +65,11 @@ pub struct EngineSpec {
 }
 
 impl EngineSpec {
+    /// Whether the connection form offers the Windows account (Windows only).
+    pub fn offers_windows_auth(&self) -> bool {
+        self.supports_windows_auth && cfg!(windows)
+    }
+
     pub fn implicitly_commits(&self, statement: &Classified) -> bool {
         (self.implicit_commit)(statement)
     }
@@ -121,6 +128,7 @@ const SPECS: [EngineSpec; 6] = [
         enables_tls_on_selection: true,
         supports_legacy_certificates: false,
         supports_program_name: false,
+        supports_windows_auth: false,
         tls_note_key: None,
         quote_style: QuoteStyle::Backtick,
         statement_dialect: db_core::sql::SqlDialect::Mysql,
@@ -159,6 +167,7 @@ const SPECS: [EngineSpec; 6] = [
         enables_tls_on_selection: true,
         supports_legacy_certificates: false,
         supports_program_name: false,
+        supports_windows_auth: false,
         tls_note_key: None,
         quote_style: QuoteStyle::DoubleQuote,
         statement_dialect: db_core::sql::SqlDialect::Postgres,
@@ -197,6 +206,7 @@ const SPECS: [EngineSpec; 6] = [
         enables_tls_on_selection: false,
         supports_legacy_certificates: false,
         supports_program_name: true,
+        supports_windows_auth: false,
         tls_note_key: Some("conn.tls_oracle_note"),
         quote_style: QuoteStyle::DoubleQuote,
         statement_dialect: db_core::sql::SqlDialect::Oracle,
@@ -235,6 +245,7 @@ const SPECS: [EngineSpec; 6] = [
         enables_tls_on_selection: true,
         supports_legacy_certificates: true,
         supports_program_name: false,
+        supports_windows_auth: true,
         tls_note_key: None,
         quote_style: QuoteStyle::Bracket,
         statement_dialect: db_core::sql::SqlDialect::SqlServer,
@@ -273,6 +284,7 @@ const SPECS: [EngineSpec; 6] = [
         enables_tls_on_selection: false,
         supports_legacy_certificates: false,
         supports_program_name: false,
+        supports_windows_auth: false,
         tls_note_key: None,
         quote_style: QuoteStyle::DoubleQuote,
         statement_dialect: db_core::sql::SqlDialect::Sqlite,
@@ -311,6 +323,7 @@ const SPECS: [EngineSpec; 6] = [
         enables_tls_on_selection: false,
         supports_legacy_certificates: false,
         supports_program_name: false,
+        supports_windows_auth: false,
         tls_note_key: None,
         quote_style: QuoteStyle::None,
         statement_dialect: db_core::sql::SqlDialect::Mysql,

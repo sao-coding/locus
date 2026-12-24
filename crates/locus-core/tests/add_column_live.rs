@@ -73,6 +73,7 @@ async fn connect_postgres() -> Option<Arc<DriverHandle>> {
                 tls: *tls,
                 allow_legacy_certs: false,
                 program: None,
+                windows_auth: false,
                 color: None,
                 icon: None,
                 env: Env::Local,

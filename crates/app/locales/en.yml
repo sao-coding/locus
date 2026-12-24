@@ -246,6 +246,10 @@ conn:
   name: Name
   host: Host
   port: Port
+  auth: Authentication
+  auth_sql: SQL Server login
+  auth_windows: Windows account
+  auth_windows_note: Signs in as the Windows account that runs Locus. No user name or password is needed or stored.
   user: User name
   password: Password
   store_windows: Windows Credential Manager

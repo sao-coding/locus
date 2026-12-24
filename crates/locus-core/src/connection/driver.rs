@@ -84,6 +84,29 @@ fn tunnel_spec(
     })
 }
 
+/// Kerberos service name of a server reached through an SSH tunnel: the driver would
+/// build it from the tunnel's local end. `None` when it is not needed.
+fn tunnel_spn(conn: &SavedConnection) -> Option<String> {
+    let ssh = conn.ssh.as_ref().filter(|_| conn.uses_windows_auth())?;
+    // Seen from the jump host, a loopback address is the jump host itself.
+    let host = match conn.host.to_ascii_lowercase().as_str() {
+        "localhost" | "127.0.0.1" | "::1" => &ssh.host,
+        _ => &conn.host,
+    };
+    Some(format!("MSSQLSvc/{host}:{}", conn.port))
+}
+
+/// The Windows account exists only on Windows: says so before anything connects.
+fn check_windows_auth(conn: &SavedConnection, on_windows: bool) -> Result<(), DbError> {
+    if on_windows || !conn.uses_windows_auth() {
+        return Ok(());
+    }
+    Err(DbError::new(
+        ErrorKind::Connect,
+        "this connection signs in with the Windows account, which works only in Locus on Windows. Edit the connection to use a SQL Server login.",
+    ))
+}
+
 /// File name of the Go sidecar: `sidecar.exe`, without the extension on Linux. The comments
 /// below say `sidecar.exe` and `locus.exe` for either system.
 pub const SIDECAR_FILE: &str = if cfg!(windows) {
@@ -821,6 +844,8 @@ impl DriverHandle {
     ) -> impl std::future::Future<Output = Result<DriverHandle, DbError>> + Send + 'static {
         let mut opts = conn.options(password);
         let tunnel_spec = tunnel_spec(conn, known_hosts);
+        let tunnel_spn = tunnel_spn(conn);
+        let supported = check_windows_auth(conn, cfg!(windows));
         let rt = rt.clone();
         let kind = conn.kind;
         let path = conn.database.clone().unwrap_or_default();
@@ -842,12 +867,14 @@ impl DriverHandle {
                 has_tls
             );
             let res: Result<DriverHandle, DbError> = async {
+                supported?;
                 // SSH step first: the driver then connects to the local end of the tunnel.
                 let tunnel = match tunnel_spec {
                     Some(spec) => {
                         let t = crate::connection::tunnel::acquire(&rt, spec).await?;
                         opts.host = "127.0.0.1".into();
                         opts.port = t.local_port();
+                        opts.server_spn = tunnel_spn;
                         Some(t)
                     }
                     None => None,
@@ -953,6 +980,7 @@ mod tests {
             tls: Tls::Disabled,
             allow_legacy_certs: false,
             program: None,
+            windows_auth: false,
             color: None,
             icon: None,
             read_only: false,
@@ -983,6 +1011,37 @@ mod tests {
 mod wiring_tests {
     use super::*;
     use crate::connection::store::Tls;
+
+    #[test]
+    fn windows_auth_spn_names_the_real_server_behind_a_tunnel() {
+        let url = "sqlserver://db.corp:1434/app?trusted_connection=yes";
+        let (mut c, _) = crate::connection::store::parse_url(url).unwrap();
+        assert_eq!(tunnel_spn(&c), None, "no tunnel: the driver knows the host");
+        c.ssh = Some(crate::connection::sshcfg::SshConfig {
+            host: "jump.corp".into(),
+            port: 22,
+            user: "u".into(),
+            auth: crate::connection::sshcfg::SshAuth::Agent,
+            key_path: None,
+            secret: None,
+        });
+        assert_eq!(tunnel_spn(&c).as_deref(), Some("MSSQLSvc/db.corp:1434"));
+        c.host = "localhost".into();
+        assert_eq!(tunnel_spn(&c).as_deref(), Some("MSSQLSvc/jump.corp:1434"));
+        c.windows_auth = false;
+        assert_eq!(tunnel_spn(&c), None, "a SQL Server login needs none");
+    }
+
+    #[test]
+    fn windows_auth_is_refused_off_windows() {
+        let url = "sqlserver://db.corp/app?trusted_connection=yes";
+        let (mut c, _) = crate::connection::store::parse_url(url).unwrap();
+        assert!(check_windows_auth(&c, true).is_ok());
+        let e = check_windows_auth(&c, false).unwrap_err();
+        assert!(e.message.contains("only in Locus on Windows"), "{e:?}");
+        c.windows_auth = false;
+        assert!(check_windows_auth(&c, false).is_ok());
+    }
 
     /// No network: the sidecar path comes from LOCUS_SIDECAR first, and an
     /// Oracle connection's service name travels as the database option.
@@ -1016,6 +1075,7 @@ mod wiring_tests {
             tls: Tls::Disabled,
             allow_legacy_certs: false,
             program: None,
+            windows_auth: false,
             color: None,
             icon: None,
             read_only: false,

@@ -57,7 +57,15 @@ func configFromEnv() (name string, cfg backend.Config, err error) {
 	cfg.Password = os.Getenv("SIDECAR_PASSWORD")
 	cfg.Database = os.Getenv("SIDECAR_DATABASE")
 	cfg.Program = os.Getenv("SIDECAR_PROGRAM")
+	cfg.ServerSPN = os.Getenv("SIDECAR_SPN")
 	os.Unsetenv("SIDECAR_PASSWORD")
+	switch os.Getenv("SIDECAR_AUTH") {
+	case "":
+	case "windows":
+		cfg.WindowsAuth = true
+	default:
+		return name, cfg, fmt.Errorf("SIDECAR_AUTH must be empty or windows")
+	}
 	if cfg.Host == "" {
 		return name, cfg, fmt.Errorf("SIDECAR_HOST is not set")
 	}

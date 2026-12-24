@@ -156,6 +156,8 @@ async fn connect_pg() -> Option<(Arc<DriverHandle>, String)> {
             let opts = ConnectOptions {
                 allow_legacy_certs: false,
                 program: None,
+                windows_auth: false,
+                server_spn: None,
                 host: host.clone(),
                 port,
                 user: user.clone(),

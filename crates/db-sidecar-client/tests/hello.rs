@@ -21,6 +21,8 @@ fn nowhere() -> db_core::ConnectOptions {
     db_core::ConnectOptions {
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
+        server_spn: None,
         host: "127.0.0.1".into(),
         port: 1, // nothing listens on loopback port 1
         user: "u".into(),

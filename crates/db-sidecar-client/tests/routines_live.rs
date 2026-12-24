@@ -26,6 +26,8 @@ async fn oracle() -> SidecarDriver {
     let opts = ConnectOptions {
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
+        server_spn: None,
         host: env("ORACLE_TEST_HOST"),
         port: env("ORACLE_TEST_PORT").parse().expect("ORACLE_TEST_PORT"),
         user: env("ORACLE_TEST_USER"),

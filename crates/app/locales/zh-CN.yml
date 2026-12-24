@@ -246,6 +246,10 @@ conn:
   name: 名称
   host: 主机
   port: 端口
+  auth: 身份验证
+  auth_sql: SQL Server 登录
+  auth_windows: Windows 账户
+  auth_windows_note: 使用运行 Locus 的 Windows 账户登录，不需要用户名和密码，也不会存储。
   user: 用户名
   password: 密码
   store_windows: Windows 凭据管理器

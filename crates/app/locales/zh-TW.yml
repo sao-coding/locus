@@ -246,6 +246,10 @@ conn:
   name: 名稱
   host: 主機
   port: 連接埠
+  auth: 驗證方式
+  auth_sql: SQL Server 登入
+  auth_windows: Windows 帳號
+  auth_windows_note: 使用執行 Locus 的 Windows 帳號登入，不需要使用者名稱和密碼，也不會儲存。
   user: 使用者名稱
   password: 密碼
   store_windows: Windows 認證管理員

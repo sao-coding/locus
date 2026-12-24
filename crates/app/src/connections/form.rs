@@ -129,6 +129,8 @@ pub struct ConnForm {
     picker: Entity<ColorPickerState>,
     tls: Tls,
     allow_legacy_certs: bool,
+    /// The choice as picked; [`ConnForm::windows_auth`] says whether it applies.
+    windows_auth: bool,
     kind: DbKind,
     env: locus_core::connection::store::Env,
     /// MCP access; `None` = the default of `env`.
@@ -218,6 +220,7 @@ impl ConnForm {
         Self {
             tls: e.map(|c| c.tls).unwrap_or_default(),
             allow_legacy_certs: e.is_some_and(|c| c.allow_legacy_certs),
+            windows_auth: e.is_some_and(|c| c.windows_auth),
             icon: e.and_then(|c| c.icon.clone()),
             editing: editing.clone(),
             has_password,
@@ -251,6 +254,11 @@ impl ConnForm {
 
     pub fn is_edit(&self) -> bool {
         self.editing.is_some()
+    }
+
+    /// Signs in with the Windows account: no user and no password.
+    fn windows_auth(&self) -> bool {
+        self.windows_auth && engine::spec(self.kind).offers_windows_auth()
     }
 
     pub fn first_focus(&self, cx: &App) -> FocusHandle {
@@ -289,6 +297,7 @@ impl ConnForm {
             cx.notify();
             return;
         }
+        self.windows_auth = c.windows_auth;
         set(&self.host, c.host.clone(), window, cx);
         set(&self.port, c.port.to_string(), window, cx);
         set(&self.user, c.user.clone(), window, cx);
@@ -531,6 +540,7 @@ impl ConnForm {
         let port: Option<u16> = v(&self.port, cx).parse().ok().filter(|p| *p > 0);
         let spec = engine::spec(self.kind);
         let file_path = spec.uses_file_path;
+        let windows_auth = self.windows_auth();
         self.error = if name.is_empty() {
             Some(t!("conn.err_name").into_owned())
         } else if file_path && db.is_empty() {
@@ -546,7 +556,7 @@ impl ConnForm {
             Some(t!("conn.err_host").into_owned())
         } else if spec.uses_host_port && port.is_none() {
             Some(t!("conn.err_port").into_owned())
-        } else if spec.requires_user && user.is_empty() {
+        } else if spec.requires_user && !windows_auth && user.is_empty() {
             Some(t!("conn.err_user").into_owned())
         } else {
             None
@@ -570,8 +580,10 @@ impl ConnForm {
             }
         };
         let pw = self.password.read(cx).value().to_string();
-        // A SQLite file has no password: nothing is typed, nothing is stored.
-        let password = if !spec.has_password || (pw.is_empty() && self.has_password) {
+        // A SQLite file and the Windows account have no password: nothing is typed,
+        // nothing is stored.
+        let password = if !spec.has_password || windows_auth || (pw.is_empty() && self.has_password)
+        {
             None
         } else {
             Some(pw)
@@ -593,7 +605,11 @@ impl ConnForm {
             } else {
                 port.unwrap_or_default()
             },
-            user: if spec.has_user { user } else { String::new() },
+            user: if spec.has_user && !windows_auth {
+                user
+            } else {
+                String::new()
+            },
             database: if spec.database_field == DatabaseField::RedisIndex {
                 Some(if db.is_empty() { "0".into() } else { db })
             } else {
@@ -603,6 +619,7 @@ impl ConnForm {
             allow_legacy_certs: engine::spec(self.kind).supports_legacy_certificates
                 && self.allow_legacy_certs,
             program: (spec.supports_program_name && !program.is_empty()).then_some(program),
+            windows_auth,
             kind: self.kind,
             color: self.color.clone(),
             icon: self.icon.clone(),

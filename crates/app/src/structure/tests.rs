@@ -181,6 +181,7 @@ fn saved_conn(id: &str, kind: DbKind) -> SavedConnection {
         tls: Default::default(),
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
         color: None,
         icon: None,
         env: Env::Dev,

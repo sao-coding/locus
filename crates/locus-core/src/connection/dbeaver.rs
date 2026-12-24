@@ -126,6 +126,7 @@ pub fn already_saved(list: &[SavedConnection], c: &SavedConnection) -> bool {
             && x.host.eq_ignore_ascii_case(&c.host)
             && x.port == c.port
             && x.user == c.user
+            && x.windows_auth == c.windows_auth
             && x.database.as_deref().unwrap_or("") == c.database.as_deref().unwrap_or("")
             && same_tunnel(x.ssh.as_ref(), c.ssh.as_ref())
     })
@@ -207,6 +208,8 @@ fn convert(c: &Value, cred: Option<&Value>) -> Option<Imported> {
         .filter(|p| !p.is_empty())
         .map(str::to_string);
 
+    let windows_auth = spec.supports_windows_auth && windows_auth_of(cfg);
+
     let host = if spec.uses_host_port {
         host
     } else {
@@ -235,10 +238,15 @@ fn convert(c: &Value, cred: Option<&Value>) -> Option<Imported> {
             0
         },
         host,
-        user: if spec.has_user { user } else { String::new() },
+        user: if spec.has_user && !windows_auth {
+            user
+        } else {
+            String::new()
+        },
         database,
         allow_legacy_certs: false,
         program: None,
+        windows_auth,
         color: None,
         icon: None,
         env: env_of(cfg),
@@ -252,8 +260,23 @@ fn convert(c: &Value, cred: Option<&Value>) -> Option<Imported> {
     };
     Some(Imported {
         conn,
-        password: password.filter(|_| spec.has_password),
+        password: password.filter(|_| spec.has_password && !windows_auth),
     })
+}
+
+/// "Windows Authentication" of a SQL Server connection. DBeaver before auth models
+/// kept it in the provider properties.
+fn windows_auth_of(cfg: &Value) -> bool {
+    match str_of(cfg, "auth-model") {
+        None | Some("" | "native") => {
+            let p = cfg.get("provider-properties").unwrap_or(&Value::Null);
+            match str_of(p, "@dbeaver-authentication@") {
+                Some(schema) => schema == "WINDOWS_INTEGRATED",
+                None => bool_of(p, "@dbeaver-connection-windows-auth@"),
+            }
+        }
+        Some(model) => model == "sqlserver_windows",
+    }
 }
 
 /// DBeaver's connection type: `dev`, `test` and `prod` are built in.
@@ -462,6 +485,39 @@ mod tests {
         let plain = by_name(&f, "Plain MySQL");
         assert_eq!(plain.conn.port, 3306, "the engine's default port");
         assert_eq!(plain.conn.tls, Tls::Disabled, "useSSL=false");
+    }
+
+    #[::core::prelude::v1::test]
+    fn sql_server_windows_authentication() {
+        let read = |cfg: &str| {
+            let text = format!(
+                r#"{{"connections": {{"x": {{"provider": "sqlserver", "name": "S",
+                    "configuration": {{"host": "db.corp", "user": "me", {cfg}}}}}}}}}"#
+            );
+            let creds = serde_json::json!({"x": {"#connection": {"password": "pw"}}});
+            parse(&text, Some(&creds)).unwrap().imported.remove(0)
+        };
+        for cfg in [
+            r#""auth-model": "sqlserver_windows""#,
+            r#""provider-properties": {"@dbeaver-connection-windows-auth@": "true"}"#,
+            r#""auth-model": "native",
+               "provider-properties": {"@dbeaver-authentication@": "WINDOWS_INTEGRATED"}"#,
+        ] {
+            let i = read(cfg);
+            assert!(i.conn.windows_auth, "{cfg}");
+            assert_eq!((i.conn.user.as_str(), i.password), ("", None), "{cfg}");
+        }
+        // Everything else stays a SQL Server login (NTLM has a typed account).
+        for cfg in [
+            r#""auth-model": "sqlserver_database""#,
+            r#""auth-model": "sqlserver_ntlm""#,
+            r#""provider-properties": {"@dbeaver-authentication@": "SQL_SERVER_PASSWORD"}"#,
+        ] {
+            let i = read(cfg);
+            assert!(!i.conn.windows_auth, "{cfg}");
+            assert_eq!(i.conn.user, "me");
+            assert_eq!(i.password.as_deref(), Some("pw"));
+        }
     }
 
     #[::core::prelude::v1::test]

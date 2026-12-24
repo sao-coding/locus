@@ -117,6 +117,10 @@ pub struct SavedConnection {
     /// admits only named client programs. Empty/unset keeps the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
+    /// SQL Server only: sign in as the Windows account that runs Locus. `user`
+    /// is empty and no password is stored. Off (a SQL Server login) is not written.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub windows_auth: bool,
     /// Accent colour `#rrggbb` used for the badge, tab marker and picker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -152,11 +156,22 @@ impl SavedConnection {
         crate::connection::engine::spec(self.kind).uses_file_path && self.read_only
     }
 
+    /// Signs in as the Windows account that runs Locus: no user, no password.
+    pub fn uses_windows_auth(&self) -> bool {
+        self.windows_auth && crate::connection::engine::spec(self.kind).supports_windows_auth
+    }
+
     pub fn options(&self, password: String) -> ConnectOptions {
+        let windows_auth = self.uses_windows_auth();
+        let (user, password) = if windows_auth {
+            Default::default()
+        } else {
+            (self.user.clone(), password)
+        };
         ConnectOptions {
             host: self.host.clone(),
             port: self.port,
-            user: self.user.clone(),
+            user,
             password,
             database: self.database.clone(),
             tls: match self.tls {
@@ -166,6 +181,8 @@ impl SavedConnection {
             },
             allow_legacy_certs: self.allow_legacy_certs,
             program: self.program.clone(),
+            windows_auth,
+            server_spn: None,
         }
     }
 
@@ -180,6 +197,9 @@ impl SavedConnection {
                 self.port,
                 self.database.as_deref().unwrap_or("0")
             );
+        }
+        if self.uses_windows_auth() {
+            return format!("{}:{}", self.host, self.port);
         }
         format!("{}@{}:{}", self.user, self.host, self.port)
     }
@@ -252,6 +272,14 @@ impl Store {
             return Ok(());
         }
         self.set_ssh_secret(c)?;
+        // The Windows account needs no password: drop the one of an earlier SQL Server login.
+        if c.uses_windows_auth() {
+            match self {
+                Store::Disk => creds::delete(&c.id).map_err(StoreError::Credential)?,
+                Store::Memory { passwords, .. } => passwords.retain(|(id, _)| id != &c.id),
+            }
+            return Ok(());
+        }
         let Some(pw) = password else { return Ok(()) };
         match self {
             Store::Disk => creds::write(&c.id, &c.user, pw).map_err(StoreError::Credential),
@@ -338,9 +366,29 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Whether a SQL Server URL's query asks for the Windows account, in the spelling of
+/// the common drivers: `trusted_connection=yes` (ODBC), `integrated security=sspi`
+/// (.NET), `integratedSecurity=true` (JDBC), `authenticator=winsspi` (go-mssqldb).
+fn integrated_security(query: &str) -> bool {
+    query.split('&').any(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = pct_decode(&key.replace('+', " ")).to_ascii_lowercase();
+        let value = pct_decode(value).to_ascii_lowercase();
+        match key.as_str() {
+            "trusted_connection" | "integrated security" | "integratedsecurity" => {
+                matches!(value.as_str(), "yes" | "true" | "sspi")
+            }
+            "authenticator" => value == "winsspi",
+            _ => false,
+        }
+    })
+}
+
 /// Parses a pasted connection URL: `mysql://` / `mariadb://`,
 /// `postgres://` / `postgresql://`, `oracle://user:pass@host:port/SERVICE`.
 /// User and password may be percent-encoded; the port defaults per engine.
+/// A SQL Server URL without a user that asks for integrated security
+/// ([`integrated_security`]) signs in with the Windows account.
 pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
     let url = url.trim();
     if let Some(path) = db_sqlite::path_from_url(url) {
@@ -357,8 +405,8 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         None => ("", rest),
     };
     let (user, pass) = auth.split_once(':').unwrap_or((auth, ""));
+    let (hostpart, query) = hostpart.split_once('?').unwrap_or((hostpart, ""));
     let (hostport, db) = hostpart.split_once('/').unwrap_or((hostpart, ""));
-    let db = db.split('?').next().unwrap_or("");
     let (host, port) = match hostport.rsplit_once(':') {
         Some((h, p)) => (h, p.parse().ok()?),
         None => (hostport, kind.default_port()),
@@ -378,6 +426,7 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         tls: Tls::Disabled,
         allow_legacy_certs: false,
         program: None,
+        windows_auth: engine.supports_windows_auth && user.is_empty() && integrated_security(query),
         color: None,
         icon: None,
         read_only: false,
@@ -420,6 +469,7 @@ pub fn sqlite_connection(path: &str) -> SavedConnection {
         tls: Tls::Disabled,
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
         color: None,
         icon: None,
         read_only: false,
@@ -556,6 +606,85 @@ mod kind_tests {
             back.options(String::new()).program.as_deref(),
             Some("sqlplus.exe")
         );
+    }
+
+    #[test]
+    fn windows_auth_default_off_round_trips_and_sends_no_credentials() {
+        let old: SavedConnection = serde_json::from_str(
+            r#"{"kind":"sqlserver","id":"a","name":"n","host":"h","port":1433,"user":"u"}"#,
+        )
+        .unwrap();
+        assert!(!old.windows_auth);
+        let o = old.options("pw".into());
+        assert_eq!(
+            (o.windows_auth, o.user.as_str(), o.password.as_str()),
+            (false, "u", "pw")
+        );
+        assert_eq!(old.subtitle(), "u@h:1433");
+        // Off is not written, so existing files stay as they are.
+        assert!(!serde_json::to_string(&old).unwrap().contains("windows"));
+
+        let mut c = old;
+        c.windows_auth = true;
+        let s = serde_json::to_string(&c).unwrap();
+        assert!(s.contains(r#""windows_auth":true"#));
+        let mut back: SavedConnection = serde_json::from_str(&s).unwrap();
+        let o = back.options("pw".into());
+        assert_eq!(
+            (o.windows_auth, o.user.as_str(), o.password.as_str()),
+            (true, "", "")
+        );
+        assert_eq!(back.subtitle(), "h:1433");
+
+        // Another engine ignores the field.
+        back.kind = DbKind::Mysql;
+        let o = back.options("pw".into());
+        assert_eq!(
+            (o.windows_auth, o.user.as_str(), o.password.as_str()),
+            (false, "u", "pw")
+        );
+    }
+
+    #[test]
+    fn windows_auth_stores_no_password() {
+        let (mut c, _) = parse_url("sqlserver://sa@h/db").unwrap();
+        let mut store = Store::Memory {
+            passwords: Vec::new(),
+            persist: false,
+        };
+        store.set_password(&c, Some("pw")).unwrap();
+        assert!(store.has_password(&c.id));
+        // Switching drops the password of the SQL Server login.
+        c.windows_auth = true;
+        store.set_password(&c, None).unwrap();
+        assert!(!store.has_password(&c.id));
+        store.set_password(&c, Some("pw")).unwrap();
+        assert!(!store.has_password(&c.id));
+    }
+
+    #[test]
+    fn windows_auth_from_a_url() {
+        for q in [
+            "trusted_connection=yes",
+            "Integrated+Security=SSPI",
+            "encrypt=true&integratedSecurity=true",
+            "authenticator=winsspi",
+        ] {
+            for path in ["", "/app"] {
+                let (c, _) = parse_url(&format!("sqlserver://db.corp:1434{path}?{q}")).unwrap();
+                assert!(c.windows_auth, "{q}");
+                assert_eq!((c.host.as_str(), c.port), ("db.corp", 1434));
+            }
+        }
+        // A SQL Server login, also without a user, and other engines.
+        for url in [
+            "sqlserver://db.corp/app",
+            "sqlserver://db.corp/app?trusted_connection=no",
+            "sqlserver://sa:x@db.corp/app?trusted_connection=yes",
+            "mysql://db.corp/app?trusted_connection=yes",
+        ] {
+            assert!(!parse_url(url).unwrap().0.windows_auth, "{url}");
+        }
     }
 
     #[test]

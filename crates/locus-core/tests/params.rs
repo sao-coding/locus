@@ -108,6 +108,7 @@ async fn sqlite_params() {
     let c = SavedConnection {
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
         env: Default::default(),
         kind: DbKind::Sqlite,
         id: "t".into(),
