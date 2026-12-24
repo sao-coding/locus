@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Locus
+GenericName=Database Client
+GenericName[ja]=データベースクライアント
+GenericName[zh_CN]=数据库工具
+GenericName[zh_TW]=資料庫工具
+Comment=Query and edit MySQL, PostgreSQL, SQLite, Redis, Oracle and SQL Server
+Comment[ja]=MySQL、PostgreSQL、SQLite、Redis、Oracle、SQL Server の照会と編集
+Comment[zh_CN]=查询和编辑 MySQL、PostgreSQL、SQLite、Redis、Oracle、SQL Server
+Comment[zh_TW]=查詢和編輯 MySQL、PostgreSQL、SQLite、Redis、Oracle、SQL Server
+Exec=locus
+Icon=locus
+Terminal=false
+Categories=Development;Database;
+Keywords=SQL;MySQL;MariaDB;PostgreSQL;SQLite;Redis;Oracle;
+StartupNotify=true
+StartupWMClass=locus

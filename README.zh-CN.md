@@ -38,15 +38,17 @@
 
 ## 下载
 
-到 [Releases](../../releases/latest) 下载最新版。三种都需要 64 位的 Windows 10 或 11。
+到 [Releases](../../releases/latest) 下载最新版。Windows 版需要 64 位的 Windows 10 或 11。Linux 版是实验性的，需要 Ubuntu 22.04 以上，或 glibc 2.35 以上的其他 64 位系统。
 
 | 文件 | |
 |---|---|
 | `locus-<版本>-windows-x64-setup.exe` | 安装程序。安装在当前用户下、不需要管理员权限，会创建开始菜单快捷方式和卸载程序。 |
 | `locus-<版本>-windows-x64-portable.zip` | 便携版。解压到任意位置后运行 `locus.exe`；`sidecar.exe` 要放在同一个文件夹。 |
 | `locus-<版本>-windows-x64.exe` | 单个文件、无需安装。首次使用时会解压出辅助程序，部分杀毒软件会因此拦截；遇到时请改用另外两种。 |
+| `locus-<版本>-linux-x64.AppImage` | Linux，单个文件。加上执行权限（`chmod +x`）后直接运行。 |
+| `locus-<版本>-linux-x64.tar.gz` | Linux，会出现在应用菜单：运行 `tar -xzf locus-<版本>-linux-x64.tar.gz -C ~/.local --strip-components=1`，再注销、登录一次。 |
 
-可执行文件尚未签名，第一次运行时 SmartScreen 可能会警告。
+Windows 可执行文件尚未签名，第一次运行时 SmartScreen 可能会警告。Linux 版把密码存在桌面的密钥环（GNOME Keyring、KWallet），也不会自动更新，只会提醒有新版本。如果打不开，请安装 `libxkbcommon-x11`（Debian、Ubuntu 上是 `libxkbcommon-x11-0`）。
 
 <details>
 <summary>验证下载的文件</summary>
@@ -221,7 +223,7 @@ Locus 没有遥测、没有账号。除了你配置的数据库、SSH 主机和 
 
 ### 从源码构建
 
-需要 Windows、较新的 stable Rust，以及 Go（Oracle / SQL Server 辅助程序用）。
+需要 Windows 或 Linux（所需软件包见 [CONTRIBUTING.md](CONTRIBUTING.md#linux)）、较新的 stable Rust，以及 Go（Oracle / SQL Server 辅助程序用）。
 
 ```powershell
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe

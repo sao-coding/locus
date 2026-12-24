@@ -1,12 +1,15 @@
 # Called by version.yml after it tags v<version> (a tag pushed with GITHUB_TOKEN starts no workflow);
 # run it by hand (workflow_dispatch) only to retry a release whose tag already exists. Publishes
-# three Windows builds:
+# three Windows builds, made here:
 #   locus-<version>-windows-x64.exe              single file; the Go sidecar.exe is embedded in it
 #                                                (feature embed-sidecar) and unpacked on first use
 #   locus-<version>-windows-x64-portable.zip     locus.exe (nothing embedded) + sidecar.exe
 #   locus-<version>-windows-x64-setup.exe        Inno Setup installer (installer/locus.iss) of that
 #                                                same pair; winget and the in-app updater of
 #                                                installed copies use it
+# and two Linux ones, made by release-linux.yml:
+#   locus-<version>-linux-x64.tar.gz             bin/, lib/ and share/, to unpack into ~/.local
+#   locus-<version>-linux-x64.AppImage           the same files as one program
 # plus a .sha256 and a minisign .minisig (key: minisign.pub) for each, THIRD_PARTY_LICENSES.md and
 # a build provenance attestation. The zip and the installer exist because an exe that writes out
 # and starts another exe it carries trips antivirus heuristics.
@@ -159,13 +162,18 @@ jobs:
           Get-ChildItem dist | Format-Table Name, Length
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist
+          name: dist-windows
           path: dist/
           if-no-files-found: error
           retention-days: 7
 
+  build-linux:
+    uses: ./.github/workflows/release-linux.yml
+    with:
+      version: ${{ inputs.version }}
+
   publish:
-    needs: [test, build]
+    needs: [test, build, build-linux]
     runs-on: ubuntu-latest
     env:
       TAG: v${{ inputs.version }}
@@ -184,14 +192,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          pattern: dist-*
+          merge-multiple: true
           path: dist
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             dist/*.exe
             dist/*.zip
-      # minisign signatures (<file>.minisig, for each .exe and .zip) for Locus's updater and for
+            dist/*.tar.gz
+            dist/*.AppImage
+      # minisign signatures (<file>.minisig, for each download) for Locus's updater and for
       # anyone checking a download against minisign.pub. Only this job sees the key; sign.ps1 fails the release when it is
       # missing or does not match minisign.pub.
       - name: install minisign
@@ -205,12 +216,15 @@ jobs:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
         run: ./scripts/ci/sign.ps1 -Dist dist -Version $env:TAG.TrimStart('v')
       # Locus's updater fetches <file> and <file>.minisig by name (update_install.rs asset_name):
-      # the single exe, the portable zip and the setup must all be there, each signed.
+      # the single exe, the portable zip and the setup must all be there, each signed. The Linux files
+      # are what the release notes link to.
       - name: check the release files
         shell: pwsh
         run: |
-          $base = "dist/locus-$($env:TAG.TrimStart('v'))-windows-x64"
-          $missing = foreach ($f in "$base.exe", "$base-portable.zip", "$base-setup.exe") {
+          $base = "dist/locus-$($env:TAG.TrimStart('v'))"
+          $win = "$base-windows-x64"
+          $linux = "$base-linux-x64"
+          $missing = foreach ($f in "$win.exe", "$win-portable.zip", "$win-setup.exe", "$linux.tar.gz", "$linux.AppImage") {
             foreach ($p in $f, "$f.sha256", "$f.minisig") { if (-not (Test-Path $p)) { $p } }
           }
           if ($missing) { throw "missing release files: $($missing -join ', ')" }
@@ -225,7 +239,8 @@ jobs:
         run: |
           args=()
           case "$TAG" in *-*) args+=(--prerelease) ;; esac
-          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.sha256 dist/*.minisig dist/THIRD_PARTY_LICENSES.md \
+          gh release create "$TAG" dist/*.exe dist/*.zip dist/*.tar.gz dist/*.AppImage \
+            dist/*.sha256 dist/*.minisig dist/THIRD_PARTY_LICENSES.md \
             --verify-tag --title "$TAG" --notes-file notes.md "${args[@]}"
 
   # Scans the published exes and zip (needs the VirusTotal environment, so it lives in its own

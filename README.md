@@ -42,15 +42,22 @@
 
 ## Download
 
-Get the latest build from [Releases](../../releases/latest). All three need Windows 10 or 11, 64-bit.
+Get the latest build from [Releases](../../releases/latest). The Windows builds need Windows 10 or 11,
+64-bit. The Linux ones are experimental and need Ubuntu 22.04 or newer, or another 64-bit system with
+glibc 2.35 or newer.
 
 | File | |
 |---|---|
 | `locus-<version>-windows-x64-setup.exe` | Installer. Per user, no admin, with a Start menu entry and an uninstaller. |
 | `locus-<version>-windows-x64-portable.zip` | Portable. Unzip anywhere and run `locus.exe`; keep `sidecar.exe` in the same folder. |
 | `locus-<version>-windows-x64.exe` | Single file, nothing to install. Some antivirus tools flag it because it unpacks a helper on first use; pick another build if yours does. |
+| `locus-<version>-linux-x64.AppImage` | Linux, single file. Make it executable (`chmod +x`) and run it. |
+| `locus-<version>-linux-x64.tar.gz` | Linux, with a menu entry: `tar -xzf locus-<version>-linux-x64.tar.gz -C ~/.local --strip-components=1`, then log out and in once. |
 
-The builds are not code-signed, so SmartScreen may warn the first time.
+The Windows builds are not code-signed, so SmartScreen may warn the first time.
+On Linux, Locus keeps passwords in the desktop's keyring (GNOME Keyring, KWallet) and does not update
+itself: it says when there is a new version. If it does not start, install `libxkbcommon-x11`
+(`libxkbcommon-x11-0` on Debian and Ubuntu).
 
 <details>
 <summary>Checking a download</summary>
@@ -263,8 +270,7 @@ strings. For a security problem, see [SECURITY.md](SECURITY.md) instead of openi
 ### Building from source
 
 You need Windows or Linux, a recent stable Rust, and Go (for the Oracle / SQL Server helper).
-Linux support is experimental and has no downloads yet; the packages it needs are listed in
-[CONTRIBUTING.md](CONTRIBUTING.md#linux).
+The packages needed on Linux are listed in [CONTRIBUTING.md](CONTRIBUTING.md#linux).
 
 ```powershell
 .\sidecar\build.ps1                # sidecar\bin\sidecar.exe

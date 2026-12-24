@@ -23,18 +23,23 @@ concurrency:
   group: release-cache
   cancel-in-progress: true
 
-# No CARGO_* settings here or in release.yml's build job: the cache key hashes them, so the keys
-# only match while both leave them unset.
+# No CARGO_* settings here or in the build jobs of release.yml and release-linux.yml: the cache key
+# hashes them, so the keys only match while all of them leave them unset.
 jobs:
   cache:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The systems release.yml and release-linux.yml build on; the key contains the system.
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: toolchain (rust-toolchain.toml)
         run: rustup toolchain install
-      # Same key as release.yml's build job.
+      # Same key as the build jobs.
       - id: lookup
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -47,6 +52,9 @@ jobs:
         with:
           shared-key: release
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: system packages
+        if: runner.os == 'Linux' && steps.lookup.outputs.cache-hit != 'true'
+        run: ./scripts/ci/setup-linux.sh
       # The release build without the sidecar (no Go here). release.yml also builds with
       # --features embed-sidecar, which only changes the app crate, so the same dependencies serve
       # both builds.
