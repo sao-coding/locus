@@ -484,6 +484,86 @@ fn a_script_with_its_own_transaction_on_sql_server(cx: &mut TestAppContext) {
     );
 }
 
+/// A Production tab in Manual mode: a SELECT while locked, unlock, then a write. The tab
+/// keeps its session, which was read-only.
+#[gpui_kit::test]
+fn a_tab_used_while_locked_writes_after_the_unlock_on_postgres(cx: &mut TestAppContext) {
+    let env = |n: &str| std::env::var(format!("PG_TEST_{n}")).ok();
+    let (Some(host), Some(port), Some(password)) = (env("HOST"), env("PORT"), env("PASSWORD"))
+    else {
+        return;
+    };
+    cx.executor().allow_parking();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut conn = sqlite("d1", "demo", Env::Dev);
+    conn.kind = DbKind::Postgres;
+    conn.host = host;
+    conn.port = port.parse().unwrap();
+    conn.user = env("USER").unwrap_or_default();
+    conn.database = env("DB");
+    conn.tls = locus_core::connection::store::Tls::Disabled;
+    let (h, view) = locus(cx, 1300., vec![conn.clone()], &["d1"], Some("d1"));
+    let tab = cx.update(|cx| view.read(cx).active_tab(cx));
+    let slot: Slot = Arc::new(tokio::sync::Mutex::new(None));
+    let run = |cx: &mut TestAppContext, sql: &str| {
+        run_real(cx, h, &tab, &conn, &slot, rt.handle(), &password, sql)
+    };
+    let last_error = |cx: &mut TestAppContext| {
+        cx.update(|cx| match &tab.read(cx).out.messages.last().unwrap().kind {
+            MsgKind::Error(e, _) => e.message.clone(),
+            _ => String::new(),
+        })
+    };
+    let rollback = |cx: &mut TestAppContext| {
+        in_window(cx, h, |w, cx| w.click("msg-rollback", cx));
+        for _ in 0..500 {
+            cx.run_until_parked();
+            if !cx.update(|cx| tab.read(cx).tx.open) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        frame(cx, h);
+        assert!(!cx.update(|cx| tab.read(cx).tx.open), "rolled back");
+    };
+    let table = format!("locus_lock_{}", std::process::id());
+    assert_eq!(
+        run(cx, &format!("CREATE TABLE {table} (a int NOT NULL)")),
+        Phase::Done
+    );
+    let lock = |on| slot.try_lock().unwrap().as_ref().unwrap().set_read_only(on);
+    cx.update(|cx| {
+        tab.update(cx, |t, cx| {
+            t.set_tx_mode(locus_core::query::txn::TxMode::Manual, cx)
+        })
+    });
+    lock(true);
+    assert_eq!(run(cx, &format!("SELECT * FROM {table}")), Phase::Done);
+    lock(false);
+    let script = format!("SELECT * FROM {table};\nINSERT INTO {table} VALUES (1)");
+    assert_eq!(run(cx, &script), Phase::Done, "{}", last_error(cx));
+
+    // A real error: run again, the message still says what went wrong first.
+    let bad = format!("INSERT INTO {table} VALUES (NULL)");
+    assert_eq!(run(cx, &bad), Phase::Failed);
+    assert!(last_error(cx).starts_with("[23502]"));
+    assert_eq!(run(cx, &bad), Phase::Failed);
+    let e = last_error(cx);
+    assert!(e.starts_with("[25P02]") && e.contains("[23502]"), "{e}");
+    in_window(cx, h, |w, _| {
+        crate::shell::ui_inspect::assert_clean(w, "messages-aborted")
+    });
+    rollback(cx);
+    in_window(cx, h, |w, _| assert!(w.try_find("msg-rollback").is_none()));
+    assert_eq!(run(cx, &script), Phase::Done, "{}", last_error(cx));
+    let end = format!("ROLLBACK; DROP TABLE {table}; COMMIT");
+    assert_eq!(run(cx, &end), Phase::Done);
+}
+
 /// Run takes everything, Ctrl+Shift+Enter the statement at the cursor; a selection wins in both.
 #[gpui_kit::test]
 fn run_takes_everything_unless_something_is_selected(cx: &mut TestAppContext) {

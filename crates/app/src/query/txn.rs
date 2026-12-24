@@ -27,6 +27,18 @@ impl QueryTab {
         }
     }
 
+    /// PostgreSQL answers everything after the first error in a transaction with 25P02, which
+    /// says nothing about what went wrong: names that first error instead.
+    pub(crate) fn name_first_error(&self, outcome: &mut locus_core::connection::db::Outcome) {
+        if let locus_core::connection::db::Outcome::Failed(e) = outcome
+            && self.tx.aborted
+            && e.message.starts_with("[25P02]")
+            && let Some(cause) = &self.txn.cause
+        {
+            e.message = format!("[25P02] {}", t!("txn.failed_earlier", cause = cause));
+        }
+    }
+
     /// Updates the transaction after a run on the pinned session ended.
     pub(crate) fn tx_after_run(
         &mut self,
@@ -44,6 +56,7 @@ impl QueryTab {
         };
         let now = Instant::now();
         let was_open = self.tx.open;
+        let was_aborted = self.tx.aborted;
         let k = self.out.messages.len().min(classes.len());
         let effect = match outcome {
             locus_core::connection::db::Outcome::Done { .. } => {
@@ -85,6 +98,14 @@ impl QueryTab {
                 }
             }
         };
+        if !was_aborted {
+            self.txn.cause = match outcome {
+                locus_core::connection::db::Outcome::Failed(e) if self.tx.aborted => {
+                    Some(e.message.clone())
+                }
+                _ => None,
+            };
+        }
         // PostgreSQL refuses everything but ROLLBACK now. The script brought its own
         // transaction and failed as a whole, so do that for the user; dropping the
         // session in `tx_settle` rolls back.

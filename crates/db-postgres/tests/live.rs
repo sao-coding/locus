@@ -725,3 +725,36 @@ async fn stopping_a_select_keeps_the_transaction() {
     let g = ok(&s, "SELECT 1").await;
     assert!(g.notices.is_empty(), "{:?}", g.notices);
 }
+
+/// The session of a Production tab outlives the lock: opened read-only, it must write after
+/// the unlock, also when a failed write was rolled back, and refuse writes once locked again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_open_session_follows_the_read_only_lock() {
+    let d = live!();
+    let table = format!("dbw_pg_lock_{}", std::process::id());
+    ok(&d, &format!("CREATE TABLE {table} (a int)")).await;
+    let insert = format!("INSERT INTO {table} VALUES (1)");
+    let refused = |o: &Outcome| matches!(o, Outcome::Failed(e) if e.message.contains("[25006]"));
+    d.set_read_only(true);
+    let s = d.session().await.expect("session");
+    ok(&s, "SELECT 1").await;
+    let g = collect(&mut s.query(insert.clone(), opts())).await;
+    assert!(refused(&g.outcome), "locked: {:?}", g.outcome);
+    // Unlocked while a transaction is open: that one stays read-only, the next one writes.
+    ok(&s, "START TRANSACTION").await;
+    ok(&s, "SELECT 1").await;
+    d.set_read_only(false);
+    let g = collect(&mut s.query(insert.clone(), opts())).await;
+    assert!(refused(&g.outcome), "old transaction: {:?}", g.outcome);
+    ok(&s, "ROLLBACK").await;
+    ok(&s, "START TRANSACTION").await;
+    ok(&s, &insert).await;
+    ok(&s, "COMMIT").await;
+    d.set_read_only(true);
+    let g = collect(&mut s.query(insert, opts())).await;
+    assert!(refused(&g.outcome), "locked again: {:?}", g.outcome);
+    d.set_read_only(false);
+    let count = format!("SELECT count(*) FROM {table}");
+    assert_eq!(scalar(&s, &count).await, "1");
+    ok(&d, &format!("DROP TABLE {table}")).await;
+}

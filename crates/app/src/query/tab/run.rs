@@ -678,10 +678,11 @@ impl QueryTab {
 
     pub(super) fn finish(
         &mut self,
-        outcome: Outcome,
+        mut outcome: Outcome,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.name_first_error(&mut outcome);
         self.tx_after_run(&outcome, cx);
         self.tx_settle();
         // The script ran to its end, but a unit in it is INVALID: the run counts as failed.

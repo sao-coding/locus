@@ -132,7 +132,11 @@ impl Locus {
             {
                 i.read(cx).focus_handle(cx).focus(window, cx);
             }
-            let kw_shown = info.keyword().to_string();
+            // The title and button name the statement whose keyword is asked for.
+            let kw_shown = match keyword.as_str() {
+                "" => info.keyword().to_string(),
+                kw => kw.to_string(),
+            };
             let target = confirm_target(&g, maria, &db, cx);
             let mut body = v_flex().gap_3().child(target);
             if info.count > 1 || info.keywords.len() > 1 {

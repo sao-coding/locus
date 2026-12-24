@@ -779,3 +779,29 @@ fn a_transaction_left_open_never_reaches_the_pool() {
     assert_eq!(text(&select(&driver, count), 0, 0, 0), "1", "committed");
     run_ok(&driver, "DROP TABLE dbw_left_tx");
 }
+
+/// The session of a Production tab outlives the lock: opened read-only, it writes after the
+/// unlock and refuses writes once locked again.
+#[test]
+fn an_open_session_follows_the_read_only_lock() {
+    let driver = connect();
+    setup_exec_table(&driver, "dbw_lock");
+    let insert = "UPDATE dbw_lock SET name = 'x' WHERE id = 1";
+    let refused = |s: &dyn Fn() -> Collected| matches!(s().outcome, Outcome::Failed(_));
+    driver.set_read_only(true);
+    let session = block_on(driver.session()).expect("session");
+    let write = || exec_any(&session, insert);
+    assert!(refused(&write), "locked");
+    driver.set_read_only(false);
+    run_ok(&session, "START TRANSACTION");
+    run_ok(&session, insert);
+    run_ok(&session, "COMMIT");
+    driver.set_read_only(true);
+    assert!(refused(&write), "locked again");
+    driver.set_read_only(false);
+    run_ok(&driver, "DROP TABLE dbw_lock");
+}
+
+fn exec_any(driver: &impl Driver, sql: &str) -> Collected {
+    collect(&mut driver.query(sql.into(), QueryOptions::default()))
+}

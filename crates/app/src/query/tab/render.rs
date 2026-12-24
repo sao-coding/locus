@@ -198,6 +198,14 @@ impl QueryTab {
                     ),
             );
         }
+        // Only Rollback works now: offer it where the error is read.
+        let stuck = (self.tx.open && self.tx.aborted)
+            .then(|| {
+                let mut errors = self.out.messages.iter();
+                errors.rfind(|m| matches!(m.kind, MsgKind::Error(..)))
+            })
+            .flatten()
+            .map(|m| m.index);
         for m in &self.out.messages {
             let (icon, color, text, detail) = match &m.kind {
                 MsgKind::Rows(n) => (
@@ -314,6 +322,25 @@ impl QueryTab {
                                         .text_color(tk.tx1)
                                         .child(msg),
                                 ),
+                        )
+                    })
+                    .when(stuck == Some(m.index), |v| {
+                        v.child(
+                            h_flex().child(
+                                crate::ui::btn::secondary("msg-rollback")
+                                    .compact()
+                                    .label(t!("txn.rollback").into_owned())
+                                    .tooltip(t!("txn.rollback_tip").into_owned())
+                                    .on_click(cx.listener(|t, _, _, cx| {
+                                        let end = t.end_tx(false, cx);
+                                        cx.spawn(async move |_, cx| {
+                                            if let Err(e) = end.await {
+                                                cx.update(|cx| crate::shell::toast::show(e, cx));
+                                            }
+                                        })
+                                        .detach();
+                                    })),
+                            ),
                         )
                     })
                     .when_some(self.out.notice_text(m.index), |v, text| {

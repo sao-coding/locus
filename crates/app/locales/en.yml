@@ -1243,6 +1243,7 @@ txn:
   note_lost: The connection was lost. The server rolled the open transaction back.
   note_server_rollback: The server rolled the whole transaction back (for example a deadlock, a value SQL Server could not convert, or SQLite after an interrupted change).
   note_aborted: "PostgreSQL: a statement failed, so the transaction is aborted. Only Rollback works."
+  failed_earlier: "This transaction failed earlier, so nothing more runs in it: %{cause}. Roll back, then run again."
   note_script_rolled_back: The script failed, so its transaction was rolled back.
   note_left_open: The script left its transaction open. Commit or roll it back in the bar above the editor.
   note_statement_undone: The server undid only that statement; the transaction is still open.

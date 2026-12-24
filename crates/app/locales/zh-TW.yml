@@ -1244,6 +1244,7 @@ txn:
   note_lost: 連線中斷，伺服器已復原進行中的交易。
   note_server_rollback: 伺服器已復原整個交易（例如死結、SQL Server 無法轉換的值，或 SQLite 中斷的變更）。
   note_aborted: "PostgreSQL：有陳述式失敗，交易已中止，只能復原。"
+  failed_earlier: "這個交易稍早已經失敗，後面的語句都不會執行。最初的錯誤：%{cause}。請先復原再重新執行。"
   note_script_rolled_back: 指令碼執行失敗，其交易已復原。
   note_left_open: 指令碼的交易尚未結束，請在編輯器上方認可或復原。
   note_statement_undone: 伺服器只撤銷了該陳述式，交易仍在進行中。
