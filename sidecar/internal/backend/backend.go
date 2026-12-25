@@ -26,6 +26,13 @@ type Config struct {
 	// a connection pass an Oracle logon trigger that only admits named
 	// client programs (TOAD, SQL*Plus, ...).
 	Program string
+	// WindowsAuth signs in as the Windows account of this process (SQL Server
+	// integrated authentication, Windows only). User and Password are not used.
+	WindowsAuth bool
+	// ServerSPN is the Kerberos service name for WindowsAuth when Host is not
+	// the server's real name (SSH tunnel). Empty: the driver builds it from
+	// Host and Port.
+	ServerSPN string
 }
 
 // Failure is a classified error: Kind is one of proto.Kind*, Code the server

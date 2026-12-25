@@ -93,6 +93,8 @@ pub fn connect_options(tls: TlsMode) -> ConnectOptions {
     ConnectOptions {
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
+        server_spn: None,
         host: d.host,
         port: d.port,
         user: d.user,

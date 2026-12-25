@@ -491,6 +491,8 @@ fn load_live() -> Result<DiagramModel, String> {
     let opts = ConnectOptions {
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
+        server_spn: None,
         host: host.into(),
         port: port.parse().map_err(|_| "bad port")?,
         user: user.into(),

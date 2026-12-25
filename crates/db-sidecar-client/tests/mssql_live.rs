@@ -26,6 +26,8 @@ async fn mssql() -> SidecarDriver {
     let opts = ConnectOptions {
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
+        server_spn: None,
         host: env("MSSQL_TEST_HOST"),
         port: std::env::var("MSSQL_TEST_PORT")
             .ok()

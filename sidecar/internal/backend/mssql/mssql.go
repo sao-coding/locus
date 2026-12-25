@@ -23,6 +23,7 @@ import (
 	"net"
 	"net/url"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -60,9 +61,19 @@ func URL(cfg backend.Config) string {
 		// encryption still gets it.
 		q.Set("encrypt", "false")
 	}
+	user := url.UserPassword(cfg.User, cfg.Password)
+	if cfg.WindowsAuth {
+		// Named, not left to the driver's default: with the default, a provider
+		// error silently turns into a SQL Server login without a user.
+		user = nil
+		q.Set("authenticator", "winsspi")
+		if cfg.ServerSPN != "" {
+			q.Set("ServerSPN", cfg.ServerSPN)
+		}
+	}
 	u := url.URL{
 		Scheme:   "sqlserver",
-		User:     url.UserPassword(cfg.User, cfg.Password),
+		User:     user,
 		Host:     net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)),
 		RawQuery: q.Encode(),
 	}
@@ -72,6 +83,9 @@ func URL(cfg backend.Config) string {
 // Open connects the query pool and the control pool and fails if either
 // cannot reach the server, so credential and TLS errors show up at startup.
 func Open(ctx context.Context, cfg backend.Config) (backend.Backend, error) {
+	if cfg.WindowsAuth && runtime.GOOS != "windows" {
+		return nil, errors.New("signing in with the Windows account works only on Windows")
+	}
 	conn, err := mssqldb.NewConnector(URL(cfg))
 	if err != nil {
 		return nil, err

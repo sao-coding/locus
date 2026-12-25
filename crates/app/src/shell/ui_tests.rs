@@ -186,6 +186,7 @@ pub(crate) fn sqlite(id: &str, name: &str, env: Env) -> SavedConnection {
         tls: Default::default(),
         allow_legacy_certs: false,
         program: None,
+        windows_auth: false,
         color: None,
         icon: None,
         env,

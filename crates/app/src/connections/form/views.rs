@@ -125,7 +125,23 @@ impl ConnForm {
                     .col_span(1),
                 );
         }
-        if spec.has_user {
+        if spec.offers_windows_auth() {
+            form = form.child(self.render_auth(cx).col_span(4));
+        }
+        let windows_auth = self.windows_auth();
+        if windows_auth {
+            form = form.child(
+                div()
+                    .id("conn-auth-note")
+                    .col_span(4)
+                    .mt(px(-6.))
+                    .text_size(text_rem(TX_SM))
+                    .text_color(t.tx3)
+                    .child(t!("conn.auth_windows_note").to_string())
+                    .test_support(),
+            );
+        }
+        if spec.has_user && !windows_auth {
             form = form.child(
                 field(
                     cx,
@@ -135,7 +151,7 @@ impl ConnForm {
                 .col_span(if spec.has_password { 2 } else { 4 }),
             );
         }
-        if spec.has_password {
+        if spec.has_password && !windows_auth {
             form = form.child(
                 field(
                     cx,
@@ -369,12 +385,14 @@ impl ConnForm {
         } else {
             name
         };
-        let sub = format!(
-            "{}@{}:{}",
-            self.user.read(cx).value(),
+        let mut sub = format!(
+            "{}:{}",
             self.host.read(cx).value(),
             self.port.read(cx).value()
         );
+        if !self.windows_auth() {
+            sub = format!("{}@{sub}", self.user.read(cx).value());
+        }
         let preview = h_flex()
             .gap_2()
             .p_2()
@@ -545,6 +563,29 @@ impl ConnForm {
                     .child(t!(desc).into_owned()),
             )
             .into_any_element()
+    }
+
+    /// SQL Server: a SQL Server login or the Windows account that runs Locus.
+    fn render_auth(&self, cx: &mut Context<Self>) -> Div {
+        let items = [
+            ("conn-auth-sql", "conn.auth_sql", false),
+            ("conn-auth-windows", "conn.auth_windows", true),
+        ]
+        .into_iter()
+        .map(|(id, key, windows)| {
+            let l = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.windows_auth = windows;
+                cx.notify();
+            });
+            SegItem::new(
+                SharedString::from(id),
+                t!(key).to_string(),
+                self.windows_auth == windows,
+                Rc::new(move |e, w, cx| l(e, w, cx)),
+            )
+        })
+        .collect();
+        field(cx, t!("conn.auth").into_owned(), seg_fill_panel(items, cx))
     }
 
     /// Environment: five-way segmented control, with a single-line note below.

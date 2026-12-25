@@ -1435,6 +1435,105 @@ mod tests {
         });
     }
 
+    /// SQL Server on Windows: "Authentication" lines up with the environment control
+    /// above it. The Windows account hides user and password and saves neither.
+    #[cfg(windows)]
+    #[gpui_kit::test]
+    fn sql_server_form_hides_the_login_fields_for_the_windows_account(cx: &mut TestAppContext) {
+        let shown = |w: &Window, id: &str| {
+            w.elements()
+                .iter()
+                .any(|e| e.path().last().is_some_and(|l| l.to_string() == id))
+        };
+        let (h, view) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            None,
+        );
+        in_window(cx, h, |w, cx| {
+            view.update(cx, |l, cx| {
+                l.open_form_with(Some("sqlserver://sa:pw@db.corp/app".into()), None, w, cx)
+            });
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "conn-form-mssql-sql-login");
+            assert_clean(w, "conn-form-mssql-sql-login");
+            let (sql, windows) = (bounds(w, "conn-auth-sql"), bounds(w, "conn-auth-windows"));
+            assert_left_aligned(&[("env", bounds(w, "conn-env-0")), ("sql", sql)], 0.5);
+            assert_right_aligned(
+                &[("env", bounds(w, "conn-env-4")), ("windows", windows)],
+                0.5,
+            );
+            // The picked segment is wider by its own border.
+            let wider = f32::from(sql.size.width - windows.size.width);
+            assert!((0.0..=2.5).contains(&wider), "{sql:?} {windows:?}");
+            assert_eq!(sql.size.height, windows.size.height);
+            assert!(sql.top() >= bounds(w, "conn-host").bottom());
+            assert!(sql.bottom() <= bounds(w, "conn-user").top());
+            assert!(shown(w, "conn-password") && !shown(w, "conn-auth-note"));
+        });
+
+        in_window(cx, h, |w, cx| w.click("conn-auth-windows", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "conn-form-mssql-windows");
+            assert_clean(w, "conn-form-mssql-windows");
+            assert!(!shown(w, "conn-user") && !shown(w, "conn-password"));
+            let note = bounds(w, "conn-auth-note");
+            let database = bounds(w, "conn-database");
+            assert_left_aligned(
+                &[
+                    ("host", bounds(w, "conn-host")),
+                    ("note", note),
+                    ("database", database),
+                ],
+                0.5,
+            );
+            assert!(note.top() >= bounds(w, "conn-auth-sql").bottom());
+            assert!(note.bottom() <= database.top());
+        });
+
+        // What was typed for the SQL Server login is neither saved nor stored.
+        in_window(cx, h, |w, cx| w.click("save", cx));
+        crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |_, cx| {
+            let l = view.read(cx);
+            let c = l.conns.iter().find(|c| c.host == "db.corp").unwrap();
+            assert!(c.windows_auth && c.user.is_empty());
+            assert!(!l.store.has_password(&c.id));
+        });
+    }
+
+    /// Only SQL Server has the choice, and only on Windows.
+    #[gpui_kit::test]
+    fn the_authentication_choice_is_offered_only_where_it_works(cx: &mut TestAppContext) {
+        for (engine, offered) in [(0usize, false), (3, cfg!(windows))] {
+            let (h, _) = locus(
+                cx,
+                1300.,
+                vec![sqlite("d1", "demo", Env::Dev)],
+                &["d1"],
+                None,
+            );
+            in_window(cx, h, |w, cx| w.click("add-conn", cx));
+            crate::shell::ui_tests::frame(cx, h);
+            in_window(cx, h, |w, cx| w.click(("engine", engine), cx));
+            crate::shell::ui_tests::frame(cx, h);
+            in_window(cx, h, |w, _| {
+                let found = w.elements().iter().any(|e| {
+                    e.path()
+                        .last()
+                        .is_some_and(|l| l.to_string() == "conn-auth-windows")
+                });
+                assert_eq!(found, offered, "engine {engine}");
+                bounds(w, "conn-user");
+            });
+        }
+    }
+
     #[gpui_kit::test]
     fn appearance_icon_picker_cells_are_40_px_in_aligned_rows(cx: &mut TestAppContext) {
         use crate::connections::form::{CONN_DB_ICONS, CONN_ICONS};
@@ -2093,6 +2192,7 @@ mod tests {
             tls: Default::default(),
             allow_legacy_certs: false,
             program: None,
+            windows_auth: false,
             color: None,
             icon: None,
             env: Env::Dev,

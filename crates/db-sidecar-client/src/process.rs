@@ -89,20 +89,13 @@ fn godebug_for(opts: &ConnectOptions, driver: &str, existing: Option<&str>) -> O
     })
 }
 
-/// Starts the sidecar and waits for its ready frame. Credentials travel in
-/// environment variables, never on the command line.
-pub(crate) async fn spawn_proc(
-    exe: &Path,
-    driver: &str,
-    opts: &ConnectOptions,
-    on_crash: OnCrash,
-) -> Result<Arc<Proc>, DbError> {
+/// The sidecar's command line and settings. Credentials travel in environment
+/// variables, never on the command line.
+fn command(exe: &Path, driver: &str, opts: &ConnectOptions) -> Command {
     let mut cmd = Command::new(exe);
     cmd.env("SIDECAR_DRIVER", driver)
         .env("SIDECAR_HOST", &opts.host)
         .env("SIDECAR_PORT", opts.port.to_string())
-        .env("SIDECAR_USER", &opts.user)
-        .env("SIDECAR_PASSWORD", &opts.password)
         .env(
             "SIDECAR_TLS",
             match opts.tls {
@@ -122,11 +115,35 @@ pub(crate) async fn spawn_proc(
         Some(p) if !p.is_empty() => cmd.env("SIDECAR_PROGRAM", p),
         _ => cmd.env_remove("SIDECAR_PROGRAM"),
     };
+    if opts.windows_auth {
+        cmd.env("SIDECAR_AUTH", "windows")
+            .env_remove("SIDECAR_USER")
+            .env_remove("SIDECAR_PASSWORD");
+    } else {
+        cmd.env_remove("SIDECAR_AUTH")
+            .env("SIDECAR_USER", &opts.user)
+            .env("SIDECAR_PASSWORD", &opts.password);
+    }
+    match opts.server_spn.as_deref() {
+        Some(spn) => cmd.env("SIDECAR_SPN", spn),
+        None => cmd.env_remove("SIDECAR_SPN"),
+    };
     if let Some(v) = godebug_for(opts, driver, std::env::var("GODEBUG").ok().as_deref()) {
         cmd.env("GODEBUG", v);
     }
     #[cfg(windows)]
     cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    cmd
+}
+
+/// Starts the sidecar and waits for its ready frame.
+pub(crate) async fn spawn_proc(
+    exe: &Path,
+    driver: &str,
+    opts: &ConnectOptions,
+    on_crash: OnCrash,
+) -> Result<Arc<Proc>, DbError> {
+    let mut cmd = command(exe, driver, opts);
     // No kill_on_drop: a sidecar killed with the host would not get to run
     // its KILL QUERY cleanup (measured in the POC).
     let mut child = cmd.spawn().map_err(|e| {
@@ -542,6 +559,48 @@ mod tests {
             godebug_for(&opts(true), "mssql", None).as_deref(),
             Some("x509negativeserial=1")
         );
+    }
+
+    /// The value `command` sets for `name`; `None` = removed, not inherited.
+    fn env(opts: &ConnectOptions, name: &str) -> Option<String> {
+        let cmd = command(Path::new("sidecar"), "mssql", opts);
+        let (_, v) = cmd
+            .as_std()
+            .get_envs()
+            .find(|(k, _)| *k == name)
+            .unwrap_or_else(|| panic!("{name} would be inherited"));
+        v.map(|v| v.to_str().unwrap().to_string())
+    }
+
+    #[test]
+    fn windows_auth_is_an_explicit_setting_without_credentials() {
+        let sql = ConnectOptions {
+            user: "u".into(),
+            password: "p".into(),
+            ..Default::default()
+        };
+        assert_eq!(env(&sql, "SIDECAR_AUTH"), None);
+        assert_eq!(env(&sql, "SIDECAR_SPN"), None);
+        assert_eq!(env(&sql, "SIDECAR_USER").as_deref(), Some("u"));
+        assert_eq!(env(&sql, "SIDECAR_PASSWORD").as_deref(), Some("p"));
+
+        // An empty user alone is still a SQL Server login.
+        let empty = ConnectOptions::default();
+        assert_eq!(env(&empty, "SIDECAR_AUTH"), None);
+        assert_eq!(env(&empty, "SIDECAR_USER").as_deref(), Some(""));
+
+        let windows = ConnectOptions {
+            windows_auth: true,
+            server_spn: Some("MSSQLSvc/db.corp:1433".into()),
+            ..sql
+        };
+        assert_eq!(env(&windows, "SIDECAR_AUTH").as_deref(), Some("windows"));
+        assert_eq!(
+            env(&windows, "SIDECAR_SPN").as_deref(),
+            Some("MSSQLSvc/db.corp:1433")
+        );
+        assert_eq!(env(&windows, "SIDECAR_USER"), None);
+        assert_eq!(env(&windows, "SIDECAR_PASSWORD"), None);
     }
 
     #[test]

@@ -238,6 +238,10 @@ conn:
   name: 名前
   host: ホスト
   port: ポート
+  auth: 認証
+  auth_sql: SQL Server ログイン
+  auth_windows: Windows アカウント
+  auth_windows_note: Locus を実行している Windows アカウントでサインインします。ユーザー名とパスワードは不要で、保存もされません。
   user: ユーザー名
   password: パスワード
   store_windows: Windows 資格情報マネージャー

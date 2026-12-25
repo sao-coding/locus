@@ -19,6 +19,8 @@ read.
 | `SIDECAR_DRIVER` | `mysql` (default), `oracle` or `mssql`. A new database = a new package under `internal/backend` and one entry in `main.go`. |
 | `SIDECAR_HOST`, `SIDECAR_PORT` | required |
 | `SIDECAR_USER`, `SIDECAR_PASSWORD` | credentials |
+| `SIDECAR_AUTH` | unset: sign in with `SIDECAR_USER` and `SIDECAR_PASSWORD`. `windows` (SQL Server, on Windows only): sign in as the Windows account of the sidecar process; the host sends no user and no password, and they are ignored. |
+| `SIDECAR_SPN` | with `SIDECAR_AUTH=windows`: the Kerberos service name of the server (`MSSQLSvc/host:port`). The host sets it for an SSH tunnel, where `SIDECAR_HOST` is `127.0.0.1`. Unset: built from host and port. |
 | `SIDECAR_DATABASE` | default database, optional. Oracle: the **service name** (required). |
 | `SIDECAR_TLS` | `require` (default, also when unset), `require-unverified` or `disabled`. `require-unverified` encrypts but does not check the server certificate (self-signed or private CA). `require` means TLS with certificate and host-name verification and **no fallback to plain text**: a server without TLS fails the connect with kind `tls`. |
 
