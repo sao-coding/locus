@@ -5,6 +5,8 @@
 //! History entries and the status-bar activity.
 //! The server itself (tools, access decision, HTTP checks) is `crates/mcp`.
 
+#[cfg(test)]
+mod count_tests;
 pub(crate) mod page;
 
 use gpui_kit::component::{WindowExt as _, h_flex};

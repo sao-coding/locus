@@ -1,3 +1,4 @@
+use super::estimate::CountOn;
 use super::*;
 use crate::ui::input;
 
@@ -124,7 +125,7 @@ impl Locus {
         let first = Cell::new(true);
         let keyword = type_keyword.unwrap_or_default();
         let prod = g.conn.env == Env::Prod;
-        let estimate = self.start_estimate(&g, window, cx);
+        let estimate = self.start_estimate(&g, CountOn::Pool, window, cx);
         window.open_pop_dialog(cx, move |dialog, window, cx| {
             let t = crate::shell::theme::tokens(cx);
             if first.replace(false)
@@ -255,10 +256,11 @@ impl Locus {
         let g = Gated {
             tab: None,
             conn,
-            classified: Vec::new(),
+            classified: Self::classify_run(&sql),
             preview: sql,
             go: Rc::new(|_, _, _| {}),
         };
+        let estimate = self.start_estimate(&g, CountOn::New, window, cx);
         let secs = locus_mcp::tools::CONFIRM_TIMEOUT.as_secs();
         window.open_pop_dialog(cx, move |dialog, _, cx| {
             let t = crate::shell::theme::tokens(cx);
@@ -289,6 +291,12 @@ impl Locus {
                     t,
                     cx,
                 ));
+            }
+            if let Some(line) = estimate
+                .as_ref()
+                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), t))
+            {
+                body = body.child(line);
             }
             let (s1, s2) = (slot.clone(), slot.clone());
             body = body
@@ -570,7 +578,7 @@ fn name_to_type(
 }
 
 /// SQL preview (`.sqlp`): monospace, first 40 lines.
-fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> Stateful<Div> {
+fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> AnyElement {
     let mut lines: Vec<String> = sql
         .lines()
         .take(40)
@@ -602,6 +610,8 @@ fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> Stateful
                 .into_iter()
                 .map(|l| div().whitespace_normal().child(l)),
         )
+        .test_support()
+        .into_any_element()
 }
 
 /// Engine badge (same look as the connection list's).

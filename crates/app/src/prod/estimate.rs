@@ -3,6 +3,7 @@
 //! (`locus_core::query::types::count_query`), so a wrong condition shows as a
 //! surprising number instead of only as SQL text.
 use super::*;
+use gpui_kit::base::TestTextExt as _;
 use locus_core::connection::db::{
     Cell as DbCell, Driver as _, ErrorKind, Outcome, QueryEvent, QueryOptions,
 };
@@ -10,6 +11,7 @@ use locus_core::connection::driver::DriverHandle;
 use locus_core::query::types::{StatementKind, count_query};
 use std::cell::RefCell;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 const LOG: locus_log::Logger = locus_log::scoped!("prod");
@@ -30,9 +32,19 @@ pub(super) enum Estimate {
 /// Shared between the count task and the dialog, which reads it on every frame.
 pub(super) type EstimateCell = Rc<RefCell<Estimate>>;
 
-/// The count of one open dialog. Dropping it (the dialog closed: Cancel, Esc or
-/// Run) stops the count, which drops its query handle and so cancels it on the
-/// server: it must not keep running next to the confirmed write.
+/// The connection the count runs on: it must see the same default database as the write.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CountOn {
+    /// The window's pool, like the runs of its tabs.
+    Pool,
+    /// A new one, read-only on the server where the engine can. An MCP write runs on a
+    /// new session; one from the pool may still have a tab's `USE` / `search_path`.
+    New,
+}
+
+/// The count of one open dialog. Dropping it (the dialog closed: Cancel, Esc, Run, or an
+/// MCP request that expired) stops the count, which drops its query handle and so cancels
+/// it on the server: it must not keep running next to the confirmed write.
 pub(super) struct Estimating {
     pub(super) cell: EstimateCell,
     abort: tokio::task::AbortHandle,
@@ -85,6 +97,7 @@ impl Locus {
     pub(super) fn start_estimate(
         &mut self,
         g: &Gated,
+        on: CountOn,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Estimating> {
@@ -111,8 +124,14 @@ impl Locus {
         let ro = self.pool.ro_flag(&conn.id);
         let rt = self.pool.rt().clone();
         let task = rt.clone().spawn(async move {
-            // The run is about to use this connection anyway: connect now when it is not open.
-            let d = {
+            let d = if on == CountOn::New {
+                let ro = Arc::new(AtomicBool::new(true));
+                match DriverHandle::connect(&rt, &conn, password, ro).await {
+                    Ok(d) => Arc::new(d),
+                    Err(_) => return Estimate::Unknown,
+                }
+            } else {
+                // The run is about to use this connection anyway: connect now when it is not open.
                 let mut g = slot.lock().await;
                 match g.as_ref() {
                     Some(d) => d.clone(),
@@ -142,24 +161,30 @@ impl Locus {
 }
 
 /// The dialog line for the current state of the count; nothing for `Unknown`.
-pub(super) fn estimate_line(e: Estimate, t: &crate::shell::theme::Tokens) -> Option<Div> {
-    let line = div().text_size(text_rem(TX_BASE));
-    Some(match e {
-        Estimate::Counting => line
-            .text_color(t.tx3)
-            .child(t!("prod.estimate_counting").into_owned()),
-        Estimate::Rows(1) => line
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(t!("prod.estimate_one").into_owned()),
-        Estimate::Rows(0) => line
-            .text_color(t.tx3)
-            .child(t!("prod.estimate_none").into_owned()),
-        Estimate::Rows(n) => line
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(t!("prod.estimate_rows", n = locus_core::util::fmt::count(n)).into_owned()),
-        Estimate::TooSlow => line
-            .text_color(t.tx3)
-            .child(t!("prod.estimate_slow", s = LIMIT.as_secs().to_string()).into_owned()),
+pub(super) fn estimate_line(e: Estimate, t: &crate::shell::theme::Tokens) -> Option<AnyElement> {
+    let (text, known) = match e {
+        Estimate::Counting => (t!("prod.estimate_counting"), false),
+        Estimate::Rows(1) => (t!("prod.estimate_one"), true),
+        Estimate::Rows(0) => (t!("prod.estimate_none"), false),
+        Estimate::Rows(n) => (
+            t!("prod.estimate_rows", n = locus_core::util::fmt::count(n)),
+            true,
+        ),
+        Estimate::TooSlow => (
+            t!("prod.estimate_slow", s = LIMIT.as_secs().to_string()),
+            false,
+        ),
         Estimate::Unknown => return None,
-    })
+    };
+    let text = SharedString::from(text.into_owned());
+    let line = div()
+        .id("estimate")
+        .text_size(text_rem(TX_BASE))
+        .child(div().child(text.clone()).test_text(text));
+    let line = if known {
+        line.font_weight(FontWeight::SEMIBOLD)
+    } else {
+        line.text_color(t.tx3)
+    };
+    Some(line.test_support().into_any_element())
 }
