@@ -46,7 +46,7 @@ semver.workspace = true
 ureq.workspace = true
 minisign-verify.workspace = true
 # Unpacks the portable zip update (same version and features calamine already pulls in).
-zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials"] }
@@ -54,7 +54,7 @@ windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Securit
 [target.'cfg(not(windows))'.dependencies]
 # Saved passwords in the Secret Service. The version and runtime GPUI's Linux platform uses.
 oo7 = { version = "=0.6.0", default-features = false, features = ["async-std", "native_crypto"] }
-futures-lite = "=2.6.1"
+futures-lite = "=2.7.0"
 
 [dev-dependencies]
 # A throwaway minisign signer for the update tests (same versions russh already pulls in).
