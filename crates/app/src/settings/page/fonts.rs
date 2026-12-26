@@ -62,7 +62,7 @@ impl Place {
     }
 
     /// (size in use, whether the user picked it, sizes allowed)
-    pub(super) fn size(self, s: &Settings) -> (f32, bool, RangeInclusive<f32>) {
+    pub(crate) fn size(self, s: &Settings) -> (f32, bool, RangeInclusive<f32>) {
         match self {
             Place::Editor => (
                 s.editor_font_size(),
@@ -82,7 +82,7 @@ impl Place {
         }
     }
 
-    pub(super) fn set_size(self, s: &mut Settings, v: Option<f32>) {
+    pub(crate) fn set_size(self, s: &mut Settings, v: Option<f32>) {
         *match self {
             Place::Editor => &mut s.editor_font_size,
             Place::Grid => &mut s.grid_font_size,

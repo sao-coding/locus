@@ -1,4 +1,6 @@
 use super::*;
+use crate::settings::page::fonts::Place;
+use crate::settings::zoom::wheel_zoom;
 
 impl QueryTab {
     pub(super) fn render_results(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -155,7 +157,8 @@ impl QueryTab {
         let grid = crate::shell::theme::no_ligatures(div().flex_1().min_h_0())
             .font_family(crate::shell::theme::grid_font(cx))
             .text_size(px(crate::shell::theme::grid_size(cx)));
-        col.child(Self::grid_actions(grid, cx).child(body))
+        let grid = Self::grid_actions(grid, cx).child(wheel_zoom(Place::Grid));
+        col.child(grid.child(body))
             .children(pager)
             .into_any_element()
     }
@@ -470,6 +473,7 @@ impl QueryTab {
                                             crate::shell::theme::no_ligatures(d)
                                         }
                                     })
+                                    .child(wheel_zoom(Place::Editor))
                                     .child(Editor::new(&editor).bordered(false).h_full()),
                             ),
                         )
