@@ -555,7 +555,7 @@ fn status_badge_is_readable_in_both_themes(cx: &mut TestAppContext) {
             Theme::change(mode, Some(w), cx);
             let t = crate::shell::theme::tokens(cx);
             for bad in [false, true] {
-                let (bg, fg) = badge_colors(t, bad);
+                let (bg, fg) = badge_colors(&t, bad);
                 for under in [t.main, t.ed, t.panel] {
                     let c = contrast(fg, bg, under);
                     assert!(c >= 4.5, "dark {}, bad {bad}: {c:.2}", t.dark);

@@ -145,7 +145,7 @@ impl Locus {
                 .font_family(crate::shell::theme::ui_mono(cx))
                 .text_size(text_rem(TX_XS))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(panel::letter_color(letter, t))
+                .text_color(panel::letter_color(letter, &t))
                 .child(letter.to_string())
                 .into_any_element(),
         )
