@@ -170,8 +170,12 @@ impl Locus {
         // The database is a setting of the connection: the tooltip names it and the
         // menu's last row edits it.
         let hint = t!("toolbar.pick_connection_hint").into_owned();
-        let tooltip = match conn.as_ref().and_then(|c| c.database.as_deref()) {
-            Some(db) => format!("{hint}\n{}", t!("toolbar.db_named", name = db)),
+        let tooltip = match conn.as_ref() {
+            // The full name too: the button shortens it.
+            Some(c) => match c.database.as_deref() {
+                Some(db) => format!("{}\n{}", c.name, t!("toolbar.db_named", name = db)),
+                None => c.name.clone(),
+            },
             None => hint,
         };
         let edit = conn.clone();
