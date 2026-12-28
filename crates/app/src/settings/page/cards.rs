@@ -102,25 +102,92 @@ fn theme_pic(v: &str, look: Look, tint: f32) -> Div {
     fill().child(half(false)).child(half(true))
 }
 
-/// The window background: a window over a colourful desktop.
+/// The made-up desktop behind the window background pictures: a calm sky, a sun and land.
+struct Desk {
+    sky: [u32; 2],
+    sun: u32,
+    land: u32,
+    /// The wallpaper's overall tone, all that Mica takes from it.
+    tone: u32,
+}
+const DESK_DARK: Desk = Desk {
+    sky: [0x2b3a5c, 0x55618a],
+    sun: 0xd9a184,
+    land: 0x3f7570,
+    tone: 0x58709a,
+};
+const DESK_LIGHT: Desk = Desk {
+    sky: [0x8eaed6, 0xc9d8ea],
+    sun: 0xf0b483,
+    land: 0x74a593,
+    tone: 0x86a6c4,
+};
+const SUN_D: f32 = 30.0;
+const LAND_H: f32 = 26.0;
+
+/// The sun as the blur shows it: a soft spot without an edge.
+fn glow(color: u32) -> Div {
+    let c: Hsla = rgb(color).into();
+    div()
+        .absolute()
+        .left(px(S3))
+        .top(px(S3))
+        .size(px(S4))
+        .rounded_full()
+        .shadow(vec![BoxShadow {
+            color: c,
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(S6),
+            spread_radius: px(S4),
+            inset: false,
+        }])
+}
+
+/// The window background: a window over a desktop.
 fn material_pic(m: &str, look: Look, tint: f32, dark: bool) -> Div {
-    const DESK: [u32; 5] = [0xffd166, 0xef476f, 0x0b7a75, 0x3a86ff, 0x4c3575];
     let s = sketch(look, dark, tint);
-    let n = DESK.len();
-    let desk = DESK.iter().enumerate().map(|(i, c)| {
-        div()
-            .flex_1()
-            .h_full()
-            .bg(rgb(*c))
-            .when(i == 0, |d| d.rounded_l(px(R_SM)))
-            .when(i == n - 1, |d| d.rounded_r(px(R_SM)))
-    });
-    // What shows through: the desktop blurred, or the wallpaper's tone.
-    let (from, to, alpha) = match m {
-        "blur" => (0xe9a06a, 0x4a7fd0, 0.62),
-        "mica" => (0x7f98a8, 0x7f98a8, 0.80),
-        "mica_alt" => (0x3a7fd8, 0x2d6cc0, 0.66),
-        _ => (0, 0, 1.0),
+    let d = if dark { DESK_DARK } else { DESK_LIGHT };
+    // The sun is on the left, behind the see-through sidebar.
+    let desk = fill()
+        .rounded(px(R_SM))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(rgb(d.sky[0]), 0.),
+            linear_color_stop(rgb(d.sky[1]), 1.),
+        ))
+        .child(
+            div()
+                .absolute()
+                .left(px(S2))
+                .top(px(S2))
+                .size(px(SUN_D))
+                .rounded_full()
+                .bg(rgb(d.sun)),
+        )
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(px(LAND_H))
+                .rounded_b(px(R_SM))
+                .bg(rgb(d.land)),
+        );
+    // What shows through: nothing, the desktop blurred, or only the wallpaper's tone.
+    let (behind, alpha): (Background, f32) = match m {
+        // The horizon, without its edge.
+        "blur" => (
+            linear_gradient(
+                180.,
+                linear_color_stop(rgb(d.sky[1]), 0.4),
+                linear_color_stop(rgb(d.land), 0.8),
+            ),
+            0.42,
+        ),
+        "mica" => (rgb(d.tone).into(), 0.72),
+        "mica_alt" => (rgb(d.tone).into(), 0.46),
+        _ => (rgb(d.tone).into(), 1.0),
     };
     let window = div()
         .absolute()
@@ -128,14 +195,16 @@ fn material_pic(m: &str, look: Look, tint: f32, dark: bool) -> Div {
         .right(relative(0.08))
         .top(relative(0.14))
         .bottom(relative(0.10))
-        .child(fill().rounded(px(R_XS)).bg(linear_gradient(
-            90.,
-            linear_color_stop(rgb(from), 0.),
-            linear_color_stop(rgb(to), 1.),
-        )))
+        .child(
+            fill()
+                .rounded(px(R_XS))
+                .overflow_hidden()
+                .bg(behind)
+                .when(m == "blur", |el| el.child(glow(d.sun))),
+        )
         .child(fill().rounded(px(R_XS)).bg(gradient(&s, alpha)))
         .child(window(&s, 0.42));
-    fill().child(fill().flex().children(desk)).child(window)
+    fill().child(desk).child(window)
 }
 
 /// How much of the Space colour is in the window.
