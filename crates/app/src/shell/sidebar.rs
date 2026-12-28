@@ -629,7 +629,7 @@ impl Locus {
                     .justify_center()
                     .cursor_pointer()
                     .hover(|st| st.bg(t.hv))
-                    .tooltip(tip(c.name.clone()))
+                    .tooltip(tip(format!("{}\n{}", c.name, self.engine_name(c))))
                     .child(self.conn_badge(c, cx))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.use_connection(id.clone(), window, cx)

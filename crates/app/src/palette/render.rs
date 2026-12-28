@@ -228,15 +228,15 @@ impl Palette {
         } else {
             (None, space)
         };
-        let icon: AnyElement = match it.badge {
-            Some((kind, maria)) => {
+        let icon: AnyElement = match &it.badge {
+            Some(badge) => {
                 let size = crate::shell::theme::ChipSize {
                     w: 20.,
                     h: 16.,
                     r: 4.,
                     text: 9.,
                 };
-                crate::shell::theme::engine_chip(kind, maria, size, cx)
+                badge.chip(size, cx)
             }
             None => own.unwrap_or_else(|| {
                 crate::shell::icons::icon(&it.icon)

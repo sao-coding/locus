@@ -10,7 +10,7 @@ use crate::shell::tab_groups::{conn_row, env_tag};
 use crate::shell::*;
 use crate::ui::input;
 use crate::ui::menu::Tick;
-use locus_core::connection::store::{DbKind, Env};
+use locus_core::connection::store::Env;
 use locus_core::workspace::history::{Entry, Filter, Item, Row, Status};
 use std::ops::Range;
 use std::rc::Rc;
@@ -20,8 +20,7 @@ use std::rc::Rc;
 pub(crate) struct ConnInfo {
     pub id: String,
     pub name: String,
-    pub kind: DbKind,
-    pub maria: bool,
+    pub badge: crate::connections::meta::Badge,
     pub env: Env,
 }
 
@@ -292,7 +291,7 @@ impl HistoryPage {
             r: 4.,
             text: 9.,
         };
-        crate::shell::theme::engine_chip(c.kind, c.maria, size, cx)
+        c.badge.chip(size, cx)
     }
 
     fn env_pill(env: Env, cx: &App) -> AnyElement {

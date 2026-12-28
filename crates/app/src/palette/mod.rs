@@ -7,7 +7,7 @@
 use crate::shell::scale::*;
 use crate::shell::*;
 use locus_core::connection::db::ObjectKind;
-use locus_core::connection::store::{DbKind, Env};
+use locus_core::connection::store::Env;
 use locus_core::util::palette_scope::{Match, Scope, fuzzy, parse_query};
 
 mod render;
@@ -172,7 +172,7 @@ pub(crate) struct PalItem {
     detail: String,
     keys: String,
     icon: String,
-    badge: Option<(DbKind, bool)>,
+    badge: Option<crate::connections::meta::Badge>,
     env: Option<Env>,
     /// Space colour (Spaces and open tabs).
     hue: Option<locus_core::workspace::space_theme::SpaceColor>,
@@ -444,7 +444,7 @@ impl Locus {
         let tabs = self.tab_items(cx);
         let (objects, no_catalog) = self.object_items();
         let history = self.history_items(cx);
-        let conns = self.conn_items();
+        let conns = self.conn_items(cx);
         // Empty query: recent tabs (most recently shown first), a few commands, recent history.
         let mut recent: Vec<PalItem> = Vec::new();
         let mut seen: Vec<&String> = Vec::new();
@@ -685,7 +685,7 @@ impl Locus {
     }
 
     /// Connections, and their activity monitors.
-    fn conn_items(&self) -> Vec<PalItem> {
+    fn conn_items(&self, cx: &App) -> Vec<PalItem> {
         let mut conns: Vec<PalItem> = Vec::new();
         for c in &self.conns {
             let mut it = PalItem::new(
@@ -695,11 +695,7 @@ impl Locus {
                 Target::Conn(c.id.clone()),
             );
             it.detail = format!("{} · {}", c.host, c.database.clone().unwrap_or_default());
-            it.badge = Some((
-                c.kind,
-                self.conn_version(&c.id)
-                    .is_some_and(|v| v.contains("MariaDB")),
-            ));
+            it.badge = Some(self.badge_of(c, cx));
             it.env = Some(c.env);
             conns.push(it);
             if !locus_core::connection::engine::spec(c.kind).uses_file_path {

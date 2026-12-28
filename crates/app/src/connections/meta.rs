@@ -3,7 +3,7 @@
 //! catalog's server info (only for connections the pool already opened, never
 //! a hidden connect).
 use crate::shell::scale::*;
-use crate::shell::theme::ConnState;
+use crate::shell::theme::{ChipSize, ConnState};
 use crate::shell::*;
 use locus_core::connection::store::DbKind;
 
@@ -13,6 +13,26 @@ pub(crate) struct ConnMeta {
     pub latency_ms: Option<u64>,
     /// Identity of the driver this was measured on (a reconnect measures again).
     driver: usize,
+}
+
+/// What a connection's badge draws, taken from the shell so a page can keep it.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Badge {
+    kind: DbKind,
+    maria: bool,
+    /// The icon chosen for the connection, and the colour it is drawn in.
+    icon: Option<String>,
+    color: Hsla,
+}
+
+impl Badge {
+    /// The connection's own icon when it has one, else the engine's logo.
+    pub(crate) fn chip(&self, size: ChipSize, cx: &App) -> AnyElement {
+        match crate::connections::form::conn_icon(&self.icon) {
+            Some(icon) => crate::shell::theme::icon_chip(icon, self.color, size, cx),
+            None => crate::shell::theme::engine_chip(self.kind, self.maria, size, cx),
+        }
+    }
 }
 
 /// Round trip above this is shown as "slow" (yellow).
@@ -165,18 +185,36 @@ impl Locus {
             })
     }
 
-    /// Engine badge of a connection (MariaDB once the server said so).
+    fn is_mariadb(&self, id: &str) -> bool {
+        self.conn_version(id).is_some_and(|v| v.contains("MariaDB"))
+    }
+
+    /// The engine's name, for tooltips: a badge with its own icon does not show it.
+    pub(crate) fn engine_name(&self, c: &SavedConnection) -> &'static str {
+        if self.is_mariadb(&c.id) {
+            return "MariaDB";
+        }
+        locus_core::connection::engine::spec(c.kind).version_label
+    }
+
+    pub(crate) fn badge_of(&self, c: &SavedConnection, cx: &App) -> Badge {
+        Badge {
+            kind: c.kind,
+            maria: self.is_mariadb(&c.id),
+            icon: c.icon.clone(),
+            color: self.conn_color(&c.id, cx),
+        }
+    }
+
+    /// Badge of a connection at the list's size.
     pub(crate) fn conn_badge(&self, c: &SavedConnection, cx: &App) -> AnyElement {
-        let maria = self
-            .conn_version(&c.id)
-            .is_some_and(|v| v.contains("MariaDB"));
-        let size = crate::shell::theme::ChipSize {
+        let size = ChipSize {
             w: 20.,
             h: 18.,
             r: R_SM,
             text: 10.,
         };
-        crate::shell::theme::engine_chip(c.kind, maria, size, cx)
+        self.badge_of(c, cx).chip(size, cx)
     }
 }
 

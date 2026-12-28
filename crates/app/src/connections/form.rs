@@ -5,6 +5,8 @@
 //! what happened through `ConnFormEvent`.
 
 mod render;
+#[cfg(test)]
+mod tests;
 mod views;
 
 use crate::shell::scale::*;
