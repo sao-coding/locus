@@ -455,7 +455,11 @@ fn open_menu(
                 let shared_state = Rc::downgrade(&shared_state);
                 move |_, _: &DismissEvent, window, _cx| {
                     if let Some(shared_state) = shared_state.upgrade() {
-                        shared_state.borrow_mut().open = false;
+                        // The closed menu goes with it: a tooltip stays away while a menu exists.
+                        let mut state = shared_state.borrow_mut();
+                        state.open = false;
+                        state.menu_view = None;
+                        state._subscription = None;
                         window.refresh();
                     }
                 }
