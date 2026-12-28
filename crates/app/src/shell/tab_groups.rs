@@ -29,6 +29,15 @@ pub(crate) fn group_order(keys: &[String], space_conns: &[String]) -> Vec<String
     out
 }
 
+/// The colour of a connection: a dot before its name.
+pub(crate) fn conn_dot(color: Hsla) -> Div {
+    div()
+        .flex_none()
+        .size(px(GROUP_DOT))
+        .rounded_full()
+        .bg(color)
+}
+
 /// The red "PROD" tag of a sidebar row.
 pub(crate) fn prod_tag(cx: &App) -> impl IntoElement {
     env_tag(Env::Prod, cx).id("tab-prod").test_support()
@@ -227,15 +236,7 @@ impl Locus {
             .text_color(if front { t.tx1 } else { t.tx3 })
             .cursor_pointer()
             .hover(|st| st.bg(t.hv).text_color(t.tx))
-            .child(
-                div()
-                    .id(("tab-group-dot", ix))
-                    .test_support()
-                    .flex_none()
-                    .size(px(GROUP_DOT))
-                    .rounded_full()
-                    .bg(dot),
-            )
+            .child(conn_dot(dot).id(("tab-group-dot", ix)).test_support())
             .child(
                 div()
                     .id(("tab-group-name", ix))

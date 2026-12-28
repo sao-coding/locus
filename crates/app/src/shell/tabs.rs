@@ -233,7 +233,14 @@ impl Locus {
         cx.notify();
     }
 
-    pub(crate) fn move_tab_before(&mut self, dragged: &str, target: &str, cx: &mut Context<Self>) {
+    /// Moves tab `dragged` next to `target` in the list.
+    pub(crate) fn move_tab(
+        &mut self,
+        dragged: &str,
+        target: &str,
+        after: bool,
+        cx: &mut Context<Self>,
+    ) {
         if dragged == target {
             return;
         }
@@ -249,14 +256,11 @@ impl Locus {
             return;
         };
         let t = s.tabs.remove(from);
-        let to = s
-            .tabs
-            .iter()
-            .position(|t| t.read(cx).id == target)
-            .unwrap_or(s.tabs.len());
+        let to = s.tabs.iter().position(|t| t.read(cx).id == target);
         // Dropping onto a pinned tab pins, onto an unpinned one unpins.
-        let pin = s.tabs.get(to).is_some_and(|x| x.read(cx).pinned);
+        let pin = to.is_some_and(|to| s.tabs[to].read(cx).pinned);
         t.update(cx, |t, _| t.pinned = pin);
+        let to = to.map_or(s.tabs.len(), |to| to + usize::from(after));
         s.tabs.insert(to, t);
         self.schedule_save(cx);
         cx.notify();

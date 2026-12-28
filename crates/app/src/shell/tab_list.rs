@@ -14,15 +14,77 @@ const SPLIT_LINE_X: f32 = scale::S4 + 6.;
 pub(crate) struct TabDrag {
     pub(crate) id: String,
     pub(crate) title: SharedString,
-    /// Connection name and marker colour, so the ghost looks like the tab row.
-    pub(crate) conn: Option<SharedString>,
+    /// Colour of its connection.
     pub(crate) marker: Hsla,
     pub(crate) conn_id: Option<String>,
     /// Pinned or in a split: dropped on any row it leaves that.
     pub(crate) free: bool,
+    /// History, Settings, ...: never part of a split.
+    pub(crate) page: bool,
+    /// Where in the row it was picked up.
+    pub(crate) grab: Point<Pixels>,
+}
+
+/// What dropping a tab on a row of the list does, by where on the row the pointer is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RowDrop {
+    Before,
+    After,
+    Split,
+}
+
+impl RowDrop {
+    /// `y` is the pointer's place in the row, 0 to 1. The edges move the tab there, the
+    /// middle puts the two side by side; what is not possible leaves its room to the other.
+    pub(crate) fn at(y: f32, moves: bool, splits: bool) -> Option<Self> {
+        let edge = if splits { 0.3 } else { 0.5 };
+        match (moves, splits) {
+            (true, _) if y < edge => Some(Self::Before),
+            (true, _) if y >= 1. - edge => Some(Self::After),
+            (_, true) => Some(Self::Split),
+            _ => None,
+        }
+    }
+}
+
+/// A row of the list that tabs can be dropped on.
+struct DropRow {
+    /// Names the row in `Locus::row_drop`.
+    key: String,
+    /// The tab the dropped one is put next to.
+    tab: String,
+    /// Tabs already in the split of this row; for a plain tab only itself.
+    panes: Vec<String>,
+    /// Connection group of the row (`None` = in none).
+    group: Option<String>,
+    can_move: bool,
+    can_split: bool,
+}
+
+impl DropRow {
+    fn at(&self, d: &TabDrag, y: f32) -> Option<RowDrop> {
+        if d.id == self.tab && self.panes.len() < 2 {
+            return None;
+        }
+        let member = self.panes.contains(&d.id);
+        RowDrop::at(
+            y,
+            self.can_move && d.fits(self.group.as_deref()),
+            self.can_split && !d.page && !member,
+        )
+    }
 }
 
 impl TabDrag {
+    /// What follows the pointer, picked up at `grab` in the row.
+    pub(crate) fn ghost(&self, grab: Point<Pixels>, _: &mut Window, cx: &mut App) -> Entity<Self> {
+        let me = Self {
+            grab,
+            ..self.clone()
+        };
+        cx.new(|_| me)
+    }
+
     /// Whether the tab can be put at a row of connection group `to` (`None` = the row is in
     /// none). A group is a connection: a tab dropped into another one would go back to its own.
     pub(crate) fn fits(&self, to: Option<&str>) -> bool {
@@ -33,9 +95,9 @@ impl TabDrag {
 impl Render for TabDrag {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::shell::theme::tokens(cx);
-        h_flex()
+        let row = h_flex()
             .w(px(W_TAB_GHOST))
-            .h(px(scale::H_TAB))
+            .h(px(scale::H_ROW))
             .gap_2()
             .px(px(scale::S4))
             .rounded(px(scale::R_MD))
@@ -53,26 +115,19 @@ impl Render for TabDrag {
                     .bg(self.marker),
             )
             .child(
-                v_flex()
+                div()
                     .flex_1()
                     .min_w_0()
-                    .child(
-                        div()
-                            .text_size(scale::text_rem(scale::TX_BASE))
-                            .text_color(t.tx1)
-                            .truncate()
-                            .child(self.title.clone()),
-                    )
-                    .when_some(self.conn.clone(), |v, c| {
-                        v.child(
-                            div()
-                                .text_size(scale::text_rem(scale::TX_SM))
-                                .text_color(t.tx3)
-                                .truncate()
-                                .child(c),
-                        )
-                    }),
-            )
+                    .truncate()
+                    .text_size(scale::text_rem(scale::TX_BASE))
+                    .text_color(t.tx1)
+                    .child(self.title.clone()),
+            );
+        // Below the pointer, so that the row under it and its hint can be seen.
+        div()
+            .pl(self.grab.x + px(scale::S5))
+            .pt(self.grab.y + px(scale::S6))
+            .child(row)
     }
 }
 
@@ -131,23 +186,23 @@ impl Locus {
         let drag = TabDrag {
             id: id.clone(),
             title: title.clone().into(),
-            conn: conn.as_ref().map(|c| c.name.clone().into()),
             marker,
             conn_id: tr.conn_id.clone(),
             free: tr.pinned,
+            page: self.is_page(&id, cx),
+            grab: Default::default(),
         };
-        let target = id.clone();
         let grouped = self.tabs_grouped(cx);
         let to = (grouped && !tr.pinned).then(|| tr.conn_id.clone().unwrap_or_default());
-        let to2 = to.clone();
-        row = row
-            .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-            .child(drop_line(to))
-            .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
-                if d.fits(to2.as_deref()) {
-                    this.move_tab_before(&d.id, &target, cx)
-                }
-            }));
+        let drops = DropRow {
+            key: id.clone(),
+            tab: id.clone(),
+            panes: vec![id.clone()],
+            group: to,
+            can_move: true,
+            can_split: !drag.page,
+        };
+        row = self.droppable(row.on_drag(drag, TabDrag::ghost), drops, cx);
         // The glyph says what the tab is, its colour which connection it is on, unless the
         // header above and the line below it do.
         let under_head = grouped && !collapsed;
@@ -184,11 +239,20 @@ impl Locus {
         if !focused {
             row = row.hover(|s| s.bg(t.hv));
         }
-        let label = self.tab_label(&title, renaming, &conn, focused, cx);
+        // One line in the row, so all rows are equally high; the rest is in the tooltip.
+        let about = match &conn {
+            Some(c) => match &c.database {
+                Some(db) => format!("{title}\n{} · {db}", c.name),
+                None => format!("{title}\n{}", c.name),
+            },
+            None => title.clone(),
+        };
+        let label = self.tab_label(&title, renaming, focused, cx);
         let close = self.tab_close_button(i, &id, dirty, focused, &group, cx);
         let _ = &theme;
         let row_el = row
-            .when(conn.is_some() && !under_head, |r| r.child(edge_bar(marker)))
+            .h(px(scale::H_ROW))
+            .when(!renaming, |r| r.tooltip(tip(about)))
             .child(
                 h_flex()
                     .flex_1()
@@ -211,11 +275,10 @@ impl Locus {
             .children(self.git_tab_marker(tab, cx))
             .child(close);
         let menu = self.tab_context_menu(&id, me, cx);
-        // The focused row is higher and filled; the focus moves from row to row in one glide.
+        // The focused row is filled; the focus moves from row to row in one glide.
         let focus_id = SharedString::from(format!("tab-focus-{id}"));
         let row_el = motion::eased(focus_id, focused, motion::FAST, move |v| {
             row_el
-                .h(px(scale::H_ROW + (scale::H_TAB - scale::H_ROW) * v))
                 .when(v > 0.0, |r| {
                     r.bg(t.on.opacity(v))
                         .border_1()
@@ -237,52 +300,25 @@ impl Locus {
             .into_any_element()
     }
 
-    /// Title (or the rename field) and, for the focused tab, its connection and database.
-    fn tab_label(
-        &self,
-        title: &str,
-        renaming: bool,
-        conn: &Option<SavedConnection>,
-        focused: bool,
-        cx: &App,
-    ) -> AnyElement {
+    /// Title (or the rename field).
+    fn tab_label(&self, title: &str, renaming: bool, focused: bool, cx: &App) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         match (&self.renaming, renaming) {
-            // Same height as the close button (H_COMPACT), so it fits both the 32 px row and the
-            // 44 px focused tab with room to spare. Radius and font match the buttons and the
-            // tab title; the row's `items_center` keeps it vertically centred.
+            // Same height as the close button (H_COMPACT), so it fits the row with room to
+            // spare. Radius and font match the buttons and the tab title; the row's `items_center` keeps it vertically centred.
             (Some((_, input, _)), true) => input::field(input)
                 .compact()
                 .id("tab-rename-input")
                 .text_size(scale::text_rem(scale::TX_BASE))
                 .w_full()
                 .into_any_element(),
-            _ => v_flex()
-                .min_w_0()
-                .gap(px(scale::S1))
-                .child(
-                    div()
-                        .text_size(scale::text_rem(scale::TX_BASE))
-                        .line_height(relative(1.4))
-                        .truncate()
-                        .text_color(if focused { t.tx1 } else { t.tx2 })
-                        .when(focused, |d| d.font_weight(FontWeight::SEMIBOLD))
-                        .child(title.to_string()),
-                )
-                .when_some(conn.as_ref().filter(|_| focused), |v, c| {
-                    let sub = match &c.database {
-                        Some(db) => format!("{} · {}", c.name, db),
-                        None => c.name.clone(),
-                    };
-                    v.child(
-                        div()
-                            .text_size(scale::text_rem(scale::TX_SM))
-                            .line_height(relative(1.4))
-                            .text_color(t.tx3)
-                            .truncate()
-                            .child(sub),
-                    )
-                })
+            _ => div()
+                .text_size(scale::text_rem(scale::TX_BASE))
+                .line_height(relative(1.4))
+                .truncate()
+                .text_color(if focused { t.tx1 } else { t.tx2 })
+                .when(focused, |d| d.font_weight(FontWeight::SEMIBOLD))
+                .child(title.to_string())
                 .into_any_element(),
         }
     }
@@ -335,8 +371,8 @@ impl Locus {
             )
     }
 
-    /// One sidebar row for a split group: collapsed it shows one segment per
-    /// pane, expanded a sub-row per pane (drag one out to leave the split).
+    /// One sidebar row for a split group; expanded, with a sub-row per pane (drag one out to
+    /// leave the split).
     pub(crate) fn render_split_group(&self, gid: &str, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
@@ -373,43 +409,38 @@ impl Locus {
         let me = cx.entity().downgrade();
         let gid_s = gid.to_string();
         let f1 = focus_id.clone();
-        let segs = h_flex()
-            .gap(px(scale::S1))
-            .children(g.panes.iter().map(|p| {
-                div()
-                    .w(px(12.))
-                    .h(px(3.))
-                    .rounded(px(2.))
-                    .bg(if *p == cur { col } else { t.tx5 })
-            }));
+        // Expanded, the row of the focused pane is the filled one.
+        let filled = on && !open;
+        // The list has the split at the place of the first of its tabs.
+        let first = self
+            .space()
+            .tabs
+            .iter()
+            .map(|x| x.read(cx).id.clone())
+            .find(|x| g.panes.contains(x))
+            .unwrap_or_else(|| focus_id.clone());
+        let drops = DropRow {
+            key: gid.to_string(),
+            tab: first,
+            panes: g.panes.clone(),
+            group: to.clone(),
+            // Below an expanded row come its panes, not the next tab.
+            can_move: !open,
+            can_split: true,
+        };
         let header = h_flex()
             .id(SharedString::from(format!("grp-{gid}")))
+            .test_support()
             .relative()
             .flex_none()
             .w_full()
-            .h(px(if on { scale::H_TAB } else { scale::H_ROW }))
+            .h(px(scale::H_ROW))
             .rounded(px(scale::R_MD))
             .items_center()
             .cursor_pointer()
-            .when(on, |r| r.bg(t.on).border_1().border_color(t.hv))
-            .when(!on, |r| r.hover(|s| s.bg(t.hv)))
+            .when(filled, |r| r.bg(t.on).border_1().border_color(t.hv))
+            .when(!filled, |r| r.hover(|s| s.bg(t.hv)))
             .tooltip(tip(t!("split2.row_tip").into_owned()))
-            .drag_over::<TabDrag>(move |s, _, _, cx| s.bg(cx.theme().primary.opacity(0.12)))
-            .on_drop(cx.listener({
-                let f = focus_id.clone();
-                move |this, d: &TabDrag, window, cx| {
-                    // Dropping a tab on the group row adds it as a pane on the right.
-                    let inside = this
-                        .space()
-                        .groups
-                        .group_of(&f)
-                        .is_some_and(|g| g.panes.contains(&d.id));
-                    if !inside {
-                        this.show_tab(&f, window, cx);
-                        this.split(Some(d.id.clone()), SplitAxis::Row, false, window, cx);
-                    }
-                }
-            }))
             .on_click(cx.listener(move |this, _, window, cx| this.show_tab(&f1, window, cx)))
             .child(
                 h_flex()
@@ -424,7 +455,7 @@ impl Locus {
                             .size(px(14.))
                             .text_color(if on { col } else { t.tx3 }),
                     )
-                    .child(group_label(name, on, zoomed, n, segs, cx)),
+                    .child(group_label(name, on, zoomed, n, cx)),
             )
             .when(prod, |r| r.child(prod_tag(cx)))
             .child(
@@ -449,7 +480,9 @@ impl Locus {
                         this.toggle_group_open(&g, cx);
                     })
                 }),
-            )
+            );
+        let header = self
+            .droppable(header, drops, cx)
             .context_menu(Self::group_menu(me, gid_s, focus_id, open));
         self.group_pane_rows(header, &g.panes, (on, &cur, open), to, cx)
     }
@@ -550,6 +583,11 @@ impl Locus {
                 .w(px(1.))
                 .bg(t.ln2),
         );
+        // The connection of a pane is worth its room only where it is not plain already.
+        let conn_of = |id: &String| s.tab(id, cx).and_then(|x| x.read(cx).conn_id.clone());
+        let first_conn = panes.first().and_then(conn_of);
+        let mixed = panes.iter().any(|p| conn_of(p) != first_conn);
+        let same_as_head = to.is_some() && !mixed;
         if open {
             for (ix, id) in panes.iter().enumerate() {
                 let Some(tab) = s.tab(id, cx) else { continue };
@@ -557,6 +595,7 @@ impl Locus {
                 let title = tr.display_title(cx);
                 let focused = on && *cur == *id;
                 let busy = tr.busy(cx);
+                let failed = tr.status.read(cx).phase == locus_core::query::status::Phase::Failed;
                 let kind = tab_kind(tr);
                 let conn = tr
                     .conn_id
@@ -567,104 +606,174 @@ impl Locus {
                     .as_ref()
                     .map(|c| self.conn_color(&c.id, cx))
                     .unwrap_or(t.tx5);
+                let tint = match &conn {
+                    _ if same_as_head => t.tx3,
+                    Some(_) => marker,
+                    None if focused => col,
+                    None => kind.color(cx),
+                };
                 let drag = TabDrag {
                     id: id.clone(),
                     title: title.clone().into(),
-                    conn: conn.as_ref().map(|c| c.name.clone().into()),
                     marker,
                     conn_id: tr.conn_id.clone(),
                     free: true,
+                    page: false,
+                    grab: Default::default(),
                 };
-                let (to, to2) = (to.clone(), to.clone());
-                let (i1, i2, i3, i4) = (id.clone(), id.clone(), id.clone(), id.clone());
-                inside = inside.child(
-                    h_flex()
-                        .id(("seg", ix))
-                        .relative()
-                        .h(px(scale::H_CONTROL))
-                        .pl(px(scale::S7 + scale::S1))
-                        .pr(px(scale::S2))
-                        .gap(px(scale::S3))
-                        .items_center()
-                        .rounded(px(scale::R_SM))
-                        .cursor_pointer()
-                        .hover(|st| st.bg(t.hv))
-                        .tooltip(tip(t!("split2.drag_out").into_owned()))
-                        .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
-                        .child(drop_line(to))
-                        .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
-                            if d.fits(to2.as_deref()) {
-                                this.move_tab_before(&d.id, &i3, cx)
-                            }
-                        }))
-                        .when(focused, |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    // On the line, which is 1 px wide.
-                                    .left(px(SPLIT_LINE_X - 1.))
-                                    .top(px(8.))
-                                    .w(px(3.))
-                                    .h(px(10.))
-                                    .rounded(px(2.))
-                                    .bg(t.acc),
-                            )
-                        })
-                        .child(if busy {
-                            Icon::new(IconName::LoaderCircle)
-                                .size(px(13.))
-                                .text_color(t.acc)
-                                .into_any_element()
+                let drops = DropRow {
+                    key: id.clone(),
+                    tab: id.clone(),
+                    panes: panes.to_vec(),
+                    group: to.clone(),
+                    can_move: false,
+                    can_split: true,
+                };
+                let group = SharedString::from(format!("seg-{id}"));
+                let (i1, i2, i4) = (id.clone(), id.clone(), id.clone());
+                let row = h_flex()
+                    .id(("seg", ix))
+                    .test_support()
+                    .group(group.clone())
+                    .relative()
+                    .h(px(scale::H_ROW))
+                    .mb(px(1.))
+                    // Clear of the line.
+                    .ml(px(scale::S6 + scale::S2))
+                    .pl(px(scale::S4))
+                    .pr(px(scale::S2))
+                    .gap(px(scale::S4))
+                    .items_center()
+                    .rounded(px(scale::R_MD))
+                    .cursor_pointer()
+                    .map(|r| {
+                        if focused {
+                            r.bg(t.on).border_1().border_color(t.hv)
                         } else {
-                            kind_icon(kind)
-                                .size(px(13.))
-                                .text_color(match &conn {
-                                    Some(_) => marker,
-                                    None if focused => col,
-                                    None => kind.color(cx),
-                                })
-                                .into_any_element()
-                        })
-                        .child(
-                            // The title comes first; the connection gets the room it leaves.
-                            div()
-                                .map(|d| match &conn {
-                                    Some(_) => d.flex_none().max_w(relative(0.6)),
-                                    None => d.flex_1().min_w_0(),
-                                })
-                                .truncate()
-                                .text_size(scale::text_rem(scale::TX_SM))
-                                .text_color(if focused { t.tx1 } else { t.tx3 })
-                                .child(title),
-                        )
-                        .children(conn.map(|c| {
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_right()
-                                .text_size(scale::text_rem(scale::TX_SM))
-                                .text_color(t.tx4)
-                                .child(c.name)
-                        }))
-                        .child(
-                            btn::icon(("seg-close", ix), crate::shell::icons::icon("close"))
-                                .compact()
-                                .tooltip(t!("pane.unsplit").into_owned())
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.unsplit_tab(&i1, window, cx);
-                                })),
-                        )
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.show_tab(&i2, window, cx)),
-                        )
-                        .context_menu(self.tab_context_menu(&i4, me.clone(), cx)),
-                );
+                            r.hover(|st| st.bg(t.hv))
+                        }
+                    })
+                    .tooltip(tip(format!("{title}\n{}", t!("split2.drag_out"))))
+                    .on_drag(drag, TabDrag::ghost)
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(tab_icon(busy, failed, kind, tint, cx)),
+                    )
+                    .child(
+                        // The title comes first; the connection gets the room it leaves.
+                        div()
+                            .map(|d| match &conn {
+                                Some(_) if mixed => d.flex_none().max_w(relative(0.6)),
+                                _ => d.flex_1().min_w_0(),
+                            })
+                            .truncate()
+                            .text_color(if focused { t.tx1 } else { t.tx2 })
+                            .when(focused, |d| d.font_weight(FontWeight::SEMIBOLD))
+                            .child(title),
+                    )
+                    .children(conn.filter(|_| mixed).map(|c| {
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_right()
+                            .text_size(scale::text_rem(scale::TX_SM))
+                            .text_color(t.tx4)
+                            .child(c.name)
+                    }))
+                    .child(
+                        div()
+                            .flex_none()
+                            .opacity(if focused { 0.7 } else { 0.0 })
+                            .group_hover(group, |s| s.opacity(1.0))
+                            .child(
+                                btn::icon(("seg-close", ix), crate::shell::icons::icon("close"))
+                                    .compact()
+                                    .tooltip(t!("pane.unsplit").into_owned())
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.unsplit_tab(&i1, window, cx);
+                                    })),
+                            ),
+                    )
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.show_tab(&i2, window, cx)),
+                    );
+                let menu = self.tab_context_menu(&i4, me.clone(), cx);
+                inside = inside.child(self.droppable(row, drops, cx).context_menu(menu));
             }
             rows = rows.child(inside);
         }
         rows.into_any_element()
+    }
+
+    /// Lets tabs be dropped on `row` and shows on it what the drop will do.
+    fn droppable<E>(&self, row: E, to: DropRow, cx: &mut Context<Self>) -> E
+    where
+        E: InteractiveElement + ParentElement,
+    {
+        let hint = self
+            .row_drop
+            .as_ref()
+            .filter(|(key, _)| *key == to.key && cx.has_active_drag())
+            .map(|(_, at)| *at);
+        let to = std::rc::Rc::new(to);
+        let to2 = to.clone();
+        row.on_drag_move::<TabDrag>(
+            cx.listener(move |this, ev: &DragMoveEvent<TabDrag>, _, cx| {
+                let (b, p) = (ev.bounds, ev.event.position);
+                let mine = this
+                    .row_drop
+                    .as_ref()
+                    .is_some_and(|(key, _)| *key == to.key);
+                let at = b.contains(&p).then(|| {
+                    let y = f32::from(p.y - b.origin.y) / f32::from(b.size.height).max(1.0);
+                    to.at(ev.drag(cx), y)
+                });
+                let next = match at {
+                    Some(at) => at.map(|at| (to.key.clone(), at)),
+                    None if mine => None,
+                    None => return,
+                };
+                if this.row_drop != next {
+                    this.row_drop = next;
+                    cx.notify();
+                }
+            }),
+        )
+        .on_drop(cx.listener(move |this, d: &TabDrag, window, cx| {
+            if let Some((_, at)) = this.row_drop.take().filter(|(key, _)| *key == to2.key) {
+                this.drop_on_row(&d.id, &to2, at, window, cx);
+            }
+            cx.notify();
+        }))
+        .children(hint.map(|at| drop_hint(at, cx)))
+    }
+
+    fn drop_on_row(
+        &mut self,
+        id: &str,
+        to: &DropRow,
+        at: RowDrop,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match at {
+            RowDrop::Split => self.split_with(id, &to.tab, window, cx),
+            RowDrop::Before | RowDrop::After => {
+                // A split is listed where the first of its tabs is, not counting the one that
+                // is dragged out of it.
+                let mut tabs = self.space().tabs.iter().map(|x| x.read(cx).id.clone());
+                let Some(next) = tabs.find(|x| x != id && to.panes.contains(x)) else {
+                    return;
+                };
+                if to.panes.iter().any(|p| p == id) {
+                    self.space_mut().remove_from_group(id);
+                }
+                self.move_tab(id, &next, at == RowDrop::After, cx);
+            }
+        }
     }
 }
 
@@ -695,72 +804,68 @@ fn tab_icon(
     }
 }
 
-/// The straight line in the gap above a row while a tab that fits there is dragged over it. Laid
-/// over the row, not its border: that would bend round the row's corners and move its content.
-fn drop_line(to: Option<String>) -> Div {
-    div()
+/// Shown on a row while a tab is dragged over it: a straight line in the gap where the tab will
+/// go, or the row marked as one to split with. Laid over the row, so its content does not move.
+fn drop_hint(at: RowDrop, cx: &App) -> AnyElement {
+    let color = cx.theme().primary;
+    let over = div()
+        .id("row-drop")
+        .test_support()
         .absolute()
-        .top(px(-1.))
-        .bottom_0()
         .left_0()
-        .right_0()
-        .drag_over::<TabDrag>(move |s, d, _, cx| {
-            if d.fits(to.as_deref()) {
-                s.border_t_2().border_color(cx.theme().primary)
-            } else {
-                s
-            }
-        })
+        .right_0();
+    match at {
+        RowDrop::Before => over.top(px(-2.)).h(px(2.)).bg(color).into_any_element(),
+        RowDrop::After => over.bottom(px(-2.)).h(px(2.)).bg(color).into_any_element(),
+        RowDrop::Split => over
+            .top_0()
+            .bottom_0()
+            .flex()
+            .items_center()
+            .justify_end()
+            .pr(px(scale::S2))
+            .rounded(px(scale::R_MD))
+            .border_1()
+            .border_color(color)
+            .bg(color.opacity(0.16))
+            .child(
+                h_flex()
+                    .h(px(scale::H_BADGE))
+                    .px(px(scale::S3))
+                    .gap(px(scale::S2))
+                    .items_center()
+                    .rounded(px(scale::R_XS))
+                    .bg(color)
+                    .text_color(cx.theme().primary_foreground)
+                    .text_size(scale::text_rem(scale::TX_XS))
+                    .child(crate::shell::icons::icon("panel-right").size(px(12.)))
+                    .child(t!("split2.drop_here").into_owned()),
+            )
+            .into_any_element(),
+    }
 }
 
-/// Coloured bar in the margin left of a sidebar row.
-pub(crate) fn edge_bar(color: Hsla) -> Div {
-    div()
-        .absolute()
-        .left(px(-5.))
-        .top(px(7.))
-        .bottom(px(7.))
-        .w(px(3.))
-        .rounded(px(2.))
-        .bg(color)
-}
-
-/// Name with the pane count badge, and below it the group size (focused) or one bar per pane.
-fn group_label(name: String, on: bool, zoomed: bool, n: usize, segs: Div, cx: &App) -> Div {
+/// Name with the number of further panes.
+fn group_label(name: String, on: bool, zoomed: bool, n: usize, cx: &App) -> Div {
     let t = crate::shell::theme::tokens(cx);
-    v_flex()
+    h_flex()
+        .gap(px(scale::S3))
         .min_w_0()
-        .gap(px(scale::S1))
+        .text_size(scale::text_rem(scale::TX_BASE))
         .child(
-            h_flex()
-                .gap(px(scale::S3))
-                .min_w_0()
-                .text_size(scale::text_rem(scale::TX_BASE))
-                .child(
-                    div()
-                        .truncate()
-                        .text_color(if on { t.tx1 } else { t.tx2 })
-                        .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
-                        .child(name),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .px(px(scale::S2))
-                        .rounded(px(scale::R_XS))
-                        .text_color(if zoomed { t.acc_text } else { t.tx4 })
-                        .when(zoomed, |d| d.bg(t.acc.opacity(0.16)))
-                        .child(format!("+{}", n - 1)),
-                ),
-        )
-        .child(if on {
             div()
-                .text_size(scale::text_rem(scale::TX_SM))
-                .text_color(t.tx3)
                 .truncate()
-                .child(t!("shell.split_group", n = n.to_string()).into_owned())
-                .into_any_element()
-        } else {
-            segs.into_any_element()
-        })
+                .text_color(if on { t.tx1 } else { t.tx2 })
+                .when(on, |d| d.font_weight(FontWeight::SEMIBOLD))
+                .child(name),
+        )
+        .child(
+            div()
+                .flex_none()
+                .px(px(scale::S2))
+                .rounded(px(scale::R_XS))
+                .text_color(if zoomed { t.acc_text } else { t.tx4 })
+                .when(zoomed, |d| d.bg(t.acc.opacity(0.16)))
+                .child(format!("+{}", n - 1)),
+        )
 }

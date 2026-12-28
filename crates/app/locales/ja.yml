@@ -485,7 +485,6 @@ shell:
   no_tab_found: "一致するタブがありません"
   search_tabs: タブを検索
   search_tabs_ph: タブ名または接続名で検索…
-  split_group: "分割 · %{n} ペイン"
   unsaved: 未保存
   state_ok: 接続済み
   state_ok_ms: "接続済み · %{ms} ms"
@@ -987,6 +986,7 @@ split2:
   close_group: グループのすべてのタブを閉じる
   remove: 分割から削除
   drag_out: この行をドラッグして分割から外す
+  drop_here: 分割
   full_title: "%{n} ペインの上限に達しました"
   full_body: "1 つの分割グループには最大 %{n} ペインまで入ります。それ以上ではエディターと結果が小さくなりすぎ、間違ったペインで実行しやすくなります。"
   full_ask: "「%{name}」をどうしますか？"

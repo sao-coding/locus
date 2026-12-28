@@ -1672,10 +1672,11 @@ fn a_dragged_tab_fits_its_own_connection() {
     let drag = |conn: Option<&str>, free| TabDrag {
         id: "t".into(),
         title: "t".into(),
-        conn: None,
         marker: Default::default(),
         conn_id: conn.map(str::to_string),
         free,
+        page: false,
+        grab: Default::default(),
     };
     assert!(drag(Some("d1"), false).fits(Some("d1")));
     assert!(!drag(Some("d1"), false).fits(Some("d2")));
