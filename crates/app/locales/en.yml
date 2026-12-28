@@ -112,7 +112,7 @@ toolbar:
   pick_connection: Choose a connection
   pick_connection_hint: Connection this tab uses
   no_space_connections: This Space has no connections yet
-  db_from_conn: The database is set on the connection
+  db_named: "Database: %{name}"
 limit:
   rows: "Limit %{n}"
   unlimited: No row limit
