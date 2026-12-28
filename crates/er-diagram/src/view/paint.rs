@@ -17,6 +17,11 @@ const MM_H: f32 = 140.0;
 const MM_MARGIN: f32 = 12.0;
 const MM_PAD: f32 = 6.0;
 
+/// Width of the centre tag in a card header (screen px).
+fn centre_tag_w(sh: &SharedText, z: f32) -> f32 {
+    sh.centre.width.as_f32() + 10.0 * z
+}
+
 impl ErDiagram {
     pub(super) fn paint_scene(
         &mut self,
@@ -179,15 +184,18 @@ impl ErDiagram {
         i: usize,
         fpx: f32,
         room: (f32, f32),
+        head: f32,
         pal: &Pal,
         window: &mut Window,
     ) {
         let key = (fpx * 2.0) as u32;
         let room_key = (room.0.round() as i32, room.1.round() as i32);
+        let head_key = head.round() as i32;
         let sig = (pal.fg, pal.muted);
         if let Some(t) = &self.nodes[i].text
             && t.px == key
             && t.room == room_key
+            && t.head == head_key
             && t.sig == sig
         {
             return;
@@ -241,6 +249,9 @@ impl ErDiagram {
             };
             shape(&cut, f, size, color)
         };
+        // The row count stays whole and the table's name gives way to it.
+        let head = head - count.as_ref().map_or(0.0, |c| c.width.as_f32() + gap);
+        let header = fit(&t.name, &bold, fpx, pal.fg, head);
         let mut names = Vec::with_capacity(t.columns.len());
         let mut types = Vec::with_capacity(t.columns.len());
         for c in &t.columns {
@@ -265,8 +276,9 @@ impl ErDiagram {
         let cache = TextCache {
             px: key,
             room: room_key,
+            head: head_key,
             sig,
-            header: shape(&t.name, &bold, fpx, pal.fg),
+            header,
             count,
             names,
             types,
@@ -506,7 +518,13 @@ impl ErDiagram {
                 window.paint_quad(fill(rc(nx + 1.0, ny + hh, nw - 2.0, 1.0), pal.border));
             }
             if z >= 0.3 {
-                self.ensure_text(i, fpx, ((nw - 47.0 * z).max(0.0), 10.0 * z), pal, window);
+                let room = ((nw - 47.0 * z).max(0.0), 10.0 * z);
+                // The name's room: up to the chevron, or the centre tag before it.
+                let mut head = nw - (HEADER_NAME_X + CHEVRON_W) * z;
+                if is_centre && let Some(sh) = &self.shared {
+                    head -= centre_tag_w(sh, z) + 8.0 * z;
+                }
+                self.ensure_text(i, fpx, room, head.max(0.0), pal, window);
                 self.paint_card_header(i, cb, is_centre, hovered, sc, window, cx);
                 if z >= 0.4 {
                     self.paint_card_rows(i, cb, sc, window, cx);
@@ -565,7 +583,7 @@ impl ErDiagram {
                     pal.muted,
                 ));
                 let _ = t.header.paint(
-                    pt(nx + 30.0 * z, ny + (hh - lh) / 2.0),
+                    pt(nx + HEADER_NAME_X * z, ny + (hh - lh) / 2.0),
                     px(lh),
                     TextAlign::Left,
                     None,
@@ -596,7 +614,7 @@ impl ErDiagram {
                 }
                 let mut right = nx + nw - CHEVRON_W * z;
                 if is_centre {
-                    let (tw, th) = (sh.centre.width.as_f32() + 10.0 * z, 16.0 * z);
+                    let (tw, th) = (centre_tag_w(sh, z), 16.0 * z);
                     let tx = right - tw;
                     window.paint_quad(quad(
                         rc(tx, ny + (hh - th) / 2.0, tw, th),

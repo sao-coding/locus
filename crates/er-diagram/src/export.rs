@@ -241,7 +241,11 @@ fn card_svg(o: &mut String, card: &SvgCard, s: &SvgScene) {
         n(x + 12.0),
         n(mid),
         c.fg,
-        esc(&card.title)
+        esc(&crate::model::fit_title(
+            &card.title,
+            card.count.as_deref(),
+            w
+        ))
     );
     if let Some(cnt) = &card.count {
         let _ = write!(

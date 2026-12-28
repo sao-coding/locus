@@ -42,6 +42,8 @@ const PANEL_BTN_H: f32 = 28.0;
 const PANEL_W: f32 = 300.0;
 /// Width of the chevron area at the right of a card header (world units).
 const CHEVRON_W: f32 = 24.0;
+/// Left edge of the table's name in a card header, after the icon (world units).
+const HEADER_NAME_X: f32 = 30.0;
 
 /// Texts the host supplies (the crate itself shows no hard-coded text).
 #[derive(Clone, Debug, Default)]
@@ -123,6 +125,8 @@ struct TextCache {
     px: u32,
     /// Room for a column row's name and type, and the gap between them (screen px).
     room: (i32, i32),
+    /// Room for the table's name and row count (screen px).
+    head: i32,
     sig: (Hsla, Hsla),
     header: ShapedLine,
     count: Option<ShapedLine>,
