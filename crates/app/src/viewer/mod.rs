@@ -225,6 +225,7 @@ impl ValueViewer {
             .font_family(mono)
             .text_size(text_rem(TX_MONO))
             .cursor_pointer()
+            .rounded(px(R_CONTROL))
             .when(sel, |d| d.bg(t.sel))
             .when(!sel, |d| d.hover(|h| h.bg(t.hv)))
             .child(div().w(px(12.)).text_color(t.tx3).child(if !r.expandable {
@@ -327,7 +328,7 @@ impl ValueViewer {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .rounded(px(R_SM))
+                    .rounded(px(R_SURFACE))
                     .border_1()
                     .border_color(t.ln)
                     .child(list)
@@ -377,7 +378,7 @@ impl ValueViewer {
         .size_full();
         div()
             .size_full()
-            .rounded(px(R_SM))
+            .rounded(px(R_SURFACE))
             .border_1()
             .border_color(t.ln)
             .child(list)
@@ -401,7 +402,7 @@ impl ValueViewer {
                 div()
                     .flex_1()
                     .min_h_0()
-                    .rounded(px(R_SM))
+                    .rounded(px(R_SURFACE))
                     .border_1()
                     .border_color(t.ln)
                     .flex()
@@ -475,7 +476,7 @@ impl ValueViewer {
         .size_full();
         div()
             .size_full()
-            .rounded(px(R_SM))
+            .rounded(px(R_SURFACE))
             .border_1()
             .border_color(t.ln)
             .child(list)

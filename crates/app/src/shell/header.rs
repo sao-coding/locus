@@ -408,7 +408,7 @@ impl Locus {
             .id("run-split")
             .flex_none()
             .h(px(scale::H_CONTROL))
-            .rounded(px(scale::R_SM))
+            .rounded(px(scale::R_CONTROL))
             .overflow_hidden()
             .when(!prod, |d| d.bg(t.acc))
             .when(prod, |d| d.border_1().border_color(t.red))
@@ -418,6 +418,10 @@ impl Locus {
                 h_flex()
                     .id("run")
                     .h_full()
+                    .rounded_l(px(scale::inner(
+                        scale::R_CONTROL,
+                        if prod { 1. } else { 0. },
+                    )))
                     .px(px(scale::S5))
                     .gap(px(scale::S3))
                     .items_center()

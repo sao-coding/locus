@@ -1,5 +1,6 @@
 //! Sidebar: tab rows, split-group row, the dragged-tab ghost.
 use super::*;
+use crate::shell::scale::pill;
 use crate::shell::tab_groups::prod_tag;
 use crate::ui::{input, motion};
 
@@ -38,7 +39,7 @@ impl Render for TabDrag {
             .h(px(scale::H_TAB))
             .gap_2()
             .px(px(scale::S4))
-            .rounded(px(scale::R_MD))
+            .rounded(px(scale::R_CONTROL))
             .items_center()
             .bg(t.pop)
             .border_1()
@@ -117,7 +118,7 @@ impl Locus {
             .group(group.clone())
             .relative()
             .flex_none()
-            .rounded(px(scale::R_MD))
+            .rounded(px(scale::R_CONTROL))
             .mb(px(1.))
             .items_center()
             .cursor_pointer()
@@ -379,7 +380,7 @@ impl Locus {
                 div()
                     .w(px(12.))
                     .h(px(3.))
-                    .rounded(px(2.))
+                    .rounded(px(pill(3.)))
                     .bg(if *p == cur { col } else { t.tx5 })
             }));
         let header = h_flex()
@@ -388,7 +389,7 @@ impl Locus {
             .flex_none()
             .w_full()
             .h(px(if on { scale::H_TAB } else { scale::H_ROW }))
-            .rounded(px(scale::R_MD))
+            .rounded(px(scale::R_CONTROL))
             .items_center()
             .cursor_pointer()
             .when(on, |r| r.bg(t.on).border_1().border_color(t.hv))
@@ -586,7 +587,7 @@ impl Locus {
                         .pr(px(scale::S2))
                         .gap(px(scale::S3))
                         .items_center()
-                        .rounded(px(scale::R_SM))
+                        .rounded(px(scale::R_CONTROL))
                         .cursor_pointer()
                         .hover(|st| st.bg(t.hv))
                         .tooltip(tip(t!("split2.drag_out").into_owned()))
@@ -606,7 +607,7 @@ impl Locus {
                                     .top(px(8.))
                                     .w(px(3.))
                                     .h(px(10.))
-                                    .rounded(px(2.))
+                                    .rounded(px(pill(3.)))
                                     .bg(t.acc),
                             )
                         })
@@ -721,7 +722,7 @@ pub(crate) fn edge_bar(color: Hsla) -> Div {
         .top(px(7.))
         .bottom(px(7.))
         .w(px(3.))
-        .rounded(px(2.))
+        .rounded(px(pill(3.)))
         .bg(color)
 }
 
@@ -747,7 +748,7 @@ fn group_label(name: String, on: bool, zoomed: bool, n: usize, segs: Div, cx: &A
                     div()
                         .flex_none()
                         .px(px(scale::S2))
-                        .rounded(px(scale::R_XS))
+                        .rounded(px(scale::R_TAG))
                         .text_color(if zoomed { t.acc_text } else { t.tx4 })
                         .when(zoomed, |d| d.bg(t.acc.opacity(0.16)))
                         .child(format!("+{}", n - 1)),

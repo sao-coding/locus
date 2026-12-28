@@ -2,7 +2,6 @@
 //! version. Measured once per opened driver with one `SELECT 1` and the
 //! catalog's server info (only for connections the pool already opened, never
 //! a hidden connect).
-use crate::shell::scale::*;
 use crate::shell::theme::ConnState;
 use crate::shell::*;
 use locus_core::connection::store::DbKind;
@@ -173,7 +172,6 @@ impl Locus {
         let size = crate::shell::theme::ChipSize {
             w: 20.,
             h: 18.,
-            r: R_SM,
             text: 10.,
         };
         crate::shell::theme::engine_chip(c.kind, maria, size, cx)

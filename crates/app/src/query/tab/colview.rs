@@ -166,7 +166,7 @@ impl QueryTab {
                 .pl(px(8.))
                 .pr_0()
                 .items_center()
-                .rounded(px(sc::R_SM))
+                .rounded(px(sc::R_CONTROL))
                 .border_1()
                 .border_color(theme.border)
                 .bg(theme.muted)

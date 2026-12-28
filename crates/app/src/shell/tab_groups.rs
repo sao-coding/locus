@@ -1,6 +1,7 @@
 //! Sidebar tab list grouped by connection: one foldable header per connection
 //! (its colour, name, tab count and a "new query here" button), its tabs below.
 use super::*;
+use crate::shell::scale::pill;
 use locus_core::connection::store::Env;
 
 /// Colour dot in a group header and the line that runs down from it.
@@ -180,7 +181,7 @@ impl Locus {
                     .top_0()
                     .bottom(px(scale::S2))
                     .w(px(GROUP_LINE))
-                    .rounded(px(GROUP_LINE / 2.))
+                    .rounded(px(pill(GROUP_LINE)))
                     .bg(self.tab_group_color(key, cx).opacity(0.55)),
             )
     }
@@ -222,7 +223,7 @@ impl Locus {
             .pr(px(scale::S2))
             .gap(px(scale::S4))
             .items_center()
-            .rounded(px(scale::R_SM))
+            .rounded(px(scale::R_CONTROL))
             .text_size(scale::text_rem(scale::TX_SM))
             .text_color(if front { t.tx1 } else { t.tx3 })
             .cursor_pointer()

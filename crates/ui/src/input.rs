@@ -10,7 +10,7 @@
 //!
 //! `Styled` calls on any of them (width, height, padding, text size, font) win over the look.
 use crate::icons::icon;
-use crate::scale::{H_COMPACT, H_CONTROL, R_SM, S4, TX_SM, text_rem};
+use crate::scale::{H_COMPACT, H_CONTROL, R_CONTROL, S4, TX_SM, text_rem};
 use crate::theme;
 use gpui_kit::component::StyledExt as _;
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
@@ -120,7 +120,7 @@ fn frame<T: Styled>(element: T, cx: &App) -> T {
         .bg(t.hv)
         .border_1()
         .border_color(t.ln2)
-        .rounded(px(R_SM))
+        .rounded(px(R_CONTROL))
 }
 
 impl RenderOnce for Field {

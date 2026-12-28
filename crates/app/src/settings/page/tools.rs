@@ -19,7 +19,7 @@ impl SettingsPage {
             v_flex()
                 .id(id)
                 .w_full()
-                .rounded(px(R_SM))
+                .rounded(px(R_SURFACE))
                 .border_1()
                 .border_color(t.ln)
                 .test_support()

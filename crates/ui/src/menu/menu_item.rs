@@ -1,6 +1,7 @@
 // Adapted from gpui-component 0.9.1 `src/menu/menu_item.rs`, Copyright 2024 - 2026 Longbridge,
 // Apache-2.0. Changed for Locus: Locus tokens and row geometry, danger and keyboard-focus states.
 
+use super::PANEL_PAD;
 use crate::scale::*;
 use crate::theme;
 use gpui_kit::base::TestSupportExt as _;
@@ -184,7 +185,7 @@ impl RenderOnce for MenuItemElement {
             .pr(px(PAD_R - RING))
             .border(px(RING))
             .border_color(gpui_kit::transparent_black())
-            .rounded(px(R_MD))
+            .rounded(px(inner(R_SURFACE, PANEL_PAD)))
             .text_size(text_rem(TX_BASE))
             .text_color(colors.text)
             .when_some(self.on_hover, |this, on_hover| {
