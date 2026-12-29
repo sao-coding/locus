@@ -40,7 +40,7 @@ impl Locus {
                     .my(px(scale::S4)),
             )
             .children(pins)
-            .child(new_query)
+            .child(new_query.test_support())
             .child(tabs_head)
             .child(self.sidebar_tab_search(cx))
             .child(list);
@@ -309,7 +309,13 @@ impl Locus {
             .cursor_pointer()
             .hover(|st| st.bg(t.on))
             .child(crate::shell::icons::icon("plus").size(px(14.)))
-            .child(div().flex_1().child(t!("shell.new_query").into_owned()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(t!("shell.new_query").into_owned()),
+            )
             .children(keymap::menu_key(Shortcut::NewTab, cx).map(|k| kbd(k.replace('+', " "), cx)))
             .on_click(cx.listener(|this, _, window, cx| this.new_tab(window, cx)))
     }
@@ -592,8 +598,9 @@ impl Locus {
             .items_center()
             .border_t_1()
             .border_color(t.ln)
-            // Mirrors the 24 px `+` on the right so the dots sit at the true centre.
-            .child(div().flex_none().w(px(scale::H_COMPACT)))
+            // Mirrors the 24 px `+` on the right so the dots sit at the true centre; it gives
+            // way where the narrowest area has no room for both.
+            .child(div().min_w_0().w(px(scale::H_COMPACT)))
             .child(
                 div()
                     .flex_1()
@@ -629,6 +636,8 @@ impl Locus {
             col = col.child(
                 div()
                     .id(("conn-icon", i))
+                    // The column scrolls; many connections must not be squeezed into it.
+                    .flex_none()
                     .size(px(scale::H_ROW))
                     .rounded(px(scale::R_CONTROL))
                     .flex()
@@ -640,7 +649,8 @@ impl Locus {
                     .child(self.conn_badge(c, cx))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.use_connection(id.clone(), window, cx)
-                    })),
+                    }))
+                    .test_support(),
             );
         }
         col = col.child(

@@ -362,7 +362,8 @@ impl Locus {
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD),
             )
-            .tooltip(t!("space.menu").to_string())
+            // The name too: a long one is cut short in the chip.
+            .tooltip(format!("{}\n{}", self.space().name, t!("space.menu")))
             .dropdown_menu(move |mut menu, _, cx| {
                 use crate::ui::menu::Lead;
                 let t = crate::shell::theme::tokens(cx);

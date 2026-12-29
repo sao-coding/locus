@@ -94,6 +94,11 @@ impl App<'_> {
         let issues: Vec<String> = issues
             .into_iter()
             .filter(|i| !i.contains("resizable-handle"))
+            // Rows further down a scrolled list are cut by it, as they should be.
+            .filter(|i| {
+                !(i.starts_with("sticks out bottom")
+                    && (i.contains("/tab-list/") || i.contains("/conn-list/")))
+            })
             .collect();
         assert!(issues.is_empty(), "{what}:\n{}", issues.join("\n"));
     }
@@ -513,4 +518,135 @@ fn a_redis_page_has_the_same_two_ends(cx: &mut TestAppContext) {
     let (start, end) = (app.at("panel-toggle"), app.at("toggle-sidebar"));
     assert_eq!(start.left() - header.left(), px(8.));
     assert_eq!(header.right() - end.right(), px(8.));
+}
+
+/// Very long connection, Space and tab names, everything PROD: nothing leaves its area or
+/// breaks its row, in either layout, down to the narrowest areas.
+#[gpui_kit::test]
+fn long_names_stay_in_their_rows(cx: &mut TestAppContext) {
+    let long = [
+        "analytics_production_replica_eu_central_1_customer_orders_warehouse_primary",
+        "台灣北區電子商務訂單與會員資料正式環境唯讀副本資料庫以及對帳報表專用連線請勿任意寫入",
+    ];
+    for w in [1300., 720.] {
+        let ids: Vec<String> = (0..16).map(|i| format!("c{i}")).collect();
+        let conns = (0..16)
+            .map(|i| sqlite(&ids[i], &format!("{} {i}", long[i % 2]), Env::Prod))
+            .collect();
+        let space: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let (h, l) = locus(cx, w, conns, &space, Some("c0"));
+        let mut app = App { cx, h, l, w };
+        let l = app.l.clone();
+        let tabs: Vec<String> = in_window(app.cx, app.h, |window, cx| {
+            l.update(cx, |l, cx| {
+                for i in 0..23 {
+                    l.space_mut().name = format!("{} {i}", long[i % 2]);
+                    l.push_space(window, cx);
+                }
+                l.space_mut().name = long[0].into();
+                (0..40)
+                    .map(|i| {
+                        l.new_tab_on(Some(format!("c{}", i / 10)), window, cx);
+                        let id = l.space().focused_tab_id();
+                        let tab = l.space().tab(&id, cx).unwrap();
+                        tab.update(cx, |t, _| t.title = Some(format!("{} {i}", long[i % 2])));
+                        id
+                    })
+                    .collect()
+            })
+        });
+        in_window(app.cx, app.h, |_, cx| {
+            l.update(cx, |l, cx| {
+                l.set_pinned(&tabs[0], true, cx);
+                l.set_pinned(&tabs[1], true, cx);
+            })
+        });
+        for swapped in [false, true] {
+            app.set(swapped);
+            for (left, right) in [(264., 264.), (180., 200.)] {
+                app.areas(SidebarMode::Full, Some(RightPanel::Schema));
+                app.cx.update(|cx| {
+                    l.update(cx, |l, cx| {
+                        (l.sidebar_width, l.right_width) = (left, right);
+                        cx.notify();
+                    })
+                });
+                app.draw();
+                let what = format!("long names, {w}, swapped {swapped}, {left}/{right}");
+                app.clean(&what);
+                let side = app.at("sidebar");
+                let inside = |b: Bounds<Pixels>, id: &str| {
+                    assert!(
+                        b.left() >= side.left() && b.right() <= side.right(),
+                        "{what}: {id} {b:?} outside {side:?}"
+                    );
+                };
+                let new_query = app.at("sb-new-query");
+                inside(new_query, "new query");
+                in_window(app.cx, app.h, |window, _| {
+                    let rows = [0usize, 1, 2].map(|i| window.find(("conn", i)).bounds());
+                    for row in rows {
+                        inside(row, "connection");
+                        assert_eq!(row.size.height, px(scale::H_ROW), "{what}");
+                    }
+                    let head = window.find(("tab-group", 0usize)).bounds();
+                    inside(head, "group");
+                    let name = window.find(("tab-group-name", 0usize)).bounds();
+                    assert!(name.size.width >= px(20.), "{what}: group name {name:?}");
+                    assert!(name.size.height <= head.size.height, "{what}: one line");
+                    let chevron = window.find(("tab-group-chevron", 0usize)).bounds();
+                    inside(chevron, "chevron");
+                });
+            }
+            for mode in [SidebarMode::Icons, SidebarMode::Hidden] {
+                app.areas(mode, Some(RightPanel::Schema));
+                app.clean(&format!("long names, {w}, swapped {swapped}, {mode:?}"));
+                if mode == SidebarMode::Icons {
+                    in_window(app.cx, app.h, |window, _| {
+                        for i in [0usize, 15] {
+                            let icon = window.find(("conn-icon", i)).bounds();
+                            assert_eq!(icon.size.height, px(scale::H_ROW), "icon {i} squeezed");
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// A split pane's head shows the connection beside a short title, and drops it whole, not down
+/// to a lone dot of an ellipsis, when the title takes the room.
+#[gpui_kit::gpui::test]
+fn a_pane_head_shows_the_connection_only_where_it_fits(cx: &mut TestAppContext) {
+    let conns = vec![sqlite("c0", "shop", Env::Local)];
+    let (h, l) = locus(cx, 1300., conns, &["c0"], Some("c0"));
+    let mut app = App { cx, h, l, w: 1300. };
+    let l = app.l.clone();
+    for (title, shown) in [("q".to_string(), true), ("long title ".repeat(20), false)] {
+        in_window(app.cx, app.h, |window, cx| {
+            l.update(cx, |l, cx| {
+                for id in l.space().panes() {
+                    let tab = l.space().tab(&id, cx).unwrap();
+                    tab.update(cx, |t, _| t.title = Some(title.clone()));
+                }
+                if l.space().panes().len() < 2 {
+                    l.perform(Shortcut::SplitRight, false, window, cx);
+                    let id = l.space().focused_tab_id();
+                    let tab = l.space().tab(&id, cx).unwrap();
+                    tab.update(cx, |t, _| t.title = Some(title.clone()));
+                }
+                cx.notify();
+            })
+        });
+        app.draw();
+        in_window(app.cx, app.h, |window, _| {
+            let head = window.find(("pane-head", 0usize)).bounds();
+            let conn = window.find(("pane-conn", 0usize)).bounds();
+            assert_eq!(
+                conn.bottom() <= head.bottom() && conn.size.width >= px(scale::S8) / 2.,
+                shown,
+                "{title}: {conn:?} in {head:?}"
+            );
+        });
+    }
 }

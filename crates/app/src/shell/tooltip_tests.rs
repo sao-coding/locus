@@ -141,3 +141,25 @@ fn a_right_click_in_a_table_leaves_tooltips_alone(cx: &mut TestAppContext) {
     frame(cx, h);
     assert!(plus_shows_its_tooltip(cx, h));
 }
+
+#[gpui_kit::test]
+fn a_long_tooltip_wraps_inside_the_window(cx: &mut TestAppContext) {
+    cx.update(crate::ui::tooltip::watch_menus);
+    let long = "analytics_production_replica_".repeat(8);
+    let conns = vec![sqlite("d1", &long, Env::Prod)];
+    let (h, _) = locus(cx, 720., conns, &["d1"], Some("d1"));
+    in_window(cx, h, |w, cx| {
+        let row = w.find(("conn", 0usize)).bounds().center();
+        w.pointer_move(row, None, cx)
+    });
+    frame(cx, h);
+    cx.executor().advance_clock(Duration::from_millis(600));
+    frame(cx, h);
+    let text = in_window(cx, h, |w, _| w.find("tip-text").bounds());
+    assert!(text.size.width <= px(420.5), "{text:?}");
+    assert!(text.size.height > px(30.), "wrapped: {text:?}");
+    assert!(
+        text.left() >= px(0.) && text.right() <= px(720.),
+        "{text:?}"
+    );
+}

@@ -278,46 +278,62 @@ impl Locus {
             .text_color(if front { t.tx1 } else { t.tx3 })
             .cursor_pointer()
             .hover(|st| st.bg(t.hv).text_color(t.tx))
+            .tooltip(tip(name.clone()))
             .child(conn_dot(dot).id(("tab-group-dot", ix)).test_support())
             .child(
                 div()
                     .id(("tab-group-name", ix))
                     .test_support()
-                    .min_w_0()
+                    // Gives way first, but stays readable as a start of the name.
+                    .min_w(px(scale::S7))
+                    .flex_shrink(100.)
                     .truncate()
                     .font_weight(FontWeight::MEDIUM)
                     .child(name),
             )
             .when(prod, |h| h.child(prod_tag(cx)))
             .child(div().flex_none().text_color(t.tx4).child(n.to_string()))
-            .child(div().flex_1())
-            .when(conn.is_some(), |h| {
-                let c = k.clone();
-                h.child(
-                    div()
-                        .flex_none()
-                        .invisible()
-                        .group_hover(group.clone(), |s| s.visible())
-                        .child(
-                            btn::icon(("tab-group-new", ix), crate::shell::icons::icon("plus"))
-                                .compact()
-                                .tooltip(t!("shell.new_query_here").into_owned())
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    cx.stop_propagation();
-                                    this.new_tab_on(Some(c.clone()), window, cx);
-                                })),
-                        ),
-                )
-            })
+            // One item, at the right end: a narrow row has no room for gaps between them.
             .child(
-                // As wide as the close button of a tab, so the two stand in one column.
                 h_flex()
-                    .id(("tab-group-chevron", ix))
-                    .test_support()
-                    .flex_none()
-                    .w(px(scale::H_COMPACT))
-                    .justify_center()
-                    .child(turn),
+                    .ml_auto()
+                    .min_w_0()
+                    .when(conn.is_some(), |h| {
+                        let c = k.clone();
+                        h.child(
+                            // Next to give way, at the narrowest width with a PROD tag.
+                            div()
+                                .w(px(scale::H_COMPACT))
+                                .min_w_0()
+                                .overflow_hidden()
+                                .invisible()
+                                .group_hover(group.clone(), |s| s.visible())
+                                .child(
+                                    btn::icon(
+                                        ("tab-group-new", ix),
+                                        crate::shell::icons::icon("plus"),
+                                    )
+                                    .compact()
+                                    .tooltip(t!("shell.new_query_here").into_owned())
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            cx.stop_propagation();
+                                            this.new_tab_on(Some(c.clone()), window, cx);
+                                        },
+                                    )),
+                                ),
+                        )
+                    })
+                    .child(
+                        // As wide as the close button of a tab, so the two stand in one column.
+                        h_flex()
+                            .id(("tab-group-chevron", ix))
+                            .test_support()
+                            .flex_none()
+                            .w(px(scale::H_COMPACT))
+                            .justify_center()
+                            .child(turn),
+                    ),
             )
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_tab_group(&k, cx)))
             .into_any_element();
