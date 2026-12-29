@@ -143,6 +143,36 @@ impl Space {
         }
     }
 
+    /// Turns the unpinned tabs around, for the other new tab position: the list then reads
+    /// newest first (or oldest first) all through. Pinned tabs keep their places, and a split
+    /// group moves as one row, its panes left to right as before.
+    pub(crate) fn reverse_tabs(&mut self, cx: &App) {
+        let pinned: Vec<bool> = self.tabs.iter().map(|t| t.read(cx).pinned).collect();
+        let (kept, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.tabs)
+            .into_iter()
+            .zip(&pinned)
+            .partition(|(_, pinned)| **pinned);
+        // One entry for each row of the list: a tab, or the tabs of a split.
+        let mut rows = Vec::new();
+        while !rest.is_empty() {
+            let id = rest[0].0.read(cx).id.clone();
+            let group = self.groups.group_of(&id);
+            let (row, others): (Vec<_>, Vec<_>) = rest.into_iter().partition(|(t, _)| {
+                let other = &t.read(cx).id;
+                *other == id || group.is_some_and(|g| g.panes.contains(other))
+            });
+            rows.push(row);
+            rest = others;
+        }
+        let mut rest = rows.into_iter().rev().flatten();
+        let mut kept = kept.into_iter();
+        self.tabs = pinned
+            .iter()
+            .filter_map(|p| if *p { kept.next() } else { rest.next() })
+            .map(|(t, _)| t)
+            .collect();
+    }
+
     /// Tabs in list order: pinned first, then the rest, each in user order.
     pub(crate) fn ordered(&self, cx: &App) -> Vec<Entity<QueryTab>> {
         let mut v: Vec<_> = self
@@ -238,6 +268,11 @@ pub struct Locus {
     pub(crate) tab_search_text: String,
     /// Sidebar tab list grouped by connection (saved in spaces.json).
     pub(crate) tabs_by_conn: bool,
+    /// The new tab position the tab lists are in: a change of the setting turns them around.
+    pub(crate) tabs_on_top: bool,
+    /// Scroll position of the sidebar's tab list, and whether to bring the tab in front into it.
+    pub(crate) tab_scroll: ScrollHandle,
+    pub(crate) reveal_tab: std::rc::Rc<std::cell::Cell<bool>>,
     /// Folded connection groups of the tab list (connection id, `""` = no connection).
     pub(crate) folded_tab_groups: std::collections::BTreeSet<String>,
     /// Automatic hue (degrees) of the connections without a chosen colour (saved in spaces.json).
@@ -326,6 +361,12 @@ impl Locus {
 
         let mut subs = Vec::new();
         subs.push(cx.observe_window_appearance(window, |_, window, cx| apply_theme(window, cx)));
+        // The button beside "Tabs" and Settings both change it, from any window.
+        subs.push(
+            cx.observe_global::<crate::settings::AppSettings>(|this, cx| {
+                this.follow_new_tab_position(cx)
+            }),
+        );
         // Shortcuts are actions (`keymap`), handled on the root element. They
         // need focus inside it: when the focused element disappears, focus the root.
         subs.push(cx.on_focus_lost(window, |this, window, cx| {
@@ -462,6 +503,10 @@ impl Locus {
             tab_search: None,
             tab_search_text: String::new(),
             tabs_by_conn: file.tabs_by_conn,
+            // The saved order is already in the order of the setting.
+            tabs_on_top: crate::settings::get(cx).new_tabs_on_top(),
+            tab_scroll: ScrollHandle::new(),
+            reveal_tab: Default::default(),
             folded_tab_groups: file.folded_tab_groups.iter().cloned().collect(),
             conn_hues: file.conn_hues.clone(),
             right_panel: file

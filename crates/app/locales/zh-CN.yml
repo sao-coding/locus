@@ -526,8 +526,8 @@ shell:
   switch_body: "切换连接会清除此标签页当前的查询结果，其中还有未应用的修改。要放弃这些修改并切换吗？"
   conn_idle: 空闲 — 点击连接
   conn_retry: 连接失败 — 点击重试
-  new_tabs_bottom: "新标签页放在底部，点击改放顶部"
-  new_tabs_top: "新标签页放在顶部，点击改放底部"
+  new_tabs_bottom: "新标签页放在底部。点击将列表倒序，并改放顶部"
+  new_tabs_top: "新标签页放在顶部。点击将列表倒序，并改放底部"
   no_tab_found: "没有匹配的标签页"
   search_tabs: 搜索标签页
   search_tabs_ph: 搜索标签页或连接名称…

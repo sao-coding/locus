@@ -184,27 +184,28 @@ fn a_new_row_opens_and_a_closed_one_closes(cx: &mut TestAppContext) {
     app.cx
         .update(|cx| crate::ui::theme::set_reduce_motion(false, cx));
     app.settle();
-    let from = app.top_of_tab(&ids[1]);
+    // The switch turned the list around: the last tab is the upper one now.
+    let from = app.top_of_tab(&ids[2]);
     app.act(|l, window, cx| l.new_tab(window, cx));
-    assert_eq!(app.top_of_tab(&ids[1]), from, "the new row starts shut");
+    assert_eq!(app.top_of_tab(&ids[2]), from, "the new row starts shut");
     app.tick(80);
-    between(app.top_of_tab(&ids[1]), from, from + step, "opening");
+    between(app.top_of_tab(&ids[2]), from, from + step, "opening");
     // Closed again before it was open.
-    let midway = app.top_of_tab(&ids[1]);
+    let midway = app.top_of_tab(&ids[2]);
     let new = app
         .tab_ids()
         .into_iter()
         .find(|t| !ids.contains(t))
         .unwrap();
     app.act(|l, window, cx| l.close_tab(&new, window, cx));
-    assert!((app.top_of_tab(&ids[1]) - midway).abs() <= 1.0, "no jump");
+    assert!((app.top_of_tab(&ids[2]) - midway).abs() <= 1.0, "no jump");
     app.settle();
-    assert_eq!(app.top_of_tab(&ids[1]), from);
+    assert_eq!(app.top_of_tab(&ids[2]), from);
     app.assert_still("tab list, after");
 
     app.reduce_motion();
-    app.act(|l, window, cx| l.close_tab(&ids[1], window, cx));
-    assert_eq!(app.top_of_tab(&ids[2]), from, "at once");
+    app.act(|l, window, cx| l.close_tab(&ids[2], window, cx));
+    assert_eq!(app.top_of_tab(&ids[1]), from, "at once");
 }
 
 #[gpui_kit::test]

@@ -526,8 +526,8 @@ shell:
   switch_body: "切換連線會清除這個分頁目前的查詢結果，其中還有未套用的修改。要捨棄這些修改並切換嗎？"
   conn_idle: 閒置 — 點擊連線
   conn_retry: 連線失敗 — 點擊重試
-  new_tabs_bottom: "新分頁放在底部，點一下改放頂部"
-  new_tabs_top: "新分頁放在頂部，點一下改放底部"
+  new_tabs_bottom: "新分頁放在底部。點一下反轉清單順序，並改放頂部"
+  new_tabs_top: "新分頁放在頂部。點一下反轉清單順序，並改放底部"
   no_tab_found: "沒有符合的分頁"
   search_tabs: 搜尋分頁
   search_tabs_ph: 搜尋分頁或連線名稱…

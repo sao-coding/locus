@@ -133,6 +133,42 @@ impl Render for TabDrag {
 }
 
 impl Locus {
+    /// Put in the row of the tab in front: when asked to (the list has just turned around),
+    /// scrolls the list so that the row is in view.
+    fn reveal_marker(&self) -> impl IntoElement + use<> {
+        let (scroll, reveal) = (self.tab_scroll.clone(), self.reveal_tab.clone());
+        canvas(
+            move |row, window, _| {
+                if !reveal.replace(false) {
+                    return;
+                }
+                let view = scroll.bounds();
+                // The focused row has a border, which an absolute child does not cover.
+                let row = row.dilate(px(1.));
+                let by = if row.top() < view.top() {
+                    view.top() - row.top()
+                } else {
+                    (view.bottom() - row.bottom()).min(px(0.))
+                };
+                if by != px(0.) {
+                    let at = scroll.offset();
+                    scroll.set_offset(point(at.x, at.y + by));
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full()
+    }
+
+    /// After the rows: a tab in front without a row (pinned, folded away) leaves nothing
+    /// to scroll to later.
+    pub(crate) fn reveal_done(&self) -> impl IntoElement + use<> {
+        let reveal = self.reveal_tab.clone();
+        canvas(move |_, _, _| reveal.set(false), |_, _, _, _| {}).absolute()
+    }
+
     pub(crate) fn render_tab_row(
         &self,
         i: usize,
@@ -204,6 +240,7 @@ impl Locus {
             can_split: !drag.page,
         };
         row = self.droppable(row.on_drag(drag, TabDrag::ghost), drops, cx);
+        row = row.when(focused, |r| r.child(self.reveal_marker()));
         // The glyph says what the tab is, its colour which connection it is on, unless the
         // header above and the line below it do.
         let under_head = grouped && !collapsed;
@@ -452,6 +489,7 @@ impl Locus {
             .when(filled, |r| r.bg(t.on).border_1().border_color(t.hv))
             .when(!filled, |r| r.hover(|s| s.bg(t.hv)))
             .tooltip(tip(t!("split2.row_tip").into_owned()))
+            .when(filled, |r| r.child(self.reveal_marker()))
             .on_click(cx.listener(move |this, _, window, cx| this.show_tab(&f1, window, cx)))
             .child(
                 h_flex()
@@ -672,6 +710,7 @@ impl Locus {
                         }
                     })
                     .tooltip(tip(format!("{title}\n{}", t!("split2.drag_out"))))
+                    .when(focused, |r| r.child(self.reveal_marker()))
                     .on_drag(drag, TabDrag::ghost)
                     .child(
                         div()

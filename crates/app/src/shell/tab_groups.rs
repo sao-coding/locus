@@ -12,15 +12,21 @@ const GROUP_LINE: f32 = 2.0;
 /// How far the tabs of a group are set in: their icons stand under the name in the header.
 const GROUP_INDENT: f32 = GROUP_DOT + scale::S4;
 
-/// Order of the connection groups: the Space's connections in their sidebar
-/// order, then connections from other Spaces as the tabs meet them, and tabs
-/// without a connection (`""`) last.
-pub(crate) fn group_order(keys: &[String], space_conns: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = space_conns
-        .iter()
-        .filter(|c| keys.contains(c))
-        .cloned()
-        .collect();
+/// Order of the connection groups: the Space's connections in their sidebar order, then
+/// connections that are not (or no longer) in the Space in the order of `all` connections,
+/// so that no group moves when tabs open or the list turns around. Tabs without a
+/// connection (`""`) come last.
+pub(crate) fn group_order<'a>(
+    keys: &[String],
+    space_conns: &'a [String],
+    all: impl Iterator<Item = &'a String>,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for c in space_conns.iter().chain(all) {
+        if keys.contains(c) && !out.contains(c) {
+            out.push(c.clone());
+        }
+    }
     for k in keys {
         if !k.is_empty() && !out.contains(k) {
             out.push(k.clone());
@@ -107,7 +113,7 @@ impl Locus {
             return out;
         }
         let keys: Vec<String> = rows.iter().map(|(k, _)| k.clone()).collect();
-        for key in group_order(&keys, &s.connections) {
+        for key in group_order(&keys, &s.connections, self.conns.iter().map(|c| &c.id)) {
             for (_, tabs) in rows.iter().filter(|(k, _)| *k == key) {
                 out.extend(tabs.iter().map(|t| (Some(key.clone()), t.clone())));
             }
@@ -335,15 +341,16 @@ mod tests {
 
     #[test]
     fn space_order_first_then_others_then_none() {
-        let keys = v(&["b", "", "x", "a", "b"]);
+        let keys = v(&["b", "", "y", "x", "a", "b"]);
+        let all = v(&["x", "b", "y"]);
         assert_eq!(
-            group_order(&keys, &v(&["a", "b", "c"])),
-            v(&["a", "b", "x", ""])
+            group_order(&keys, &v(&["a", "b", "c"]), all.iter()),
+            v(&["a", "b", "x", "y", ""])
         );
     }
 
     #[test]
     fn no_tabs_no_groups() {
-        assert!(group_order(&[], &v(&["a"])).is_empty());
+        assert!(group_order(&[], &v(&["a"]), [].into_iter()).is_empty());
     }
 }

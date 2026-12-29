@@ -526,8 +526,8 @@ shell:
   switch_body: "Switching the connection clears the result of this tab, which has changes that were not applied yet. Discard them and switch?"
   conn_idle: Not connected — click to connect
   conn_retry: Connection failed — click to retry
-  new_tabs_bottom: "New tabs go to the bottom. Click for the top."
-  new_tabs_top: "New tabs go to the top. Click for the bottom."
+  new_tabs_bottom: "New tabs go to the bottom. Click to reverse the list and add them at the top."
+  new_tabs_top: "New tabs go to the top. Click to reverse the list and add them at the bottom."
   no_tab_found: "No matching tabs"
   search_tabs: Search tabs
   search_tabs_ph: Search by tab or connection name…
