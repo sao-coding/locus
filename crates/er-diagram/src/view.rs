@@ -441,7 +441,7 @@ impl ErDiagram {
             shared: None,
             density: Density::Full,
             flipped: BTreeSet::new(),
-            edge_style: EdgeStyle::Bezier,
+            edge_style: EdgeStyle::default(),
             minimap: true,
             mm: Cell::new(None),
             search: None,

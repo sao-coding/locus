@@ -625,7 +625,7 @@ fn view_items(mut menu: PopupMenu, weak: &WeakEntity<QueryTab>, view: ViewState)
     menu = menu
         .separator()
         .item(crate::ui::menu::head(t!("erv3.edge_style").to_string()));
-    for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
+    for opt in [EdgeStyle::Smooth, EdgeStyle::Bezier] {
         let weak = weak.clone();
         menu = menu.item(
             crate::ui::menu::new(edge_label(opt))
