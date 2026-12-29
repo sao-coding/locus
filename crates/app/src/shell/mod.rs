@@ -37,6 +37,8 @@ pub(crate) mod titlebar;
 mod toggle_tests;
 pub(crate) mod toolbar;
 #[cfg(test)]
+mod tooltip_tests;
+#[cfg(test)]
 pub(crate) mod ui_inspect;
 #[cfg(test)]
 pub(crate) mod ui_tests;

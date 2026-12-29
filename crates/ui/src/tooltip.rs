@@ -1,47 +1,66 @@
 //! Tooltips that stay away while a menu is open, so one never lies on top of a menu:
-//! [`tip`] and [`Tip`] wrap gpui-component's tooltip; [`watch_menus`] counts the open menus.
+//! [`tip`] and [`Tip`] wrap gpui-component's tooltip; [`watch_menus`] keeps track of the menus.
 use crate::menu::PopupMenu;
 use crate::scale::R_SURFACE;
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::menu::PopupMenu as KitMenu;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    AnyView, App, AppContext as _, Context, IntoElement, Render, SharedString, Styled as _, Window,
-    div, px,
+    AnyView, App, AppContext as _, Context, Global, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Styled as _, WeakEntity, Window, div, px,
 };
 
-/// Menus open right now (`PopupMenu` entities alive); see [`watch_menus`].
-static OPEN_MENUS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// The menus made so far that still exist; see [`watch_menus`].
+#[derive(Default)]
+struct Menus {
+    own: Vec<WeakEntity<PopupMenu>>,
+    kit: Vec<WeakEntity<KitMenu>>,
+}
 
-/// Counts open menus (Locus's own and the kit's, e.g. a text input's) so that tooltips can
-/// stay away while one is open.
+impl Global for Menus {}
+
+/// Keeps track of the menus (Locus's own and the kit's, e.g. a text input's) so that tooltips
+/// can stay away while one is open.
 pub fn watch_menus(cx: &mut App) {
-    use std::sync::atomic::Ordering::Relaxed;
     cx.observe_new(|_: &mut PopupMenu, _, cx| {
-        OPEN_MENUS.fetch_add(1, Relaxed);
-        cx.on_release(|_, _| {
-            OPEN_MENUS.fetch_sub(1, Relaxed);
-        })
-        .detach();
+        let menu = cx.weak_entity();
+        let menus = &mut cx.default_global::<Menus>().own;
+        menus.retain(|m| m.is_upgradable());
+        menus.push(menu);
     })
     .detach();
-    cx.observe_new(|_: &mut gpui_kit::component::menu::PopupMenu, _, cx| {
-        OPEN_MENUS.fetch_add(1, Relaxed);
-        cx.on_release(|_, _| {
-            OPEN_MENUS.fetch_sub(1, Relaxed);
-        })
-        .detach();
+    cx.observe_new(|_: &mut KitMenu, _, cx| {
+        let menu = cx.weak_entity();
+        let menus = &mut cx.default_global::<Menus>().kit;
+        menus.retain(|m| m.is_upgradable());
+        menus.push(menu);
     })
     .detach();
+}
+
+/// Whether a menu is open. A menu is dropped when it closes, so one that exists is open, except
+/// an empty one: that is never shown (the kit's table makes one at every right click).
+fn menu_open(cx: &App) -> bool {
+    cx.try_global::<Menus>().is_some_and(|menus| {
+        let mut own = menus.own.iter().filter_map(|m| m.upgrade());
+        let mut kit = menus.kit.iter().filter_map(|m| m.upgrade());
+        own.any(|m| !m.read(cx).is_empty()) || kit.any(|m| !m.read(cx).is_empty())
+    })
 }
 
 /// A tooltip that draws nothing while a menu is open, so it never lies on top of one.
 struct Quiet(AnyView);
 
 impl Render for Quiet {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        if OPEN_MENUS.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if menu_open(cx) {
             div().into_any_element()
         } else {
-            self.0.clone().into_any_element()
+            div()
+                .id("tip")
+                .test_support()
+                .child(self.0.clone())
+                .into_any_element()
         }
     }
 }
