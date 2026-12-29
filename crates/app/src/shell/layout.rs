@@ -195,6 +195,30 @@ impl Locus {
         cx.notify();
     }
 
+    /// Shows tab `id` to the right of tab `target`, in the split `target` is in or a new one.
+    pub(crate) fn split_with(
+        &mut self,
+        id: &str,
+        target: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let s = self.space();
+        let together = s
+            .groups
+            .group_of(target)
+            .is_some_and(|g| g.panes.iter().any(|p| p == id));
+        if id == target || together || self.is_page(id, cx) || self.is_page(target, cx) {
+            return;
+        }
+        // Next to its new neighbour in the list too: a split is listed where its first tab is.
+        if !s.groups.is_full(target) {
+            self.move_tab(id, target, true, cx);
+        }
+        self.show_tab(target, window, cx);
+        self.split(Some(id.to_string()), SplitAxis::Row, false, window, cx);
+    }
+
     pub(crate) fn close_pane(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.space().panes().len() < 2 {
             return;
@@ -356,16 +380,17 @@ impl Locus {
         let drag = TabDrag {
             id: tab_id.to_string(),
             title: title.clone().into(),
-            conn: conn.as_ref().map(|c| c.name.clone().into()),
             marker,
             conn_id: conn.as_ref().map(|c| c.id.clone()),
             free: s.groups.group_of(tab_id).is_some(),
+            page: self.is_page(tab_id, cx),
+            grab: Default::default(),
         };
         h_flex()
             .id(("pane-head", ix))
             .group(SharedString::from(format!("pane-head-{ix}")))
             .cursor_grab()
-            .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
+            .on_drag(drag, TabDrag::ghost)
             .flex_none()
             .h(px(scale::H_ROW))
             .pl(px(scale::S4))

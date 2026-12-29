@@ -485,7 +485,6 @@ shell:
   no_tab_found: "沒有符合的分頁"
   search_tabs: 搜尋分頁
   search_tabs_ph: 搜尋分頁或連線名稱…
-  split_group: "分割 · %{n} 格"
   unsaved: 未儲存
   state_ok: 已連線
   state_ok_ms: "已連線 · %{ms} ms"
@@ -988,6 +987,7 @@ split2:
   close_group: 關閉整組分頁
   remove: 移出分割
   drag_out: 拖出此列即可移出分割
+  drop_here: 分割
   full_title: "已達 %{n} 格上限"
   full_body: "一組分割最多 %{n} 格，再多每格的編輯器與結果都會太小，也容易在錯的格子按下執行。"
   full_ask: "「%{name}」要怎麼放？"
