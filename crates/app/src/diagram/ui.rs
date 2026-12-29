@@ -93,7 +93,7 @@ impl Locus {
                 .absolute()
                 .size_full(),
             )
-            .child(self.sidebar_toggle(cx))
+            .children(self.sidebar_toggle(cx))
             .child(crumb)
             .child(tools)
             .test_support()
@@ -159,8 +159,8 @@ impl Locus {
                 )
                 .child(chevron());
         }
-        // A pop-out window has the name in its title bar.
-        if self.viewer {
+        // A page window has the name in its title bar.
+        if self.page_window {
             return crumb.when(!narrow, |c| {
                 c.child(
                     bar_text(scope, TX_SM, cx)
@@ -239,10 +239,8 @@ impl Locus {
             })
             .when(fold, |h| h.child(self.diagram_more_button(tab, tiny)))
             .child(sep())
-            .when(self.can_pop_out(tab, cx), |h| {
-                h.child(self.pop_out_button(cx)).child(sep())
-            })
-            .when(!self.viewer, |h| {
+            .when_some(self.window_button(tab, cx), |h, b| h.child(b).child(sep()))
+            .when(!self.page_window, |h| {
                 h.child(
                     btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
                         .selected(self.right_panel.is_some())
@@ -572,13 +570,14 @@ impl Locus {
                     .into_owned(),
                 ),
             )
-            .child(
+            // A page window shows no Space.
+            .children((!self.page_window).then(|| {
                 h_flex()
                     .gap(px(S3))
                     .items_center()
                     .child(div().size(px(6.)).rounded_full().bg(s.accent(cx)))
-                    .child(s.name.clone()),
-            )
+                    .child(s.name.clone())
+            }))
             .into_any_element()
     }
 }

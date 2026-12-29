@@ -1,5 +1,5 @@
 //! Title bar (40 px): logo, Space chip, room to drag the window, the search button in the
-//! window's middle and the caption buttons. A pop-out window shows its tab's name instead of
+//! window's middle and the caption buttons. A page window shows its tab's name instead of
 //! the chip and the search.
 use super::*;
 use gpui_kit::Decorations;
@@ -128,8 +128,8 @@ impl Locus {
             .child(crate::shell::icons::mark(16.))
             .test_support();
         let drag = self.drag_area(window, cx).child(logo);
-        let drag = if self.viewer {
-            // A pop-out window shows one table or diagram, not a Space.
+        let drag = if self.page_window {
+            // A page window shows one page, not a Space.
             let name = self.active_tab(cx).read(cx).display_title(cx);
             drag.child(
                 div()
@@ -159,7 +159,7 @@ impl Locus {
             .pl(px(left))
             .items_center()
             .child(drag)
-            .when(!self.viewer, |bar| {
+            .when(!self.page_window, |bar| {
                 // Over the whole bar, so that it is centred on the window.
                 bar.child(
                     div()
@@ -425,13 +425,13 @@ impl Locus {
 impl Locus {
     /// Show / hide the sidebar (Ctrl+B). Lives in each page header and stays put, so the
     /// same button that hides the sidebar brings it back.
-    pub(crate) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.viewer {
-            // A pop-out window has no sidebar to bring back.
-            return div().into_any_element();
+    pub(crate) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.page_window {
+            // A page window has no sidebar to bring back.
+            return None;
         }
         let on = self.sidebar != SidebarMode::Hidden;
-        btn::icon("toggle-sidebar", crate::shell::icons::icon("sidebar"))
+        let button = btn::icon("toggle-sidebar", crate::shell::icons::icon("sidebar"))
             .selected(on)
             .tooltip(keymap::with_key(
                 t!("shell.toggle_sidebar"),
@@ -445,8 +445,8 @@ impl Locus {
                     SidebarMode::Hidden
                 };
                 this.set_sidebar_mode(m, cx);
-            }))
-            .into_any_element()
+            }));
+        Some(button.into_any_element())
     }
 }
 

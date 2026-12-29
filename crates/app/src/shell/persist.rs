@@ -39,7 +39,8 @@ impl Locus {
     }
 
     pub fn schedule_save(&mut self, cx: &mut Context<Self>) {
-        if !self.saves_spaces() {
+        // A page window keeps its text for the main one to save.
+        if !self.page_window && !self.saves_spaces() {
             return;
         }
         self.save_task = Some(cx.spawn(async move |this, cx| {
@@ -52,10 +53,16 @@ impl Locus {
 
     pub(crate) fn save_now(&mut self, cx: &mut Context<Self>) {
         self.save_task = None;
+        if self.page_window {
+            self.keep_page_text(cx);
+            return;
+        }
         if !self.saves_spaces() {
             return;
         }
-        let saved = self.snapshot(cx).save();
+        let mut file = self.snapshot(cx);
+        crate::shell::windows::add_drafts(&mut file, cx);
+        let saved = file.save();
         if let Err(e) = &saved {
             log::warn!("spaces.json could not be saved: {e}");
             crate::shell::toast::show_once(

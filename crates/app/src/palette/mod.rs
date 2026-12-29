@@ -488,7 +488,14 @@ impl Locus {
         );
         recent.extend(history.iter().take(3).cloned());
         items.extend(tabs);
-        items.extend(self.space_items(cx));
+        // A page window has no Spaces, and no use for the main window's commands.
+        if self.page_window {
+            let not_here = |i: &PalItem| matches!(i.target, Target::Command(s) if crate::shell::windows::main_only(s));
+            items.retain(|i| !not_here(i));
+            recent.retain(|i| !not_here(i));
+        } else {
+            items.extend(self.space_items(cx));
+        }
         items.extend(objects);
         items.extend(history);
         items.extend(conns);

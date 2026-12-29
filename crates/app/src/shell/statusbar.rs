@@ -110,7 +110,8 @@ impl Locus {
                 h.children(self.git_status_item(cx))
                     .children(self.update_hint(col, cx))
             })
-            .child(
+            // A page window shows no Space.
+            .children((!self.page_window).then(|| {
                 h_flex()
                     .id("status-space")
                     .test_support()
@@ -124,8 +125,8 @@ impl Locus {
                         } else {
                             h.tooltip(tip(space))
                         }
-                    }),
-            )
+                    })
+            }))
             .into_any_element()
     }
 

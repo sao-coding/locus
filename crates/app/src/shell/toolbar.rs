@@ -108,6 +108,13 @@ impl Tool {
 }
 
 impl Locus {
+    /// Whether this header has a button for `cmd`: Explain needs a plan, and a page window has
+    /// no use for what only the main window has.
+    pub(crate) fn offers(&self, cmd: Shortcut, can_explain: bool) -> bool {
+        (cmd != Shortcut::Explain || can_explain)
+            && !(self.page_window && crate::shell::windows::main_only(cmd))
+    }
+
     /// The chosen buttons, those beyond `room` in a menu. Explain also needs an engine with
     /// plans. A header without room for the transaction mode (`tx_menu`: whether it is
     /// manual) offers it in that menu too.
@@ -119,7 +126,7 @@ impl Locus {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut tools = chosen(crate::settings::get(cx));
-        tools.retain(|t| t.cmd != Shortcut::Explain || can_explain);
+        tools.retain(|t| self.offers(t.cmd, can_explain));
         let rest = match tools.len() > room {
             // The menu's button takes a place too.
             true => tools.split_off(room.saturating_sub(1)),

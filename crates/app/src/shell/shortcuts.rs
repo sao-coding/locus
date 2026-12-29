@@ -139,18 +139,8 @@ impl Locus {
             self.git.update(cx, |g, cx| g.commit(window, cx));
             return true;
         }
-        // A pop-out window has no sidebar to toggle; Ctrl+W closes the window (it is the only tab).
-        if self.viewer {
-            match s {
-                Shortcut::ToggleSidebar | Shortcut::IconSidebar | Shortcut::FindSpace => {
-                    return false;
-                }
-                Shortcut::CloseTab => {
-                    self.close_window(window, cx);
-                    return true;
-                }
-                _ => {}
-            }
+        if self.page_window && crate::shell::windows::main_only(s) {
+            return false;
         }
         let tab = self.active_tab(cx);
         // History / Settings pages have no editor, results or file.
@@ -219,7 +209,7 @@ impl Locus {
                 }
             }
             Shortcut::NewTab => self.new_tab(window, cx),
-            Shortcut::NewWindow => self.new_window(window, cx),
+            Shortcut::NewWindow => self.pop_out_active(window, cx),
             Shortcut::CloseTab => {
                 let id = tab.read(cx).id.clone();
                 self.close_tab(&id, window, cx);

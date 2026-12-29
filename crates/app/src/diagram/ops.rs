@@ -60,6 +60,11 @@ impl Locus {
             self.show_tab(&id, window, cx);
             return;
         }
+        if self.page_window {
+            return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                m.open_diagram_scope(conn_id, schema, scope, window, cx)
+            });
+        }
         let data = self.diagram_tab_data(conn_id, schema, scope, cx);
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
@@ -201,6 +206,11 @@ impl Locus {
             });
         let Some((ix, tab)) = target else {
             if let Some(conn_id) = conn {
+                if self.page_window {
+                    return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                        m.open_sql_draft(conn_id, sql, window, cx)
+                    });
+                }
                 let mut data = self.blank_tab(Some(conn_id), cx);
                 data.sql = sql;
                 let tab = self.make_tab(&data, window, cx);
@@ -258,6 +268,12 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.page_window {
+            let conn = self.active_tab(cx).read(cx).conn_id.clone();
+            return self.in_main(conn, cx, move |m, window, cx| {
+                m.show_in_schema(table, window, cx)
+            });
+        }
         self.set_right_panel(Some(RightPanel::Schema), cx);
         self.schema_search
             .update(cx, |s, cx| s.set_value(table, window, cx));
@@ -351,31 +367,58 @@ impl Locus {
                     cx,
                 ),
                 Ok(ddl) => {
-                    let of = Some((conn_id.clone(), schema, kind, name.clone()));
-                    let open = this.space().tabs.iter().find(|t| t.read(cx).ddl_of == of);
-                    if let Some(tab) = open.cloned() {
-                        let id = tab.update(cx, |t, cx| {
-                            t.set_readonly_text(ddl, window, cx);
-                            t.id.clone()
-                        });
-                        return this.show_tab(&id, window, cx);
-                    }
-                    let mut data = this.blank_tab(Some(conn_id.clone()), cx);
-                    data.sql = ddl;
-                    data.title = Some(t!("objects.ddl_title", name = name.clone()).into_owned());
-                    let tab = this.make_tab(&data, window, cx);
-                    let state = tab.read(cx).editor.read(cx).state.clone();
-                    state.update(cx, |s, cx| s.set_readonly(true, cx));
-                    tab.update(cx, |t, _| t.ddl_of = of);
-                    let s = this.space_mut();
-                    s.add_tab(tab, cx);
-                    s.show_alone(&data.id, cx);
-                    this.sync_space_conns(this.active_space, cx);
-                    this.schedule_save(cx);
-                    cx.notify();
+                    let of = (conn_id.clone(), schema, kind, name.clone());
+                    this.add_ddl_tab(of, ddl, window, cx);
                 }
             });
         })
         .detach();
+    }
+
+    /// The read-only tab holding the CREATE text of an object. A page window reads the text with
+    /// its own connection and hands the tab to the main window.
+    fn add_ddl_tab(
+        &mut self,
+        of: (
+            String,
+            String,
+            locus_core::connection::db::DbObjectKind,
+            String,
+        ),
+        ddl: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.page_window {
+            return self.in_main(Some(of.0.clone()), cx, move |m, window, cx| {
+                m.add_ddl_tab(of, ddl, window, cx)
+            });
+        }
+        let found = Some(of.clone());
+        let open = self
+            .space()
+            .tabs
+            .iter()
+            .find(|t| t.read(cx).ddl_of == found);
+        if let Some(tab) = open.cloned() {
+            let id = tab.update(cx, |t, cx| {
+                t.set_readonly_text(ddl, window, cx);
+                t.id.clone()
+            });
+            return self.show_tab(&id, window, cx);
+        }
+        let mut data = self.blank_tab(Some(of.0.clone()), cx);
+        data.sql = ddl;
+        data.title = Some(t!("objects.ddl_title", name = of.3.clone()).into_owned());
+        let tab = self.make_tab(&data, window, cx);
+        let state = tab.read(cx).editor.read(cx).state.clone();
+        state.update(cx, |s, cx| s.set_readonly(true, cx));
+        tab.update(cx, |t, _| t.ddl_of = found);
+        let s = self.space_mut();
+        s.add_tab(tab, cx);
+        s.show_alone(&data.id, cx);
+        self.sync_space_conns(self.active_space, cx);
+        self.schedule_save(cx);
+        cx.notify();
     }
 }

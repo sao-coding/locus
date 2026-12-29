@@ -351,15 +351,28 @@ impl Locus {
         // Open Manual transactions: Commit / Rollback / Cancel first.
         let open = self.open_tx_tabs(None, cx);
         if !open.is_empty() {
-            let then: crate::prod::Cont = std::rc::Rc::new(|_, window, _| window.remove_window());
+            let then: crate::prod::Cont =
+                std::rc::Rc::new(|wb, window, cx| wb.close_window(window, cx));
             self.confirm_end_tx(open, then, window, cx);
             return false;
+        }
+        // A page window's staged edits go with it: ask first.
+        if self.page_window && !self.discard_ok {
+            let tab = self.active_tab(cx);
+            let then: crate::prod::Cont = std::rc::Rc::new(|wb, window, cx| {
+                wb.discard_ok = true;
+                wb.close_window(window, cx)
+            });
+            if self.confirm_lose(&tab, window, cx, then) {
+                return false;
+            }
         }
         // Closing the last window: stop the MCP server (its running queries are cancelled).
         if cx.windows().len() <= 1 {
             self.mcp.update(cx, |m, _| m.shutdown());
         }
         if !self.any_busy(cx) {
+            self.leaving(cx);
             return true;
         }
         // Cancel first and close when every Finished arrived, so each KILL
@@ -375,6 +388,7 @@ impl Locus {
             t.update(cx, |t, cx| t.cancel(cx));
         }
         if !self.any_busy(cx) {
+            self.leaving(cx);
             return true;
         }
         cx.spawn_in(window, async move |this, cx| {
@@ -389,6 +403,11 @@ impl Locus {
                     break;
                 }
             }
+            // Page windows may have handed their tabs back while this one waited.
+            let _ = this.update(cx, |this, cx| {
+                this.leaving(cx);
+                this.save_now(cx);
+            });
             let _ = cx.update(|window, _| window.remove_window());
         })
         .detach();

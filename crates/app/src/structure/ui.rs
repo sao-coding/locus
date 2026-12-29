@@ -1778,7 +1778,7 @@ impl Locus {
         crate::shell::header::header_bar()
             .border_color(t.ln)
             .text_size(text_rem(TX_SM))
-            .child(self.sidebar_toggle(cx))
+            .children(self.sidebar_toggle(cx))
             .child(crumb)
             .child(
                 btn::icon("st-refresh", crate::shell::icons::icon("refresh"))
@@ -1787,6 +1787,11 @@ impl Locus {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.request_refresh_structure(tab2.clone(), window, cx)
                     })),
+            )
+            .children(
+                self.page_window
+                    .then(|| self.window_button(&tab, cx))
+                    .flatten(),
             )
             .test_support()
             .into_any_element()

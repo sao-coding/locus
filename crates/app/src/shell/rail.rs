@@ -5,6 +5,9 @@ use crate::panels::PANELS;
 
 impl Locus {
     pub(crate) fn set_right_panel(&mut self, p: Option<RightPanel>, cx: &mut Context<Self>) {
+        if self.page_window {
+            return self.in_main(None, cx, move |m, _, cx| m.set_right_panel(p, cx));
+        }
         self.right_panel = p;
         self.schedule_save(cx);
         cx.notify();

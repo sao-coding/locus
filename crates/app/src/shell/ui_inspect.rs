@@ -1418,7 +1418,7 @@ mod tests {
     }
 
     /// The real tab right-click menu (the same builder every tab surface uses) has the same
-    /// geometry: short labels, so the menu is exactly the minimum width.
+    /// geometry. "Open this page in a new window" is its longest label and sets the width.
     #[gpui_kit::test]
     fn tab_menu_rows_are_28_px(cx: &mut TestAppContext) {
         let (_, view) = locus(
@@ -1438,9 +1438,8 @@ mod tests {
             assert_menu_geometry(w, "tab menu");
             let width = f32::from(panel(w).size.width);
             assert!(
-                near(width, m::MIN_W, 0.5),
-                "tab menu width {width} px, want {}",
-                m::MIN_W
+                (m::MIN_W..=330.).contains(&width),
+                "tab menu width {width} px"
             );
         });
     }

@@ -34,6 +34,11 @@ impl Locus {
                 }
             }
         }
+        if self.page_window {
+            return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                m.open_activity(conn_id, window, cx)
+            });
+        }
         let mut data = self.blank_tab(Some(conn_id), cx);
         data.page = Some(TabPage::Activity);
         data.title = Some(t!("act.tab_title", name = conn.name).into_owned());

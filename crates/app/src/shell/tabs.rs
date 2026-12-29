@@ -34,6 +34,11 @@ impl Locus {
             );
             return;
         }
+        if self.page_window {
+            return self.in_main(conn.clone(), cx, move |m, window, cx| {
+                m.new_tab_on(conn, window, cx)
+            });
+        }
         let data = self.blank_tab(conn, cx);
         let tab = self.make_tab(&data, window, cx);
         let s = self.space_mut();
@@ -69,6 +74,11 @@ impl Locus {
             self.space_mut().show_alone(&id, cx);
             cx.notify();
             return;
+        }
+        if self.page_window {
+            return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                m.open_table_view(conn_id, schema, table, window, cx)
+            });
         }
         if let Some(tab) = self.add_table_view(conn_id, schema, table, window, cx) {
             let sql = tab.read(cx).table_sql();
@@ -126,6 +136,11 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.page_window {
+            return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                m.open_query_with(conn_id, sql, values, window, cx)
+            });
+        }
         let mut data = self.blank_tab(Some(conn_id), cx);
         data.sql = sql.clone();
         let tab = self.make_tab(&data, window, cx);
@@ -188,6 +203,11 @@ impl Locus {
         let Some(tab) = self.spaces[si].tab(id, cx) else {
             return;
         };
+        // What a page window showed is gone (its connection was deleted): so is the window.
+        if self.page_window {
+            self.left = true;
+            return window.remove_window();
+        }
         // Cancel first; dropping the tab then drops its query handle.
         tab.update(cx, |t, cx| t.cancel(cx));
         let listed = |this: &Self, cx: &App| -> Vec<String> {
@@ -322,6 +342,10 @@ impl Locus {
         let Some(tab) = self.space().tab(id, cx) else {
             return;
         };
+        // A page window is its one tab.
+        if self.page_window {
+            return self.close_window(window, cx);
+        }
         if tab.read(cx).tx.needs_prompt() {
             let id = id.to_string();
             let then: crate::prod::Cont =

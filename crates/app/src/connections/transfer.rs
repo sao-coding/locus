@@ -14,6 +14,13 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Spaces and connections are managed in the main window.
+        if self.page_window {
+            let ev = ev.clone();
+            return self.in_main(None, cx, move |m, window, cx| {
+                m.on_manage_event(&ev, window, cx)
+            });
+        }
         match ev {
             ManageEvent::EditSpace(id) => {
                 if let Some(i) = self.spaces.iter().position(|s| &s.id == id) {

@@ -204,7 +204,7 @@ impl Locus {
         let col = self.space().accent(cx);
         let prod = conn.as_ref().is_some_and(|c| c.env == Env::Prod);
         // The title shows here only while the sidebar, which names the tab, is hidden.
-        let show_title = !self.viewer && self.sidebar == SidebarMode::Hidden;
+        let show_title = !self.page_window && self.sidebar == SidebarMode::Hidden;
 
         // Run split button (Stop while a query runs or is paused).
         let can_run = conn.is_some() && !is_diagram;
@@ -224,10 +224,10 @@ impl Locus {
         };
         let tools = toolbar::chosen(crate::settings::get(cx))
             .into_iter()
-            .filter(|t| t.cmd != Shortcut::Explain || can_explain)
+            .filter(|t| self.offers(t.cmd, can_explain))
             .count();
         let parts = HeadParts {
-            toggle: !self.viewer,
+            toggle: !self.page_window,
             conn_name: size(&conn.as_ref().map_or_else(
                 || t!("toolbar.pick_connection").into_owned(),
                 |c| short_label(&c.name, 28),
@@ -261,8 +261,8 @@ impl Locus {
             },
             split: !busy && !is_table_view,
             tools,
-            pop_out: self.can_pop_out(&tab, cx),
-            panel: !self.viewer,
+            pop_out: self.page_window || is_table_view || is_diagram,
+            panel: !self.page_window,
         };
         let (fold, room) = parts.fit(self.card_head_w.get());
 
@@ -338,7 +338,7 @@ impl Locus {
                 .absolute()
                 .size_full(),
             )
-            .when(!self.viewer, |h| h.child(self.sidebar_toggle(cx)))
+            .children(self.sidebar_toggle(cx))
             .child(picker)
             .children(title)
             .children(chip)
@@ -704,10 +704,8 @@ impl Locus {
             .child(run)
             .children(tools)
             .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.ln2))
-            .when(self.can_pop_out(tab, cx), |h| {
-                h.child(self.pop_out_button(cx))
-            })
-            .when(!self.viewer, |h| {
+            .children(self.window_button(tab, cx))
+            .when(!self.page_window, |h| {
                 h.child(
                     btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
                         .selected(self.right_panel.is_some())

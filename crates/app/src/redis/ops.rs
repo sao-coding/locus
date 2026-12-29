@@ -102,6 +102,11 @@ impl Locus {
             }
             return;
         }
+        if self.page_window {
+            return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                m.open_redis(conn_id, spec, window, cx)
+            });
+        }
         let spec = match spec {
             Spec::Key { db, key } => Spec::Browser { db, key: Some(key) },
             s => s,
@@ -295,7 +300,7 @@ impl Locus {
             .unwrap_or_default();
         crate::shell::header::header_bar()
             .border_color(t.ln)
-            .child(self.sidebar_toggle(cx))
+            .children(self.sidebar_toggle(cx))
             .child(
                 crate::shell::style::kind_icon(crate::shell::theme::TabKind::Table)
                     .size(px(14.))
