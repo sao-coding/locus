@@ -758,3 +758,34 @@ async fn an_open_session_follows_the_read_only_lock() {
     assert_eq!(scalar(&s, &count).await, "1");
     ok(&d, &format!("DROP TABLE {table}")).await;
 }
+
+/// The server ends a session with an open transaction (idle timeout, restart): COMMIT and
+/// ROLLBACK must say that the connection is gone, or the tab keeps asking for an answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_terminated_session_reports_a_lost_connection() {
+    let d = live!();
+    let s = d.session().await.unwrap();
+    ok(&s, "BEGIN").await;
+    let pid = s.session_id();
+    ok(&d, &format!("SELECT pg_terminate_backend({pid})")).await;
+    for sql in ["ROLLBACK", "COMMIT", "SELECT 1"] {
+        let g = run(&s, sql).await;
+        assert!(
+            matches!(&g.outcome, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+            "{sql}: {:?}",
+            g.outcome
+        );
+    }
+    // Ended while a statement runs on it.
+    let s = d.session().await.unwrap();
+    let pid = s.session_id();
+    let mut h = s.query("SELECT pg_sleep(30)".into(), opts());
+    started(&mut h).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    ok(&d, &format!("SELECT pg_terminate_backend({pid})")).await;
+    let o = drain(&mut h).await;
+    assert!(
+        matches!(&o, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+        "{o:?}"
+    );
+}

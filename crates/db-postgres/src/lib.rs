@@ -38,6 +38,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot, watch};
+use tokio_postgres::error::Severity;
 use tokio_postgres::tls::MakeTlsConnect;
 use tokio_postgres::types::{IsNull, ToSql, Type, to_sql_checked};
 use tokio_postgres::{CancelToken, Client, Config, SimpleQueryMessage};
@@ -173,6 +174,12 @@ fn err_text(e: &tokio_postgres::Error) -> String {
     }
 }
 
+/// The connection ended: closed by either side, or the socket failed.
+fn is_lost(e: &tokio_postgres::Error) -> bool {
+    use std::error::Error as _;
+    e.is_closed() || e.source().is_some_and(|s| s.is::<std::io::Error>())
+}
+
 fn map_error(e: &tokio_postgres::Error, connecting: bool) -> DbError {
     if let Some(d) = e.as_db_error() {
         let state = d.code().code();
@@ -184,6 +191,9 @@ fn map_error(e: &tokio_postgres::Error, connecting: bool) -> DbError {
             }
         } else if state == "57014" && d.message().contains("statement timeout") {
             ErrorKind::Timeout
+        } else if matches!(d.parsed_severity(), Some(Severity::Fatal | Severity::Panic)) {
+            // The server ends the session after such an error (shutdown, idle timeout, pg_terminate_backend).
+            ErrorKind::Connect
         } else {
             ErrorKind::Query
         };
@@ -199,7 +209,7 @@ fn map_error(e: &tokio_postgres::Error, connecting: bool) -> DbError {
             || lower.contains("schannel"))
     {
         ErrorKind::Tls
-    } else if connecting {
+    } else if connecting || is_lost(e) {
         ErrorKind::Connect
     } else {
         ErrorKind::Internal

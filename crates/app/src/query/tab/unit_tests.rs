@@ -596,3 +596,63 @@ fn run_takes_everything_unless_something_is_selected(cx: &mut TestAppContext) {
     assert_eq!(picked(20..28, RunMode::Current), ("SELECT 3".into(), 1));
     assert_eq!(picked(20..28, RunMode::Script), (SQL.into(), 3));
 }
+
+/// A pinned session whose every statement fails with this kind.
+struct Broken(ErrorKind);
+
+impl Driver for Broken {
+    fn kind(&self) -> &'static str {
+        "broken"
+    }
+    fn query(&self, _: String, _: QueryOptions) -> QueryHandle {
+        finished(Outcome::Failed(DbError::new(self.0, "connection closed")))
+    }
+    fn kill_session(&self, _: u64) -> QueryHandle {
+        finished(Outcome::Done { rows: 0 })
+    }
+}
+
+/// Closing the window with a transaction on a dead connection: one answer in the prompt is
+/// enough, whatever kind of error the driver gives.
+#[test]
+fn a_dead_transaction_never_blocks_closing() {
+    for (kind, button, closes) in [
+        (ErrorKind::Internal, "tx-rollback", true),
+        (ErrorKind::Connect, "tx-rollback", true),
+        // The changes are lost: said once, the next close asks nothing.
+        (ErrorKind::Connect, "tx-commit", false),
+    ] {
+        let mut cx = TestAppContext::single();
+        let cx = &mut cx;
+        let conn = sqlite("d1", "demo", Env::Dev);
+        let (h, view) = locus(cx, 1300., vec![conn], &["d1"], Some("d1"));
+        let tab = cx.update(|cx| view.read(cx).active_tab(cx));
+        cx.update(|cx| {
+            tab.update(cx, |t, cx| {
+                t.set_tx_mode(locus_core::query::txn::TxMode::Manual, cx);
+                t.txn.session = Some(locus_core::query::txn::TxSession {
+                    driver: Arc::new(Broken(kind)),
+                    engine: DbKind::Postgres,
+                    conn_id: "d1".into(),
+                });
+                t.tx.began(Instant::now());
+            })
+        });
+        let close = |cx: &mut TestAppContext| {
+            let v = view.clone();
+            in_window(cx, h, move |w, cx| {
+                v.update(cx, |v, cx| v.should_close(w, cx))
+            })
+        };
+        assert!(!close(cx), "asks first");
+        frame(cx, h);
+        in_window(cx, h, |w, cx| w.click(button, cx));
+        cx.run_until_parked();
+        assert!(!cx.update(|cx| tab.read(cx).tx.needs_prompt()), "{button}");
+        assert_eq!(cx.windows().is_empty(), closes, "{kind:?} {button}");
+        if !closes {
+            assert!(close(cx), "nothing left to ask");
+        }
+        cx.quit();
+    }
+}
