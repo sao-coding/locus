@@ -594,7 +594,7 @@ fn the_menu_names_the_password_only_where_there_can_be_one(cx: &mut TestAppConte
         windows_auth: true,
         ..server("c1", DbKind::SqlServer)
     };
-    assert_eq!(can_have_password(&windows), !cfg!(windows));
+    assert!(!can_have_password(&windows));
 }
 
 #[gpui_kit::test]
