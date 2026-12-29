@@ -518,7 +518,7 @@ shell:
   search: 搜尋…
   search_tip: 搜尋與指令
   toggle_sidebar: 顯示 / 收合側欄
-  no_conns: 此 Space 沒有連線 — 新增…
+  no_conns: "沒有連線，按此新增…"
   new_query: 新增查詢
   new_query_here: 在此連線新增查詢
   conn_options: 連線選項

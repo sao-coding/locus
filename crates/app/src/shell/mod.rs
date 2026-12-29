@@ -280,6 +280,7 @@ pub struct Locus {
     pub(crate) tabs_on_top: bool,
     /// Scroll position of the sidebar's tab list, and whether to bring the tab in front into it.
     pub(crate) tab_scroll: ScrollHandle,
+    pub(crate) conn_scroll: ScrollHandle,
     pub(crate) reveal_tab: std::rc::Rc<std::cell::Cell<bool>>,
     /// Folded connection groups of the tab list (connection id, `""` = no connection).
     pub(crate) folded_tab_groups: std::collections::BTreeSet<String>,
@@ -515,6 +516,7 @@ impl Locus {
             // The saved order is already in the order of the setting.
             tabs_on_top: crate::settings::get(cx).new_tabs_on_top(),
             tab_scroll: ScrollHandle::new(),
+            conn_scroll: ScrollHandle::new(),
             reveal_tab: Default::default(),
             folded_tab_groups: file.folded_tab_groups.iter().cloned().collect(),
             conn_hues: file.conn_hues.clone(),

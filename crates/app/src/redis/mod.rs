@@ -327,29 +327,38 @@ pub fn prompt(
             ok.clone(),
             states.iter().map(|s| s.2.clone()).collect::<Vec<_>>(),
         );
-        dialog.title(title.clone()).w(px(W_DLG_M)).child(
-            body.child(
-                h_flex()
-                    .items_center()
-                    .gap(px(S4))
-                    .child(div().flex_1())
-                    .child(
-                        btn::secondary("redis-prompt-cancel")
-                            .label(t!("common.cancel").to_string())
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        btn::primary("redis-prompt-ok")
-                            .label(ok_label.clone())
-                            .on_click(move |_, window, cx| {
-                                let values: Vec<String> =
-                                    fields.iter().map(|f| f.value(cx)).collect();
-                                window.close_dialog(cx);
-                                ok(values, window, cx);
-                            }),
-                    ),
-            ),
-        )
+        let submit = move |window: &mut Window, cx: &mut App| {
+            let values: Vec<String> = fields.iter().map(|f| f.value(cx)).collect();
+            window.close_dialog(cx);
+            ok(values, window, cx);
+        };
+        let enter = submit.clone();
+        dialog
+            .title(title.clone())
+            .w(px(W_DLG_M))
+            // Enter in a one-line field; a text area keeps it for new lines.
+            .on_ok(move |_, window, cx| {
+                enter(window, cx);
+                false
+            })
+            .child(
+                body.child(
+                    h_flex()
+                        .items_center()
+                        .gap(px(S4))
+                        .child(div().flex_1())
+                        .child(
+                            btn::secondary("redis-prompt-cancel")
+                                .label(t!("common.cancel").to_string())
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(
+                            btn::primary("redis-prompt-ok")
+                                .label(ok_label.clone())
+                                .on_click(move |_, window, cx| submit(window, cx)),
+                        ),
+                ),
+            )
     });
     // After the dialog, which takes the focus as it opens.
     if let Some(first) = first {

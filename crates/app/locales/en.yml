@@ -518,7 +518,7 @@ shell:
   search: Search…
   search_tip: Search and commands
   toggle_sidebar: Show / hide the sidebar
-  no_conns: No connections in this Space — add one…
+  no_conns: "No connections. Add one…"
   new_query: New query
   new_query_here: New query on this connection
   conn_options: Connection options

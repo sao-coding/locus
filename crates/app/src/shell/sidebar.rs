@@ -8,7 +8,7 @@ use crate::ui::{input, motion};
 use locus_core::connection::store::Env;
 
 /// Tallest the connection list gets before it scrolls.
-const CONNS_MAX_H: f32 = 200.0;
+const CONNS_MAX_H: f32 = 6.5 * (scale::H_ROW + scale::S1);
 
 impl Locus {
     pub(crate) fn render_sidebar(&self, mode: SidebarMode, cx: &mut Context<Self>) -> AnyElement {
@@ -199,7 +199,10 @@ impl Locus {
             )
             .child(div().flex_1())
             .child(add_conn);
-        let mut conns = v_flex().id("conn-list").flex_none().overflow_y_scroll();
+        let mut conns = v_flex()
+            .id("conn-list")
+            .overflow_y_scroll()
+            .track_scroll(&self.conn_scroll);
         if members.is_empty() {
             conns = conns.child(
                 h_flex()
@@ -212,7 +215,12 @@ impl Locus {
                     .text_color(t.tx3)
                     .cursor_pointer()
                     .hover(|st| st.bg(t.hv))
-                    .child(t!("shell.no_conns").into_owned())
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(t!("shell.no_conns").into_owned()),
+                    )
                     .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx))),
             );
         }
@@ -222,9 +230,14 @@ impl Locus {
         // Opens and shuts by about the height of its rows; fully open has only the limit, and
         // fully shut draws nothing.
         let rows = (members.len().max(1) as f32 * scale::H_ROW).min(CONNS_MAX_H);
+        let scroll = self.conn_scroll.clone();
         let conns = motion::eased("conns-open", self.conns_open, motion::NORMAL, move |v| {
             let max = if v < 1.0 { rows * v } else { CONNS_MAX_H };
-            div().children((v > 0.0).then(|| conns.max_h(px(max)).opacity(v)))
+            div()
+                .flex_none()
+                .relative()
+                .children((v > 0.0).then(|| conns.max_h(px(max)).opacity(v)))
+                .vertical_scrollbar(&scroll)
         });
         (conn_head, conns)
     }

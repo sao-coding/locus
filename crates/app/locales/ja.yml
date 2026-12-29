@@ -518,7 +518,7 @@ shell:
   search: 検索…
   search_tip: 検索とコマンド
   toggle_sidebar: サイドバーの表示 / 非表示
-  no_conns: このスペースに接続がありません — 追加…
+  no_conns: "接続なし：追加…"
   new_query: 新しいクエリ
   new_query_here: この接続で新しいクエリ
   conn_options: 接続のオプション

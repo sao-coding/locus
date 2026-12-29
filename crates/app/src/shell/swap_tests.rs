@@ -498,6 +498,55 @@ fn renaming_a_tab_can_be_typed_at_once(cx: &mut TestAppContext) {
     assert!(title.is_some_and(|t| t.contains("XY")), "not typed into");
 }
 
+/// Enter confirms from a one-line field; in a text area it starts a new line.
+#[gpui_kit::test]
+fn enter_confirms_a_prompt_unless_it_is_typed_into_a_text_area(cx: &mut TestAppContext) {
+    let app = App::open(cx, 1300.);
+    for multiline in [false, true] {
+        let got = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let sent = got.clone();
+        in_window(app.cx, app.h, |window, cx| {
+            let field = crate::redis::Field {
+                label: "Value".into(),
+                value: "a".into(),
+                multiline,
+            };
+            let ok = std::rc::Rc::new(
+                move |v: Vec<String>, _: &mut gpui_kit::Window, _: &mut gpui_kit::App| {
+                    *sent.borrow_mut() = Some(v)
+                },
+            );
+            crate::redis::prompt(window, cx, "T".into(), vec![field], "OK".into(), ok);
+        });
+        app.cx.run_until_parked();
+        crate::shell::ui_tests::frame(app.cx, app.h);
+        in_window(app.cx, app.h, |w, cx| w.press("enter", cx));
+        app.cx.run_until_parked();
+        let open = in_window(app.cx, app.h, |w, cx| {
+            use gpui_kit::component::WindowExt as _;
+            w.has_active_dialog(cx)
+        });
+        assert_eq!((got.borrow().is_some(), open), (!multiline, multiline));
+    }
+}
+
+#[gpui_kit::test]
+fn a_long_connection_list_shows_that_it_goes_on(cx: &mut TestAppContext) {
+    let conns: Vec<_> = (0..16)
+        .map(|i| sqlite(&format!("c{i}"), "db", Env::Dev))
+        .collect();
+    let ids: Vec<String> = (0..16).map(|i| format!("c{i}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let (h, _) = crate::shell::ui_tests::locus(cx, 1300., conns, &ids, None);
+    crate::shell::ui_tests::frame(cx, h);
+    in_window(cx, h, |w, _| {
+        let at = |i: usize| w.find(("conn", i)).bounds();
+        let list = at(0).top() + px(6.5 * (scale::H_ROW + scale::S1));
+        let cut = at(6);
+        assert!(cut.top() < list && cut.bottom() > list, "{cut:?} {list:?}");
+    });
+}
+
 #[gpui_kit::test]
 fn a_redis_page_has_the_same_two_ends(cx: &mut TestAppContext) {
     let mut c = sqlite("r1", "cache", Env::Dev);

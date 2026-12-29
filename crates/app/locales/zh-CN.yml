@@ -518,7 +518,7 @@ shell:
   search: 搜索…
   search_tip: 搜索与命令
   toggle_sidebar: 显示 / 收起侧边栏
-  no_conns: 此空间没有连接 — 新建…
+  no_conns: "没有连接，点此新建…"
   new_query: 新建查询
   new_query_here: 在此连接新建查询
   conn_options: 连接选项
