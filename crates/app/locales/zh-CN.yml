@@ -250,41 +250,34 @@ conn:
   auth_sql: SQL Server 登录
   auth_windows: Windows 账户
   auth_windows_note: 使用运行 Locus 的 Windows 账户登录，不需要用户名和密码，也不会存储。
-  user: 用户名
-  password: 密码
+  user: "用户"
+  password: "密码"
   store_windows: Windows 凭据管理器
   store_linux: Linux 密钥环
   password_note: 密码只存放在 %{store}，不会写入文件。
   password_note_keep: 已保存的密码保留在 %{store}；留空即沿用。
-  database: 默认数据库（选填）
-  kind: 数据库类型
-  service: 服务名（Service name，例如 ORCLPDB1）
-  program: 程序名称（选填）
+  database: "数据库"
+  service: "服务名"
+  program: "程序名称"
   program_note: "作为此连接上报的程序名称（v$session.program）发送。当服务器只允许特定客户端程序时，请填入 Oracle 登录触发器允许的名称，例如 sqlplus.exe。"
-  tls: 加密（TLS）
-  tls_required: 必须加密（校验服务器证书）
-  tls_unverified: 加密但不校验证书
+  tls_required: "必须加密"
+  tls_unverified: "不校验证书"
   tls_unverified_warning: "连接会加密，但不会校验服务器的证书。只适合在你信任的网络上连接使用自签名证书的服务器：能拦截连接的人可以冒充服务器。"
-  tls_disabled: 禁用（明文）
   tls_legacy_certs: 接受序号为负数的证书
   tls_legacy_certs_note: "内网的 SQL Server 有些证书序号为负数，驱动程序默认会拒绝。只有在你信任的网络上连接这类服务器时才开启。"
   tls_warning: "TLS 已禁用。用户名、密码和读取的每一条数据都会以明文在网络上传输，路径上的任何人都能读取。"
   test: 测试连接
   engine: 数据库
-  url_placeholder: 粘贴连接 URL（mysql://、postgresql://、oracle://）即可自动填入
   url_filled: 已从 URL 填入。请确认各字段，再测试或保存。
   url_invalid: 这不是可识别的连接 URL。
-  page_general: 常规
-  page_tls: 加密
+  page_tls: "加密 TLS"
   page_appearance: 外观
-  database_pg: 数据库（选填；默认为与用户名同名的数据库）
   tls_oracle_note: Oracle 连接通过内置的 sidecar；网络加密请在服务器端配置。
   color: 强调色
   custom_color: 自定义
   icon: 图标
   icon_search: 搜索图标
   icon_initials: 缩写
-  preview: 预览
   preview_name: 新连接
   testing: 连接中…
   test_ok: "连接成功：服务器 %{version}，%{time}。"
@@ -297,6 +290,45 @@ conn:
   err_host: 请输入主机。
   err_port: 请输入 1 到 65535 之间的端口。
   err_user: 请输入用户名。
+  name_hint: "例如：订单数据库"
+  host_port: "主机 : 端口"
+  service_hint: "例如 ORCLPDB1"
+  optional: "选填"
+  database_pg_hint: "选填；默认为与用户名同名的数据库"
+  choose_kind: "选择类型"
+  change_title: "更换类型"
+  change: "更换"
+  back_to_form: "回到表单"
+  search_placeholder: "搜索类型或现有连接，或粘贴连接 URL"
+  step1_hint: "↑↓ 选择 · Enter 继续 · 粘贴 URL 直接填好"
+  cat_all: "全部"
+  cat_relational: "关系型"
+  cat_analytics: "分析与数仓"
+  cat_keyvalue: "键值与缓存"
+  cat_document: "文档与其他"
+  cat_file: "文件"
+  cat_cloud: "云服务"
+  types: "数据库类型"
+  recent: "最近用过"
+  recent_first: "最近用过的排在前面"
+  existing: "现有连接"
+  existing_hint: "点一下加入这个空间，不必再填"
+  url_group: "连接 URL"
+  url_create: "用这个 URL 建立 %{engine} 连接"
+  url_supported: "支持：%{schemes}"
+  clear: "清除"
+  clear_search: "清除搜索"
+  none_found: "找不到“%{query}”"
+  none_hint: "换个名称试试，或直接粘贴连接 URL。"
+  switched: "已换成 %{engine}，保留了名称和环境。"
+  switched_server: "已换成 %{engine}，保留了名称、环境、主机、用户、密码和 SSH。"
+  switched_port: "端口改为 %{port}。"
+  no_file: "尚未选择文件"
+  prod_tag: "生产 · 默认只读"
+  "on": "开启"
+  "off": "关闭"
+  tls_required_note: "加密连接，并校验服务器证书。"
+  test_failed: "连接失败，原因在上方"
 lang:
   label: 语言
   en: English
@@ -1012,17 +1044,11 @@ t2:
 
 t4:
   env_help: "告诉程序这个数据库要多小心对待，并在侧边栏的连接上显示标记。只有“生产”会改变你能做的事。"
-  env_desc_local: "你自己的电脑或可随意丢弃的数据库。更改会立即执行。"
-  env_desc_dev: "多人共用的开发数据库。更改会立即执行；也可以在设置中改成执行前先确认。"
-  env_desc_staging: "上线前用来测试的副本。更改会立即执行，写入前请先确认连接。"
-  env_desc_team: "同事也在使用的数据库。更改会立即执行并影响所有人，请小心。"
-  env_desc_prod: "生产数据。默认只读：要写入或修改表必须先解锁（输入连接名称），每次更改都会记录。"
   menu_move_space: "移到空间"
   menu_new_here: "在此新建查询"
   menu_edit: "编辑连接…"
   menu_delete: "删除连接"
   menu_split: "拆分"
-  existing: "使用已有连接"
   find_placeholder: "查找"
   replace_placeholder: "替换为"
   find_case: "区分大小写"
@@ -1124,7 +1150,7 @@ sqlite:
   ro_no_pk_rowid: "表 %{table} 没有主键。选中 rowid 即可编辑数据行：SELECT rowid, * FROM %{table}。"
 
 ssh:
-  page: SSH
+  page: "SSH 通道"
   enable: 通过 SSH 隧道连接
   note: "许多服务器只能通过跳板机访问。此时上方的数据库主机与端口是从跳板机那一侧解析的。"
   host: SSH 主机
@@ -1267,7 +1293,7 @@ txn:
   setting_idle: 空闲事务警告
   setting_idle_note: "手动事务空闲这么久时提醒，所有连接都适用。"
 redis:
-  db_index: DB 编号 (0-15)
+  db_index: "DB 编号"
   err_db: DB 编号必须是 0 到 15 的数字。
   err_connect: 无法连接
   err_command: 已连接，但服务器拒绝了检查命令
@@ -1717,8 +1743,7 @@ mcp:
   access_rw: "读写"
   edit: "编辑"
   no_conns: "还没有 SQL 连接。"
-  form_page: "MCP"
-  form_label: "MCP 权限"
+  form_page: "AI 访问"
   form_help: "连上 MCP 服务器（设置 › MCP）的 AI 工具可以在这个连接上做什么。"
   default_mark: "%{label}（默认）"
   form_off: "MCP 客户端看不到这个连接。"

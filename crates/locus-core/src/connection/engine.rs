@@ -20,11 +20,66 @@ pub enum DatabaseField {
     RedisIndex,
 }
 
+/// A group of engines in the new-connection dialog; groups without one are not shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    Relational,
+    Analytics,
+    KeyValue,
+    Document,
+    File,
+    Cloud,
+}
+
+impl Category {
+    /// In the order the dialog lists them.
+    pub const ALL: [Category; 6] = [
+        Category::Relational,
+        Category::Analytics,
+        Category::KeyValue,
+        Category::Document,
+        Category::File,
+        Category::Cloud,
+    ];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Category::Relational => "conn.cat_relational",
+            Category::Analytics => "conn.cat_analytics",
+            Category::KeyValue => "conn.cat_keyvalue",
+            Category::Document => "conn.cat_document",
+            Category::File => "conn.cat_file",
+            Category::Cloud => "conn.cat_cloud",
+        }
+    }
+}
+
+/// How well a search term fits a name and its other names, lower is better:
+/// 0 the name starts with it, 1 a word of them does, 2 it is somewhere inside.
+pub fn search_rank(name: &str, aliases: &[&str], term: &str) -> Option<u8> {
+    let term = term.trim().to_lowercase();
+    let name = name.to_lowercase();
+    if name.starts_with(&term) {
+        return Some(0);
+    }
+    let all = format!("{name} {}", aliases.join(" ").to_lowercase());
+    if all
+        .split(|c: char| c.is_whitespace() || c == '/')
+        .any(|w| w.starts_with(&term))
+    {
+        return Some(1);
+    }
+    all.contains(&term).then_some(2)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct EngineSpec {
     pub kind: DbKind,
     pub id: &'static str,
     pub label: &'static str,
+    pub category: Category,
+    /// Other words the engine is searched by.
+    pub aliases: &'static [&'static str],
     pub version_label: &'static str,
     pub badge_letter: &'static str,
     pub badge_hue: f32,
@@ -106,6 +161,8 @@ const SPECS: [EngineSpec; 6] = [
         kind: DbKind::Mysql,
         id: "mysql",
         label: "MySQL / MariaDB",
+        category: Category::Relational,
+        aliases: &["mariadb"],
         version_label: "MySQL",
         badge_letter: "M",
         badge_hue: 0.55,
@@ -145,6 +202,8 @@ const SPECS: [EngineSpec; 6] = [
         kind: DbKind::Postgres,
         id: "postgres",
         label: "PostgreSQL",
+        category: Category::Relational,
+        aliases: &["pg", "postgresql", "postgres"],
         version_label: "PostgreSQL",
         badge_letter: "P",
         badge_hue: 0.62,
@@ -155,7 +214,7 @@ const SPECS: [EngineSpec; 6] = [
         database_field: DatabaseField::PostgresDatabase,
         database_is_default_schema: false,
         default_port: 5432,
-        url_schemes: &["postgres", "postgresql"],
+        url_schemes: &["postgresql", "postgres"],
         tls_url_scheme: None,
         uses_host_port: true,
         uses_file_path: false,
@@ -184,6 +243,8 @@ const SPECS: [EngineSpec; 6] = [
         kind: DbKind::Oracle,
         id: "oracle",
         label: "Oracle",
+        category: Category::Relational,
+        aliases: &[],
         version_label: "Oracle",
         badge_letter: "O",
         badge_hue: 0.02,
@@ -223,6 +284,8 @@ const SPECS: [EngineSpec; 6] = [
         kind: DbKind::SqlServer,
         id: "sqlserver",
         label: "SQL Server",
+        category: Category::Relational,
+        aliases: &["mssql", "microsoft"],
         version_label: "SQL Server",
         badge_letter: "S",
         badge_hue: 0.0,
@@ -262,6 +325,8 @@ const SPECS: [EngineSpec; 6] = [
         kind: DbKind::Sqlite,
         id: "sqlite",
         label: "SQLite",
+        category: Category::File,
+        aliases: &["db", "file"],
         version_label: "SQLite",
         badge_letter: "S",
         badge_hue: 0.58,
@@ -301,6 +366,8 @@ const SPECS: [EngineSpec; 6] = [
         kind: DbKind::Redis,
         id: "redis",
         label: "Redis",
+        category: Category::KeyValue,
+        aliases: &["rediss"],
         version_label: "Redis",
         badge_letter: "R",
         badge_hue: 0.0,
@@ -352,6 +419,16 @@ pub fn specs() -> &'static [EngineSpec] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_ranks_the_start_of_the_name_first() {
+        assert_eq!(search_rank("PostgreSQL", &["pg"], "post"), Some(0));
+        assert_eq!(search_rank("SQL Server", &["mssql"], "ser"), Some(1));
+        assert_eq!(search_rank("PostgreSQL", &["pg"], "PG"), Some(1));
+        assert_eq!(search_rank("MySQL / MariaDB", &[], "maria"), Some(1));
+        assert_eq!(search_rank("PostgreSQL", &["pg"], "gres"), Some(2));
+        assert_eq!(search_rank("Redis", &[], "xyz"), None);
+    }
 
     #[test]
     fn descriptor_table_covers_every_engine_and_preserves_connection_facts() {

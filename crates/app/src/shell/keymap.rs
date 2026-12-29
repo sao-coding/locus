@@ -242,6 +242,7 @@ impl Global for ShellKeys {}
 /// `gpui_kit::init` (at the same context depth, later bindings win). Returns the
 /// problems with the user's file (logged here; the caller shows a toast).
 pub(crate) fn init(cx: &mut App) -> Vec<String> {
+    crate::connections::form::bind_keys(cx);
     apply(&read_file().unwrap_or_default(), cx)
 }
 

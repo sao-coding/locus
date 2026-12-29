@@ -222,7 +222,7 @@ impl Locus {
                             if c.is_some() {
                                 this.open_form(c, window, cx);
                                 if let Some(f) = this.form.clone() {
-                                    f.update(cx, |f, cx| f.show_mcp_page(cx));
+                                    f.update(cx, |f, cx| f.show_mcp(cx));
                                 }
                             }
                         }

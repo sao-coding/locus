@@ -242,41 +242,34 @@ conn:
   auth_sql: SQL Server ログイン
   auth_windows: Windows アカウント
   auth_windows_note: Locus を実行している Windows アカウントでサインインします。ユーザー名とパスワードは不要で、保存もされません。
-  user: ユーザー名
-  password: パスワード
+  user: "ユーザー"
+  password: "パスワード"
   store_windows: Windows 資格情報マネージャー
   store_linux: Linux のキーリング
   password_note: パスワードは %{store}に保存され、ファイルには保存されません。
   password_note_keep: 保存済みのパスワードは %{store}に残ります。変更しない場合は空のままにしてください。
-  database: デフォルトのデータベース（任意）
-  kind: データベースの種類
-  service: サービス名（例：ORCLPDB1）
-  program: プログラム名（任意）
+  database: "データベース"
+  service: "サービス名"
+  program: "プログラム名"
   program_note: "この接続が報告するプログラム名（v$session.program）として送信します。サーバーが特定のクライアントプログラムのみ許可している場合に、Oracle のログオントリガーが許可する名前（sqlplus.exe など）を設定してください。"
-  tls: 暗号化 (TLS)
-  tls_required: 必須（サーバー証明書を検証する）
-  tls_unverified: 証明書を検証せずに暗号化する
+  tls_required: "必須"
+  tls_unverified: "検証しない"
   tls_unverified_warning: "接続は暗号化されますが、サーバーの証明書は検証されません。信頼できるネットワーク上の自己署名証明書のサーバーにのみ使用してください。通信を傍受できる人がサーバーになりすませます。"
-  tls_disabled: 無効（平文）
   tls_legacy_certs: シリアル番号が負の証明書を受け入れる
   tls_legacy_certs_note: "プライベートネットワーク上の一部の SQL Server の証明書にはシリアル番号が負のものがあり、ドライバーは既定で拒否します。信頼できるネットワーク上のそのようなサーバーにのみオンにしてください。"
   tls_warning: "TLS がオフです。ユーザー名、パスワード、読み取るすべての行が平文でネットワークを流れ、経路上の誰でも読み取れます。"
   test: 接続をテスト
   engine: データベース
-  url_placeholder: 接続 URL (mysql://、postgresql://、oracle://) を貼り付けると項目が入力されます
   url_filled: URL から入力しました。項目を確認して、テストまたは保存してください。
   url_invalid: このアプリが理解できる接続 URL ではありません。
-  page_general: 一般
-  page_tls: 暗号化
+  page_tls: "TLS"
   page_appearance: 外観
-  database_pg: データベース（任意。既定 = ユーザーのデータベース）
   tls_oracle_note: Oracle 接続は同梱のサイドカー経由で行われます。ネットワークのネイティブ暗号化はサーバー側で設定します。
   color: アクセントカラー
   custom_color: カスタム
   icon: アイコン
   icon_search: アイコンを検索
   icon_initials: イニシャル
-  preview: プレビュー
   preview_name: 新しい接続
   testing: 接続中…
   test_ok: "接続しました：サーバー %{version}、%{time}。"
@@ -297,6 +290,45 @@ conn:
   dbeaver_unsupported: "Locus ではサポートされていません：%{names}。"
   dbeaver_no_creds: "DBeaver に保存されたユーザー名とパスワードを読み取れませんでした（マスターパスワードが設定されている可能性があります）。各接続を編集して入力してください。"
   dbeaver_failed: "DBeaver の接続を読み取れませんでした：%{msg}"
+  name_hint: "例：受注データベース"
+  host_port: "ホスト : ポート"
+  service_hint: "例：ORCLPDB1"
+  optional: "任意"
+  database_pg_hint: "任意。既定 = ユーザーのデータベース"
+  choose_kind: "種類を選択"
+  change_title: "種類を変更"
+  change: "変更"
+  back_to_form: "フォームに戻る"
+  search_placeholder: "種類や接続を検索、または URL を貼り付け"
+  step1_hint: "↑↓ 選択 · Enter 次へ · URL を貼ると自動入力"
+  cat_all: "すべて"
+  cat_relational: "リレーショナル"
+  cat_analytics: "分析"
+  cat_keyvalue: "キーバリュー"
+  cat_document: "ドキュメント他"
+  cat_file: "ファイル"
+  cat_cloud: "クラウド"
+  types: "データベースの種類"
+  recent: "最近使った種類"
+  recent_first: "最近使った順"
+  existing: "既存の接続"
+  existing_hint: "クリックでこのスペースに追加"
+  url_group: "接続 URL"
+  url_create: "この URL で %{engine} の接続を作成"
+  url_supported: "対応：%{schemes}"
+  clear: "消去"
+  clear_search: "検索を消去"
+  none_found: "「%{query}」は見つかりません"
+  none_hint: "別の名前にするか、接続 URL を貼り付けてください。"
+  switched: "%{engine} に変更しました。名前と環境は保持しています。"
+  switched_server: "%{engine} に変更しました。名前、環境、ホスト、ユーザー、パスワード、SSH は保持しています。"
+  switched_port: "ポートは %{port} になりました。"
+  no_file: "ファイル未選択"
+  prod_tag: "本番 · 既定で読み取り専用"
+  "on": "オン"
+  "off": "オフ"
+  tls_required_note: "接続を暗号化し、サーバー証明書を検証します。"
+  test_failed: "接続に失敗しました（上を参照）"
 lang:
   label: 言語
   en: English
@@ -1011,17 +1043,11 @@ t2:
 
 t4:
   env_help: "このデータベースにどのくらい慎重に対応するかをアプリに伝えます。サイドバーの接続にもバッジが付きます。できることが変わるのは本番だけです。"
-  env_desc_local: "自分のマシンや使い捨てのデータベース。変更はすぐに実行されます。"
-  env_desc_dev: "共有の開発用データベース。変更はすぐに実行されます。設定で事前の確認を求めることもできます。"
-  env_desc_staging: "リリース前のテストに使うコピー。変更はすぐに実行されるので、書き込む前に接続を確認してください。"
-  env_desc_team: "同僚も使うデータベース。変更はすぐに実行され、全員に影響するので注意してください。"
-  env_desc_prod: "実運用のデータ。既定は読み取り専用です。書き込みやテーブルの変更には先にロック解除（接続名の入力）が必要で、すべての変更が記録されます。"
   menu_move_space: "スペースへ移動"
   menu_new_here: "ここで新しいクエリ"
   menu_edit: "接続を編集…"
   menu_delete: "接続を削除"
   menu_split: "分割"
-  existing: "既存の接続を使う"
   find_placeholder: "検索"
   replace_placeholder: "置換後の文字列"
   find_case: "大文字と小文字を区別"
@@ -1123,7 +1149,7 @@ sqlite:
   ro_no_pk_rowid: "テーブル %{table} に主キーがありません。行を編集するには rowid を選択してください：SELECT rowid, * FROM %{table}。"
 
 ssh:
-  page: SSH
+  page: "SSH トンネル"
   enable: SSH トンネル経由で接続
   note: "多くのサーバーは踏み台ホスト経由でしか到達できません。その場合、上のデータベースのホストとポートは踏み台ホストから見たものとして扱われます。"
   host: SSH ホスト
@@ -1266,7 +1292,7 @@ txn:
   setting_idle: アイドルトランザクションの警告
   setting_idle_note: "すべての接続が対象です。手動トランザクションがこの時間使われないと知らせます。"
 redis:
-  db_index: DB インデックス (0-15)
+  db_index: "DB 番号"
   err_db: DB インデックスは 0 から 15 の数値にしてください。
   err_connect: 接続できませんでした
   err_command: 接続しましたが、サーバーがチェックを拒否しました
@@ -1716,8 +1742,7 @@ mcp:
   access_rw: "読み書き"
   edit: "編集"
   no_conns: "SQL 接続はまだありません。"
-  form_page: "MCP"
-  form_label: "MCP アクセス"
+  form_page: "AI アクセス"
   form_help: "MCP サーバー（設定 › MCP）に接続した AI ツールが、この接続で行えること。"
   default_mark: "%{label}（デフォルト）"
   form_off: "MCP クライアントからは見えません。"

@@ -250,41 +250,34 @@ conn:
   auth_sql: SQL Server login
   auth_windows: Windows account
   auth_windows_note: Signs in as the Windows account that runs Locus. No user name or password is needed or stored.
-  user: User name
-  password: Password
+  user: "User"
+  password: "Password"
   store_windows: Windows Credential Manager
   store_linux: the system keyring
   password_note: The password is stored in %{store}, never in a file.
   password_note_keep: The saved password stays in %{store}. Leave the field empty to keep it.
-  database: Default database (optional)
-  kind: Database type
-  service: Service name (e.g. ORCLPDB1)
-  program: Program name (optional)
+  database: "Database"
+  service: "Service name"
+  program: "Program name"
   program_note: "Sent as the program this connection reports (v$session.program). Set it to a name your Oracle logon trigger admits, such as sqlplus.exe, when the server allows only certain client programs."
-  tls: Encryption (TLS)
-  tls_required: Required (verify the server certificate)
-  tls_unverified: Encrypt without verifying the certificate
+  tls_required: "Required"
+  tls_unverified: "Don't verify"
   tls_unverified_warning: "The connection is encrypted, but the server's certificate is not checked. Use this only for servers with a self-signed certificate on a network you trust: someone who can intercept the connection could pose as the server."
-  tls_disabled: Disabled (plain text)
   tls_legacy_certs: Accept certificates with a negative serial number
   tls_legacy_certs_note: "Some SQL Server certificates on private networks have a negative serial number, which the driver rejects by default. Turn this on only for such a server on a network you trust."
   tls_warning: "TLS is off. The user name, the password and every row you read travel over the network in plain text, readable by anyone on the path."
   test: Test connection
   engine: Database
-  url_placeholder: Paste a connection URL (mysql://, postgresql://, oracle://) to fill the fields
-  url_filled: Filled from the URL. Check the fields, then Test or Save.
+  url_filled: "Filled from the URL. Check the fields, then Test or Save."
   url_invalid: Not a connection URL this app understands.
-  page_general: General
-  page_tls: Encryption
+  page_tls: "TLS"
   page_appearance: Appearance
-  database_pg: Database (optional; default = the user's database)
   tls_oracle_note: Oracle connections go through the bundled sidecar; native network encryption is configured on the server.
   color: Accent colour
   custom_color: Custom
   icon: Icon
   icon_search: Search icons
   icon_initials: Initials
-  preview: Preview
   preview_name: New connection
   testing: Connecting…
   test_ok: "Connected: server %{version}, %{time}."
@@ -297,6 +290,45 @@ conn:
   err_host: Enter a host.
   err_port: Enter a port between 1 and 65535.
   err_user: Enter a user name.
+  name_hint: "e.g. Orders database"
+  host_port: "Host : port"
+  service_hint: "e.g. ORCLPDB1"
+  optional: "Optional"
+  database_pg_hint: "Optional; default = the user's database"
+  choose_kind: "Choose a type"
+  change_title: "Change type"
+  change: "Change"
+  back_to_form: "Back to form"
+  search_placeholder: "Search types or connections, or paste a URL"
+  step1_hint: "↑↓ choose · Enter continue · a pasted URL fills the form"
+  cat_all: "All"
+  cat_relational: "Relational"
+  cat_analytics: "Analytics"
+  cat_keyvalue: "Key-value"
+  cat_document: "Document and other"
+  cat_file: "File"
+  cat_cloud: "Cloud"
+  types: "Database types"
+  recent: "Recently used"
+  recent_first: "recently used first"
+  existing: "Existing connections"
+  existing_hint: "click to add it to this Space"
+  url_group: "Connection URL"
+  url_create: "Create a %{engine} connection from this URL"
+  url_supported: "Supported: %{schemes}"
+  clear: "Clear"
+  clear_search: "Clear search"
+  none_found: "Nothing found for “%{query}”"
+  none_hint: "Try another name, or paste a connection URL."
+  switched: "Switched to %{engine}. Name and environment were kept."
+  switched_server: "Switched to %{engine}. Name, environment, host, user, password and SSH were kept."
+  switched_port: "The port is now %{port}."
+  no_file: "No file chosen"
+  prod_tag: "Production · read-only by default"
+  "on": "On"
+  "off": "Off"
+  tls_required_note: "Encrypts the connection and verifies the server certificate."
+  test_failed: "Connection failed, see above"
 lang:
   label: Language
   en: English
@@ -1011,17 +1043,11 @@ t2:
 
 t4:
   env_help: "Tells the app how careful to be with this database. It also puts a badge on the connection in the sidebar. Only Production changes what you can do."
-  env_desc_local: "Your own machine or a throwaway database. Changes run right away."
-  env_desc_dev: "A shared development database. Changes run right away; you can ask for a confirmation first in Settings."
-  env_desc_staging: "A copy used for testing before release. Changes run right away, so check the connection before you write."
-  env_desc_team: "A database your colleagues use too. Changes run right away and affect everyone, so be careful."
-  env_desc_prod: "Live data. Read-only by default: to write or change tables you unlock it first (type the connection name), and every change is logged."
   menu_move_space: "Move to Space"
   menu_new_here: "New query here"
   menu_edit: "Edit connection…"
   menu_delete: "Delete connection"
   menu_split: "Split"
-  existing: "Use an existing connection"
   find_placeholder: "Find"
   replace_placeholder: "Replace with"
   find_case: "Match case"
@@ -1123,7 +1149,7 @@ sqlite:
   ro_no_pk_rowid: "table %{table} has no primary key. Select its rowid to edit rows: SELECT rowid, * FROM %{table}."
 
 ssh:
-  page: SSH
+  page: "SSH tunnel"
   enable: Connect through an SSH tunnel
   note: "Many servers are only reachable through a jump host. The database host and port above are then read from the jump host's side."
   host: SSH host
@@ -1266,7 +1292,7 @@ txn:
   setting_idle: Idle transaction warning
   setting_idle_note: "For every connection: a manual transaction without a statement for this long."
 redis:
-  db_index: DB index (0-15)
+  db_index: "DB index"
   err_db: The DB index must be a number from 0 to 15.
   err_connect: Could not connect
   err_command: Connected, but the server rejected the check
@@ -1716,8 +1742,7 @@ mcp:
   access_rw: "Read-write"
   edit: "Edit"
   no_conns: "No SQL connections yet."
-  form_page: "MCP"
-  form_label: "MCP access"
+  form_page: "AI access"
   form_help: "What AI tools connected to the MCP server (Settings › MCP) may do on this connection."
   default_mark: "%{label} (default)"
   form_off: "Invisible to MCP clients."
