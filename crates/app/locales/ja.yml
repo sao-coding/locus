@@ -286,6 +286,7 @@ conn:
   share_file: "文字列に含まれるのはファイルのパスであり、ファイルそのものではありません。開く側にも同じ場所にファイルが必要です。"
   share_left_out: "文字列に含まれないため手動で設定が必要な項目: %{list}。"
   share_separator: "、"
+  share_env: "本番環境の設定"
   share_ssh: "SSH トンネル"
   share_legacy_certs: "古い証明書の許可"
   share_program: "プログラム名"

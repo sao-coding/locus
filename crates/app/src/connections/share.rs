@@ -11,6 +11,8 @@ use std::{cell::Cell, rc::Rc};
 fn left_out(c: &SavedConnection) -> Vec<&'static str> {
     let spec = engine::spec(c.kind);
     [
+        // Pasted elsewhere it would be a Development connection, without the write lock.
+        (c.env == Env::Prod, "conn.share_env"),
         (spec.supports_ssh && c.ssh.is_some(), "conn.share_ssh"),
         (
             spec.supports_legacy_certificates && c.allow_legacy_certs,

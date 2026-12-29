@@ -521,6 +521,7 @@ fn the_connection_string_leaves_the_password_out_until_asked(cx: &mut TestAppCon
     let plain = "postgresql://app@db.internal:5432/shop?sslmode=verify-full";
     assert_eq!(d.shown_url(), plain);
     assert!(d.shown("share-password") && !d.shown("share-warning"));
+    assert!(!d.shown("share-note"), "a URL carries all of this one");
     d.click("share-copy");
     assert_eq!(d.clipboard(), plain);
     assert!(!d.open_dialog(), "copying closes the dialog");
@@ -543,6 +544,13 @@ fn the_connection_string_leaves_the_password_out_until_asked(cx: &mut TestAppCon
     d.with(|l, w, cx| l.update(cx, |l, cx| l.open_share_connection("c1".into(), w, cx)));
     d.settle();
     assert_eq!(d.shown_url(), plain);
+}
+
+/// Pasted it becomes a Development connection: the one who hands it on is told.
+#[gpui_kit::test]
+fn a_production_string_says_that_the_environment_is_not_in_it(cx: &mut TestAppContext) {
+    let mut d = Dialog::share(cx, pg(Env::Prod), None);
+    assert!(d.shown("share-note"));
 }
 
 #[gpui_kit::test]

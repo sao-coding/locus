@@ -294,6 +294,7 @@ conn:
   share_file: "字串中只有檔案路徑，不含檔案本身：開啟的人需要在相同位置有該檔案。"
   share_left_out: "字串中不含下列項目，需手動設定：%{list}。"
   share_separator: "、"
+  share_env: "正式環境標籤"
   share_ssh: "SSH 通道"
   share_legacy_certs: "接受舊版憑證"
   share_program: "程式名稱"

@@ -294,6 +294,7 @@ conn:
   share_file: "The string holds the path of the file, not the file: whoever opens it needs the file at that place."
   share_left_out: "Not in the string, to be set by hand: %{list}."
   share_separator: ", "
+  share_env: "the Production environment"
   share_ssh: "SSH tunnel"
   share_legacy_certs: "accepting old certificates"
   share_program: "program name"
