@@ -1,6 +1,7 @@
 //! Sidebar: tab rows, split-group row, the dragged-tab ghost.
 use super::*;
 use crate::shell::tab_groups::prod_tag;
+use crate::shell::tab_motion::{Item, Line, Nest, Stand};
 use crate::ui::{input, motion};
 
 // Width of the dragged-tab ghost (matches the default sidebar row).
@@ -138,7 +139,7 @@ impl Locus {
         tab: &Entity<QueryTab>,
         collapsed: bool,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Line {
         let t = crate::shell::theme::tokens(cx);
         let theme = cx.theme().clone();
         let me = cx.entity().downgrade();
@@ -213,13 +214,27 @@ impl Locus {
             None => kind.color(cx),
         };
         let icon = tab_icon(busy, failed, kind, tint, cx);
+        let line = |el: AnyElement| Line {
+            key: SharedString::from(id.clone()),
+            tabs: vec![id.clone()],
+            height: scale::H_ROW + if collapsed { 0. } else { 1. },
+            stand: Stand::Tab {
+                kind,
+                tint,
+                title: title.clone().into(),
+                focused,
+                indent: 0.,
+                collapsed,
+            },
+            el,
+        };
         if collapsed {
-            return row
+            let el = row
                 .size(px(scale::H_ROW))
                 .justify_center()
                 .when(focused, |r| r.bg(t.tile_on))
                 .hover(|s| s.bg(t.hv))
-                .tooltip(tip(title))
+                .tooltip(tip(title.clone()))
                 .child(icon)
                 .when(dirty, |r| {
                     r.child(
@@ -234,6 +249,7 @@ impl Locus {
                 })
                 .context_menu(self.tab_context_menu(&id, me, cx))
                 .into_any_element();
+            return line(el);
         }
         row = row.w_full();
         if !focused {
@@ -277,7 +293,7 @@ impl Locus {
         let menu = self.tab_context_menu(&id, me, cx);
         // The focused row is filled; the focus moves from row to row in one glide.
         let focus_id = SharedString::from(format!("tab-focus-{id}"));
-        let row_el = motion::eased(focus_id, focused, motion::FAST, move |v| {
+        let row_el = motion::eased(focus_id, focused, motion::SOFT, move |v| {
             row_el
                 .when(v > 0.0, |r| {
                     r.bg(t.on.opacity(v))
@@ -286,18 +302,7 @@ impl Locus {
                 })
                 .context_menu(menu)
         });
-        if self.reduce_motion {
-            return row_el.into_any_element();
-        }
-        // New tab rows ease in (once per tab id).
-        div()
-            .child(row_el)
-            .with_animation(
-                SharedString::from(format!("tab-in-{id}")),
-                Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
-                |d, t| d.opacity(t).ml(px((1.0 - t) * -10.0)),
-            )
-            .into_any_element()
+        line(row_el.into_any_element())
     }
 
     /// Title (or the rename field).
@@ -373,11 +378,17 @@ impl Locus {
 
     /// One sidebar row for a split group; expanded, with a sub-row per pane (drag one out to
     /// leave the split).
-    pub(crate) fn render_split_group(&self, gid: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn render_split_group(&self, gid: &str, cx: &mut Context<Self>) -> Item {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
         let Some(g) = s.groups.get(gid).cloned() else {
-            return div().into_any_element();
+            // Not asked for: the caller has just found it.
+            return Item::Nest(Nest {
+                id: SharedString::default(),
+                fold: None,
+                wrap: Box::new(|_| div().into_any_element()),
+                items: Vec::new(),
+            });
         };
         let col = s.accent(cx);
         let cur = s.focused_tab_id();
@@ -484,7 +495,21 @@ impl Locus {
         let header = self
             .droppable(header, drops, cx)
             .context_menu(Self::group_menu(me, gid_s, focus_id, open));
-        self.group_pane_rows(header, &g.panes, (on, &cur, open), to, cx)
+        let header = Line {
+            key: SharedString::from(format!("split:{gid}")),
+            tabs: g.panes.clone(),
+            height: scale::H_ROW,
+            stand: Stand::Tab {
+                kind: crate::shell::theme::TabKind::Query,
+                tint: t.tx3,
+                title: SharedString::default(),
+                focused: filled,
+                indent: 0.,
+                collapsed: false,
+            },
+            el: header.into_any_element(),
+        };
+        self.group_pane_rows(gid, header, &g.panes, (on, &cur, open), to, cx)
     }
 
     /// Does any pane of the group belong to a Production connection?
@@ -562,27 +587,19 @@ impl Locus {
     /// The group row with, when expanded, one sub-row per pane.
     fn group_pane_rows(
         &self,
-        header: impl IntoElement,
+        gid: &str,
+        header: Line,
         panes: &[String],
         (on, cur, open): (bool, &String, bool),
         to: Option<String>,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Item {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
         let col = s.accent(cx);
         let me = cx.entity().downgrade();
-        let mut rows = v_flex().mb(px(1.)).child(header);
-        let mut inside = v_flex().relative().child(
-            // Ties the panes to the row above, from under its icon.
-            div()
-                .absolute()
-                .left(px(SPLIT_LINE_X))
-                .top_0()
-                .bottom(px(scale::S3))
-                .w(px(1.))
-                .bg(t.ln2),
-        );
+        let mut rows = vec![Item::Line(header)];
+        let mut inside = Vec::new();
         // The connection of a pane is worth its room only where it is not plain already.
         let conn_of = |id: &String| s.tab(id, cx).and_then(|x| x.read(cx).conn_id.clone());
         let first_conn = panes.first().and_then(conn_of);
@@ -593,6 +610,7 @@ impl Locus {
                 let Some(tab) = s.tab(id, cx) else { continue };
                 let tr = tab.read(cx);
                 let title = tr.display_title(cx);
+                let stand_title = SharedString::from(title.clone());
                 let focused = on && *cur == *id;
                 let busy = tr.busy(cx);
                 let failed = tr.status.read(cx).phase == locus_core::query::status::Phase::Failed;
@@ -701,11 +719,51 @@ impl Locus {
                         cx.listener(move |this, _, window, cx| this.show_tab(&i2, window, cx)),
                     );
                 let menu = self.tab_context_menu(&i4, me.clone(), cx);
-                inside = inside.child(self.droppable(row, drops, cx).context_menu(menu));
+                let el = self.droppable(row, drops, cx).context_menu(menu);
+                inside.push(Item::Line(Line {
+                    key: SharedString::from(id.clone()),
+                    tabs: vec![id.clone()],
+                    height: scale::H_ROW + 1.,
+                    stand: Stand::Tab {
+                        kind,
+                        tint,
+                        title: stand_title,
+                        focused,
+                        indent: scale::S6 + scale::S2,
+                        collapsed: false,
+                    },
+                    el: el.into_any_element(),
+                }));
             }
-            rows = rows.child(inside);
+            let line = t.ln2;
+            rows.push(Item::Nest(Nest {
+                id: SharedString::from(format!("split-panes:{gid}")),
+                fold: None,
+                wrap: Box::new(move |rows| {
+                    v_flex()
+                        .relative()
+                        .child(
+                            // Ties the panes to the row above, from under its icon.
+                            div()
+                                .absolute()
+                                .left(px(SPLIT_LINE_X))
+                                .top_0()
+                                .bottom(px(scale::S3))
+                                .w(px(1.))
+                                .bg(line),
+                        )
+                        .children(rows)
+                        .into_any_element()
+                }),
+                items: inside,
+            }));
         }
-        rows.into_any_element()
+        Item::Nest(Nest {
+            id: SharedString::from(format!("split-box:{gid}")),
+            fold: None,
+            wrap: Box::new(|rows| v_flex().mb(px(1.)).children(rows).into_any_element()),
+            items: rows,
+        })
     }
 
     /// Lets tabs be dropped on `row` and shows on it what the drop will do.

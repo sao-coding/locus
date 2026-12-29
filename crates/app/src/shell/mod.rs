@@ -15,6 +15,8 @@ mod initial;
 pub(crate) mod keymap;
 pub(crate) mod layout;
 pub(crate) mod motion;
+#[cfg(test)]
+mod motion_tests;
 pub(crate) mod pages;
 pub(crate) mod persist;
 pub(crate) mod rail;
@@ -27,7 +29,9 @@ pub(crate) mod statusbar;
 pub(crate) mod style;
 pub(crate) mod tab_groups;
 pub(crate) mod tab_list;
+
 pub(crate) mod tab_menu;
+pub(crate) mod tab_motion;
 #[cfg(test)]
 mod tab_row_tests;
 pub(crate) mod tabs;

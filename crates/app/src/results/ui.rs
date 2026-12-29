@@ -65,6 +65,8 @@ pub struct ResultsUi {
     debounce: Option<Task<()>>,
     /// A narrow strip shows the filter in a row of its own.
     pub filter_row: bool,
+    /// Counts the panes the user has switched to: each fades in.
+    pub switches: u64,
     /// Width of the strip as last painted (drives the icon-only / menu breakpoints).
     pub strip_w: std::rc::Rc<std::cell::Cell<f32>>,
     /// Width of the area the result tabs share, as last painted.
@@ -91,6 +93,7 @@ impl ResultsUi {
             filter_input: input,
             debounce: None,
             filter_row: false,
+            switches: 0,
             strip_w: std::rc::Rc::new(std::cell::Cell::new(800.0)),
             tabs_w: std::rc::Rc::new(std::cell::Cell::new(400.0)),
             scan: None,
@@ -166,6 +169,9 @@ impl QueryTab {
     }
 
     pub fn show_result(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !matches!(self.pane(), Pane::Data(x) if x == i) {
+            self.ui.switches += 1;
+        }
         self.ui.special = None;
         let changed = self.out.active != i;
         self.out.active = i;
@@ -176,6 +182,9 @@ impl QueryTab {
     }
 
     pub fn show_special(&mut self, s: Special, cx: &mut Context<Self>) {
+        if self.ui.special != Some(s) {
+            self.ui.switches += 1;
+        }
         self.ui.special = Some(s);
         cx.notify();
     }

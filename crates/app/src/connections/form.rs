@@ -193,6 +193,8 @@ pub struct ConnForm {
     color: Option<String>,
     icon: Option<String>,
     fold: Option<Fold>,
+    /// How high each folded row's panel was, for it to close from there.
+    fold_heights: [std::rc::Rc<std::cell::Cell<Pixels>>; 4],
     body_scroll: ScrollHandle,
     /// Messages under the fields that stopped the last Test or Save.
     errors: Vec<(Bad, String)>,
@@ -365,6 +367,7 @@ impl ConnForm {
             kind,
             color,
             fold: None,
+            fold_heights: Default::default(),
             body_scroll: ScrollHandle::new(),
             errors: Vec::new(),
             error: None,

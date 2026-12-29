@@ -538,6 +538,10 @@ pub fn apply(choice: FontChoice<'_>, cx: &mut App) {
         .or(auto_mono.clone());
     let grid = choice.grid.and_then(|n| installed(n, cx));
     let none = gpui_kit::transparent_black();
+    // How long a dialog takes to fade in and out.
+    gpui_kit::component::Theme::update(cx, |th| {
+        th.motion.duration_normal = crate::motion::SOFT;
+    });
     Theme::update(cx, |th| {
         // The default (`Scrolling`) hides scrollbars until the wheel moves, so the
         // result grid's horizontal bar was invisible and wide result sets looked cut off.

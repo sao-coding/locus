@@ -2004,3 +2004,45 @@ fn an_open_settings_page_follows_a_change_made_elsewhere(cx: &mut TestAppContext
     });
     assert_eq!(top(cx), Some(true));
 }
+
+/// The selected fill slides to a click, and only then: a resize, or coming back from the
+/// dropdown form, puts it straight under the choice.
+#[gpui_kit::test]
+fn the_fill_of_a_choice_group_slides_only_on_a_choice(cx: &mut TestAppContext) {
+    let (h, _, width) = seg_view_sized(cx, true, 600.);
+    cx.update(|cx| crate::ui::theme::set_reduce_motion(false, cx));
+    let next = |cx: &mut TestAppContext, ms: u64| {
+        cx.executor().advance_clock(Duration::from_millis(ms));
+        let asked = in_window(cx, h, |w, cx| w.simulate_next_frame(cx));
+        cx.update(|cx| cx.refresh_windows());
+        frame(cx, h);
+        asked
+    };
+    let at = |cx: &mut TestAppContext, id: &str| {
+        let id = SharedString::from(id.to_string());
+        in_window(cx, h, |w, _| w.find(id).bounds())
+    };
+    next(cx, 400);
+    assert_eq!(at(cx, "seg-0-group-on-fill"), at(cx, "seg-0"));
+    in_window(cx, h, |w, cx| w.click("seg-2", cx));
+    next(cx, 0);
+    next(cx, 80);
+    let midway = at(cx, "seg-0-group-on-fill").left();
+    assert!(at(cx, "seg-0").left() < midway && midway < at(cx, "seg-2").left());
+    next(cx, 400);
+    assert_eq!(at(cx, "seg-0-group-on-fill"), at(cx, "seg-2"));
+    assert_eq!(next(cx, 16), 0, "no frames at rest");
+
+    width.set(400.);
+    next(cx, 16);
+    assert_eq!(at(cx, "seg-0-group-on-fill"), at(cx, "seg-2"), "resized");
+    width.set(90.);
+    next(cx, 16);
+    assert!(in_window(cx, h, |w, _| w
+        .try_find("seg-0-group-on-fill")
+        .is_none()));
+    assert_eq!(next(cx, 16), 0, "a hidden group asks for nothing");
+    width.set(600.);
+    next(cx, 16);
+    assert_eq!(at(cx, "seg-0-group-on-fill"), at(cx, "seg-2"), "back");
+}

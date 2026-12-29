@@ -2,6 +2,8 @@
 //! (its colour, name, tab count and a "new query here" button), its tabs below.
 use super::*;
 use crate::shell::scale::pill;
+use crate::shell::tab_motion::{Item, Line, Nest, Stand};
+use crate::ui::motion;
 use locus_core::connection::store::Env;
 
 /// Colour dot in a group header and the line that runs down from it.
@@ -169,30 +171,43 @@ impl Locus {
 
     /// The rows of an open connection group: set in so that their icons stand under the name
     /// in the header, with a line down from the header's dot.
-    pub(crate) fn render_tab_group_rows(
-        &self,
-        ix: usize,
-        key: &str,
-        rows: Vec<AnyElement>,
-        cx: &App,
-    ) -> Div {
-        v_flex()
-            .flex_none()
-            .relative()
-            .pl(px(GROUP_INDENT))
-            .children(rows)
-            .child(
-                div()
-                    .id(("tab-group-line", ix))
-                    .test_support()
-                    .absolute()
-                    .left(px(scale::S4 + (GROUP_DOT - GROUP_LINE) / 2.))
-                    .top_0()
-                    .bottom(px(scale::S2))
-                    .w(px(GROUP_LINE))
-                    .rounded(px(pill(GROUP_LINE)))
-                    .bg(self.tab_group_color(key, cx).opacity(0.55)),
-            )
+    pub(crate) fn tab_group_rows(&self, ix: usize, key: &str, items: Vec<Item>, cx: &App) -> Nest {
+        let color = self.tab_group_color(key, cx).opacity(0.55);
+        let wrap = move |rows: Vec<AnyElement>| {
+            v_flex()
+                .flex_none()
+                .relative()
+                .pl(px(GROUP_INDENT))
+                .children(rows)
+                .child(
+                    div()
+                        .id(("tab-group-line", ix))
+                        .test_support()
+                        .absolute()
+                        .left(px(scale::S4 + (GROUP_DOT - GROUP_LINE) / 2.))
+                        .top_0()
+                        .bottom(px(scale::S2))
+                        .w(px(GROUP_LINE))
+                        .rounded(px(pill(GROUP_LINE)))
+                        .bg(color),
+                )
+                .into_any_element()
+        };
+        Nest {
+            id: SharedString::from(format!("conn:{key}")),
+            fold: Some((self.tab_group_open(key), self.tab_group_time())),
+            wrap: Box::new(wrap),
+            items,
+        }
+    }
+
+    /// How long a group takes to open or shut: a search opens all of them at once.
+    fn tab_group_time(&self) -> Duration {
+        if self.tab_search_text.trim().is_empty() {
+            motion::NORMAL
+        } else {
+            Duration::ZERO
+        }
     }
 
     /// Header of one connection group: colour dot, name, tab count, chevron and,
@@ -201,9 +216,10 @@ impl Locus {
         &self,
         ix: usize,
         key: &str,
+        tabs: Vec<String>,
         n: usize,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Line {
         let t = crate::shell::theme::tokens(cx);
         let conn = self.conns.iter().find(|c| c.id == key);
         let folded = !self.tab_group_open(key);
@@ -221,13 +237,32 @@ impl Locus {
         let prod = conn.is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         let group = SharedString::from(format!("tab-group-{ix}"));
         let k = key.to_string();
-        h_flex()
+        let top = if ix == 0 { 0. } else { scale::S3 };
+        let stand = Stand::Head {
+            color: dot,
+            name: name.clone().into(),
+            count: n,
+        };
+        let turn = motion::eased(
+            SharedString::from(format!("tab-group-turn-{key}")),
+            !folded,
+            self.tab_group_time(),
+            |v| {
+                motion::turning_chevron(
+                    v,
+                    crate::shell::icons::icon("chevron-right"),
+                    crate::shell::icons::icon("caret-down"),
+                    px(10.),
+                )
+            },
+        );
+        let el = h_flex()
             .id(("tab-group", ix))
             .test_support()
             .group(group.clone())
             .flex_none()
             .h(px(scale::H_COMPACT))
-            .mt(px(if ix == 0 { 0. } else { scale::S3 }))
+            .mt(px(top))
             .pl(px(scale::S4))
             .pr(px(scale::S2))
             .gap(px(scale::S4))
@@ -276,17 +311,17 @@ impl Locus {
                     .flex_none()
                     .w(px(scale::H_COMPACT))
                     .justify_center()
-                    .child(
-                        crate::shell::icons::icon(if folded {
-                            "chevron-right"
-                        } else {
-                            "caret-down"
-                        })
-                        .size(px(10.)),
-                    ),
+                    .child(turn),
             )
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_tab_group(&k, cx)))
-            .into_any_element()
+            .into_any_element();
+        Line {
+            key: SharedString::from(format!("head:{key}")),
+            tabs,
+            height: scale::H_COMPACT + top,
+            stand,
+            el,
+        }
     }
 }
 

@@ -2,11 +2,13 @@
 
 use super::*;
 use crate::shell::windows::frame;
-use crate::ui::btn;
+use crate::ui::{btn, motion};
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
+/// How far a step comes from the side.
+const STEP_TRAVEL: f32 = 24.;
 /// What a dialog leaves free above and below itself, with its border.
 const DIALOG_ROOM: f32 = 48.;
 /// The height of both steps; a lower window shrinks it and the middle scrolls.
@@ -61,18 +63,57 @@ impl Render for ConnForm {
             // The same in both steps, so that nothing moves between them.
             .h(room.min(px(DIALOG_H)).max(px(200.)))
             .child(self.render_header(cx));
-        let form = match self.step {
-            Step::Choose => form.children(self.render_choose(window, cx)),
-            Step::Fields => form
-                .child(self.render_kind_bar(cx))
-                .child(self.render_body(window, cx))
-                .children(self.render_failure(cx)),
+        // 0 = step 1, 1 = step 2, between them while one slides to the other.
+        let fields = self.step == Step::Fields;
+        let v = motion::progress("conn-step", fields, motion::NORMAL, window, cx);
+        // The step switched to is drawn from the first frame on: it has the focus.
+        let form = if !fields && v <= 0.0 {
+            form.children(self.render_choose(window, cx))
+        } else if fields && v >= 1.0 {
+            form.children(self.render_fields(window, cx))
+        } else {
+            // Step 2 comes from the right and leaves to it, step 1 the other side.
+            let layer = |x: f32, opacity: f32| {
+                v_flex()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .w_full()
+                    .left(px(x))
+                    .opacity(opacity)
+            };
+            let choose = layer(-STEP_TRAVEL * v, 1.0 - v).children(self.render_choose(window, cx));
+            let filled = layer(STEP_TRAVEL * (1.0 - v), v).children(self.render_fields(window, cx));
+            let (leaving, coming) = if fields {
+                (choose, filled)
+            } else {
+                (filled, choose)
+            };
+            form.child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(leaving)
+                    // What is leaving no longer answers.
+                    .child(div().absolute().top_0().bottom_0().w_full().occlude())
+                    .child(coming),
+            )
         };
         form.child(self.render_footer(cx)).test_support()
     }
 }
 
 impl ConnForm {
+    /// Step 2 between the header and the footer.
+    fn render_fields(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        [self.render_kind_bar(cx), self.render_body(window, cx)]
+            .into_iter()
+            .chain(self.render_failure(cx))
+            .collect()
+    }
+
     fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let fields = self.step == Step::Fields;

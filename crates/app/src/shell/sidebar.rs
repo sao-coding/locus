@@ -2,6 +2,7 @@
 //! Tabs section with search, footer with Space dots; icon mode.
 use super::*;
 use crate::shell::tab_groups::conn_row;
+use crate::shell::tab_motion::{Item, Nest, TabList};
 use crate::ui::{input, motion};
 use locus_core::connection::store::Env;
 
@@ -343,8 +344,8 @@ impl Locus {
         // a split group goes under the connection of its first tab.
         let conn_key =
             |tab: &Entity<QueryTab>, cx: &App| tab.read(cx).conn_id.clone().unwrap_or_default();
-        // Each with the number of tabs in it.
-        let mut rows: Vec<(String, usize, AnyElement)> = Vec::new();
+        // Each with the tabs in it.
+        let mut rows: Vec<(String, Vec<String>, Item)> = Vec::new();
         let mut done_groups: Vec<String> = Vec::new();
         for (i, tab) in unpinned.iter().enumerate() {
             let id = tab.read(cx).id.clone();
@@ -358,7 +359,7 @@ impl Locus {
                     {
                         rows.push((
                             conn_key(tab, cx),
-                            g.panes.len(),
+                            g.panes.clone(),
                             self.render_split_group(&g.id, cx),
                         ));
                     }
@@ -366,9 +367,11 @@ impl Locus {
                 continue;
             }
             if self.tab_found(tab, cx) {
-                rows.push((conn_key(tab, cx), 1, self.render_tab_row(i, tab, false, cx)));
+                let row = self.render_tab_row(i, tab, false, cx);
+                rows.push((conn_key(tab, cx), vec![id], Item::Line(row)));
             }
         }
+        let mut items = Vec::new();
         if self.tabs_grouped(cx) {
             let keys: Vec<String> = rows.iter().map(|(k, ..)| k.clone()).collect();
             let order = crate::shell::tab_groups::group_order(&keys, &s.connections);
@@ -377,16 +380,21 @@ impl Locus {
                 let (mine, others): (Vec<_>, Vec<_>) =
                     rest.into_iter().partition(|(k, ..)| k == key);
                 rest = others;
-                let n = mine.iter().map(|(_, n, _)| n).sum();
-                tabs = tabs.child(self.render_tab_group_head(gi, key, n, cx));
-                if self.tab_group_open(key) {
-                    let rows = mine.into_iter().map(|(.., el)| el).collect();
-                    tabs = tabs.child(self.render_tab_group_rows(gi, key, rows, cx));
-                }
+                let held: Vec<String> = mine.iter().flat_map(|(_, t, _)| t.clone()).collect();
+                let n = held.len();
+                items.push(Item::Line(self.render_tab_group_head(gi, key, held, n, cx)));
+                let rows = mine.into_iter().map(|(.., row)| row).collect();
+                items.push(Item::Nest(self.tab_group_rows(gi, key, rows, cx)));
             }
         } else {
-            tabs = tabs.children(rows.into_iter().map(|(.., el)| el));
+            items = rows.into_iter().map(|(.., row)| row).collect();
         }
+        tabs = tabs.child(self.tab_lines(
+            "tab-lines",
+            Box::new(|rows| v_flex().flex_none().children(rows).into_any_element()),
+            items,
+            cx,
+        ));
         let searching = self.tab_search.is_some();
         let tabs_head = h_flex()
             .flex_none()
@@ -452,6 +460,28 @@ impl Locus {
                 )
             });
         (tabs_head, list)
+    }
+
+    /// The tab rows, which open and close as tabs come and go.
+    fn tab_lines(
+        &self,
+        id: &'static str,
+        wrap: Box<dyn FnOnce(Vec<AnyElement>) -> AnyElement>,
+        items: Vec<Item>,
+        cx: &App,
+    ) -> TabList {
+        let s = self.space();
+        TabList {
+            id,
+            space: s.id.clone(),
+            tabs: s.tabs.iter().map(|x| x.read(cx).id.clone()).collect(),
+            root: Nest {
+                id: SharedString::default(),
+                fold: None,
+                wrap,
+                items,
+            },
+        }
     }
 
     /// Footer (H_ROW): a sliding window of five Space dots (the active one stays
@@ -610,9 +640,24 @@ impl Locus {
                 .bg(t.ln)
                 .my(px(scale::S2)),
         );
+        let mut rows = Vec::new();
         for (i, (_, tab)) in self.listed_tabs(cx).iter().enumerate() {
-            col = col.child(self.render_tab_row(i, tab, true, cx));
+            rows.push(Item::Line(self.render_tab_row(i, tab, true, cx)));
         }
+        col = col.child(self.tab_lines(
+            "tab-icons",
+            Box::new(|rows| {
+                v_flex()
+                    .flex_none()
+                    .w_full()
+                    .gap(px(scale::S2))
+                    .items_center()
+                    .children(rows)
+                    .into_any_element()
+            }),
+            rows,
+            cx,
+        ));
         v_flex()
             .id("sidebar")
             .flex_none()
