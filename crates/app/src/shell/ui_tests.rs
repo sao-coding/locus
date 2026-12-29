@@ -2046,3 +2046,286 @@ fn the_fill_of_a_choice_group_slides_only_on_a_choice(cx: &mut TestAppContext) {
     next(cx, 16);
     assert_eq!(at(cx, "seg-0-group-on-fill"), at(cx, "seg-2"), "back");
 }
+
+// ---- switching the new tab position -----------------------------------------------
+
+/// Tab ids as the sidebar lists them.
+fn on_screen(l: &Entity<Locus>, cx: &mut TestAppContext) -> Vec<String> {
+    cx.update(|cx| {
+        l.read(cx)
+            .listed_tabs(cx)
+            .iter()
+            .map(|(_, t)| t.read(cx).id.clone())
+            .collect()
+    })
+}
+
+fn set_top(cx: &mut TestAppContext, h: AnyWindowHandle, top: bool) {
+    cx.update(|cx| crate::settings::update(cx, |s| s.new_tab_position = top.then(|| "top".into())));
+    frame(cx, h);
+}
+
+/// A window on two SQLite connections with `n` query tabs on the first, and their ids.
+fn with_tabs(cx: &mut TestAppContext, n: usize) -> (AnyWindowHandle, Entity<Locus>, Vec<String>) {
+    let (h, l) = locus(
+        cx,
+        1300.,
+        vec![
+            sqlite("d1", "demo", Env::Dev),
+            sqlite("d2", "two", Env::Dev),
+        ],
+        &["d1", "d2"],
+        Some("d1"),
+    );
+    for _ in 1..n {
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |l, cx| l.new_tab_on(Some("d1".into()), window, cx))
+        });
+    }
+    frame(cx, h);
+    let ids = on_screen(&l, cx);
+    assert_eq!(ids.len(), n);
+    (h, l, ids)
+}
+
+#[gpui_kit::test]
+fn switching_the_position_mirrors_the_list_below_the_pins(cx: &mut TestAppContext) {
+    let (h, l, t) = with_tabs(cx, 5);
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |l, cx| {
+            l.set_pinned(&t[1], true, cx);
+            l.set_pinned(&t[3], true, cx);
+            // An order made by hand is mirrored too.
+            l.move_tab(&t[4], &t[0], false, cx);
+            l.show_tab(&t[2], window, cx);
+        })
+    });
+    let before = on_screen(&l, cx);
+    assert_eq!(
+        before,
+        [&t[1], &t[3], &t[4], &t[0], &t[2]].map(String::clone)
+    );
+
+    // The button beside "Tabs".
+    in_window(cx, h, |w, cx| w.click("new-tab-position", cx));
+    frame(cx, h);
+    let mirrored = [&t[1], &t[3], &t[2], &t[0], &t[4]].map(String::clone);
+    assert_eq!(on_screen(&l, cx), mirrored);
+    cx.update(|cx| assert_eq!(l.read(cx).space().focused_tab_id(), t[2]));
+
+    // Ctrl+Tab goes down the list as it is now.
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |l, cx| l.cycle_tab(1, window, cx))
+    });
+    cx.update(|cx| assert_eq!(l.read(cx).space().focused_tab_id(), t[0]));
+
+    in_window(cx, h, |w, cx| w.click("new-tab-position-top", cx));
+    frame(cx, h);
+    assert_eq!(on_screen(&l, cx), before, "twice gives the same list");
+}
+
+#[gpui_kit::test]
+fn a_split_moves_as_one_row_with_its_panes_in_place(cx: &mut TestAppContext) {
+    let (h, l, t) = with_tabs(cx, 4);
+    // Panes t0 | t2: apart in the stored order, one row in the list.
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |l, cx| {
+            l.show_tab(&t[0], window, cx);
+            l.split(Some(t[2].clone()), SplitAxis::Row, false, window, cx);
+        })
+    });
+    frame(cx, h);
+    let before = on_screen(&l, cx);
+    assert_eq!(before, [&t[0], &t[2], &t[1], &t[3]].map(String::clone));
+    set_top(cx, h, true);
+    assert_eq!(
+        on_screen(&l, cx),
+        [&t[3], &t[1], &t[0], &t[2]].map(String::clone)
+    );
+    cx.update(|cx| assert_eq!(l.read(cx).space().panes(), [t[0].clone(), t[2].clone()]));
+    set_top(cx, h, false);
+    assert_eq!(on_screen(&l, cx), before);
+}
+
+#[gpui_kit::test]
+fn grouped_tabs_turn_around_inside_their_group(cx: &mut TestAppContext) {
+    let (h, l, t) = with_tabs(cx, 2);
+    let open = |cx: &mut TestAppContext, conn: &str| {
+        in_window(cx, h, |window, cx| {
+            l.update(cx, |l, cx| l.new_tab_on(Some(conn.into()), window, cx))
+        });
+        frame(cx, h);
+        cx.update(|cx| l.read(cx).space().focused_tab_id())
+    };
+    let c = open(cx, "d2");
+    let d = open(cx, "d2");
+    cx.update(|cx| assert!(l.read(cx).tabs_grouped(cx)));
+    set_top(cx, h, true);
+    // d1 stays the first group: the groups follow the connections, not the tabs.
+    assert_eq!(on_screen(&l, cx), [&t[1], &t[0], &d, &c].map(String::clone));
+    let e = open(cx, "d2");
+    assert_eq!(
+        on_screen(&l, cx),
+        [&t[1], &t[0], &e, &d, &c].map(String::clone)
+    );
+    set_top(cx, h, false);
+    let f = open(cx, "d1");
+    assert_eq!(
+        on_screen(&l, cx),
+        [&t[0], &t[1], &f, &c, &d, &e].map(String::clone)
+    );
+
+    // Out of the Space, both connections keep their order whatever their tabs do.
+    cx.update(|cx| l.update(cx, |l, _| l.spaces[0].connections.clear()));
+    set_top(cx, h, true);
+    open(cx, "d2");
+    assert_eq!(on_screen(&l, cx)[..3], [f, t[1].clone(), t[0].clone()]);
+}
+
+#[gpui_kit::test]
+fn every_space_and_window_follows_a_change_from_settings(cx: &mut TestAppContext) {
+    let (h, l, _) = with_tabs(cx, 3);
+    let spaces = |l: &Entity<Locus>, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let ids = |s: &Space| -> Vec<String> {
+                s.tabs
+                    .iter()
+                    .filter(|t| t.read(cx).pageslot.kind.is_none())
+                    .map(|t| t.read(cx).id.clone())
+                    .collect()
+            };
+            l.read(cx).spaces.iter().map(ids).collect::<Vec<_>>()
+        })
+    };
+    // A second Space with two tabs, a second window with two, and Settings in the first.
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |l, cx| {
+            let n = l.push_space(window, cx);
+            l.switch_space(n, window, cx);
+            l.new_tab(window, cx);
+            l.new_window(window, cx);
+            l.switch_space(0, window, cx);
+        })
+    });
+    cx.run_until_parked();
+    let (b, bh) = cx
+        .update(|cx| crate::shell::windows::others(l.entity_id(), cx))
+        .pop()
+        .expect("second window");
+    in_window(cx, bh, |window, cx| {
+        b.update(cx, |b, cx| b.new_tab(window, cx))
+    });
+    frame(cx, h);
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |l, cx| l.open_settings(window, cx))
+    });
+    frame(cx, h);
+    let mut want = [spaces(&l, cx), spaces(&b, cx)].concat();
+    assert!(want.iter().filter(|s| s.len() > 1).count() >= 3, "{want:?}");
+    want.iter_mut().for_each(|s| s.reverse());
+    in_window(cx, h, |w, cx| w.click("newtab-top", cx));
+    cx.run_until_parked();
+    assert_eq!([spaces(&l, cx), spaces(&b, cx)].concat(), want);
+}
+
+#[gpui_kit::test]
+fn a_window_that_starts_on_top_keeps_the_saved_order(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let s = Settings {
+            new_tab_position: Some("top".into()),
+            ..Default::default()
+        };
+        cx.set_global(crate::settings::AppSettings(s));
+    });
+    let (h, l, t) = with_tabs(cx, 3);
+    // Saving an unrelated setting leaves the list alone.
+    cx.update(|cx| crate::settings::update(cx, |s| s.grid_stripes = Some(false)));
+    frame(cx, h);
+    assert_eq!(on_screen(&l, cx), t);
+}
+
+#[gpui_kit::test]
+fn every_way_of_opening_a_tab_obeys_the_position(cx: &mut TestAppContext) {
+    let (h, l, _) = with_tabs(cx, 3);
+    type Open = fn(&mut Locus, &mut Window, &mut Context<Locus>);
+    let ways: [(&str, Open); 6] = [
+        ("new query", |l, w, cx| l.new_tab(w, cx)),
+        ("open or drop a file", |l, w, cx| {
+            let n = l.space().tabs.len();
+            l.open_text_tab(format!("Z:/none/{n}.sql"), "SELECT 2;".into(), w, cx)
+        }),
+        ("table view", |l, w, cx| {
+            let table = format!("t{}", l.space().tabs.len());
+            l.add_table_view("d1".into(), "main".into(), table, w, cx);
+        }),
+        ("saved query or history", |l, w, cx| {
+            l.open_sql_tab("d1".into(), "SELECT 3;".into(), false, w, cx)
+        }),
+        ("new split", |l, w, cx| {
+            // From a lone tab, so the split row is where its first tab is.
+            l.new_split(w, cx)
+        }),
+        ("page", |l, w, cx| l.open_settings(w, cx)),
+    ];
+    for top in [false, true] {
+        set_top(cx, h, top);
+        for (name, open) in ways {
+            let before = on_screen(&l, cx);
+            let split = name == "new split";
+            in_window(cx, h, |window, cx| {
+                l.update(cx, |l, cx| {
+                    if split {
+                        // The tab at the end the new one goes to.
+                        let at = if top { 0 } else { before.len() - 1 };
+                        l.show_tab(&before[at], window, cx);
+                    }
+                    open(l, window, cx)
+                })
+            });
+            frame(cx, h);
+            let after = on_screen(&l, cx);
+            let new = cx.update(|cx| l.read(cx).space().focused_tab_id());
+            assert!(!before.contains(&new), "{name}");
+            // A split's new pane stands right of the pane it was made from.
+            let at = match (top, split) {
+                (true, true) => 1,
+                (true, false) => 0,
+                (false, _) => after.len() - 1,
+            };
+            assert_eq!(after[at], new, "{name}, top = {top}");
+            // Out of the way of the next one.
+            in_window(cx, h, |window, cx| {
+                l.update(cx, |l, cx| l.close_tab_now(&new, window, cx))
+            });
+            frame(cx, h);
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn ui_inspect_switching_the_position_keeps_the_front_tab_in_view(cx: &mut TestAppContext) {
+    let (h, l, t) = with_tabs(cx, 40);
+    in_window(cx, h, |window, cx| {
+        l.update(cx, |l, cx| l.show_tab(&t[0], window, cx))
+    });
+    frame(cx, h);
+    let in_view = |cx: &mut TestAppContext, what: &str| {
+        // One frame to see where the row is, one to draw it there.
+        for _ in 0..2 {
+            frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            let id = SharedString::from(format!("tab-{}", t[0]));
+            let (row, list) = (w.find(id).bounds(), w.find("tab-list").bounds());
+            assert!(
+                row.top() >= list.top() && row.bottom() <= list.bottom(),
+                "{what}: row {row:?} outside {list:?}"
+            );
+        });
+    };
+    in_view(cx, "at the start");
+    set_top(cx, h, true);
+    in_view(cx, "at the end");
+    set_top(cx, h, false);
+    in_view(cx, "back at the start");
+}

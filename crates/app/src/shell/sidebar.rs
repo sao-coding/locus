@@ -329,7 +329,8 @@ impl Locus {
             // Room for the drop line above the first row.
             .pt(px(scale::S1))
             .pb(px(scale::S7))
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .test_support();
         if !unpinned.is_empty() && !unpinned.iter().any(|x| self.tab_found(x, cx)) {
             tabs = tabs.child(
                 div()
@@ -374,7 +375,8 @@ impl Locus {
         let mut items = Vec::new();
         if self.tabs_grouped(cx) {
             let keys: Vec<String> = rows.iter().map(|(k, ..)| k.clone()).collect();
-            let order = crate::shell::tab_groups::group_order(&keys, &s.connections);
+            let all = self.conns.iter().map(|c| &c.id);
+            let order = crate::shell::tab_groups::group_order(&keys, &s.connections, all);
             let mut rest = rows;
             for (gi, key) in order.iter().enumerate() {
                 let (mine, others): (Vec<_>, Vec<_>) =
@@ -395,6 +397,7 @@ impl Locus {
             items,
             cx,
         ));
+        tabs = tabs.child(self.reveal_done());
         let searching = self.tab_search.is_some();
         let tabs_head = h_flex()
             .flex_none()
@@ -443,7 +446,8 @@ impl Locus {
             .relative()
             .flex_1()
             .min_h_0()
-            .child(tabs.overflow_y_scrollbar())
+            .child(tabs.track_scroll(&self.tab_scroll))
+            .vertical_scrollbar(&self.tab_scroll)
             .when(fade.a >= 1.0, |d| {
                 d.child(
                     div()
@@ -607,7 +611,8 @@ impl Locus {
             .gap(px(scale::S2))
             .pt(px(scale::S2))
             .items_center()
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .track_scroll(&self.tab_scroll);
         let members: Vec<SavedConnection> = s
             .connections
             .iter()
@@ -658,6 +663,7 @@ impl Locus {
             rows,
             cx,
         ));
+        col = col.child(self.reveal_done());
         v_flex()
             .id("sidebar")
             .flex_none()

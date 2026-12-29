@@ -164,6 +164,21 @@ impl Locus {
         cx.notify();
     }
 
+    /// The new tab position was switched: every Space's list is turned around.
+    pub(crate) fn follow_new_tab_position(&mut self, cx: &mut Context<Self>) {
+        let top = crate::settings::get(cx).new_tabs_on_top();
+        if top == self.tabs_on_top {
+            return;
+        }
+        self.tabs_on_top = top;
+        for s in &mut self.spaces {
+            s.reverse_tabs(cx);
+        }
+        self.reveal_tab.set(true);
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
     /// Next / previous tab as listed. Tabs folded away are passed over.
     pub(crate) fn cycle_tab(&mut self, d: isize, window: &mut Window, cx: &mut Context<Self>) {
         let cur = self.space().focused_tab_id();
