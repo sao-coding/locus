@@ -1,281 +1,170 @@
+//! The dialog around both steps: its header, its footer and its constant size.
+
 use super::*;
 use crate::shell::windows::frame;
-use crate::ui::input;
+use crate::ui::btn;
+use gpui_kit::base::ObservedElement;
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 
 /// What a dialog leaves free above and below itself, with its border.
 const DIALOG_ROOM: f32 = 48.;
+/// The height of both steps; a lower window shrinks it and the middle scrolls.
+pub(super) const DIALOG_H: f32 = 560.;
+
+/// Around buttons and checkboxes: Enter presses the focused one instead of saving.
+pub(super) fn enter_presses() -> Div {
+    div().key_context("ConnKey")
+}
+
+/// A row or tile of the dialog that Tab reaches and Enter or Space presses.
+pub(super) fn pressable(
+    id: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+) -> ObservedElement<Stateful<Div>> {
+    let id = id.into();
+    let focus = window
+        .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle().tab_stop(true))
+        .read(cx)
+        .clone();
+    let ring = crate::shell::theme::tokens(cx).focus;
+    // Observed before `track_focus`, so that the tests can ask what has the focus.
+    div()
+        .id(id)
+        .test_support()
+        .flex()
+        .items_center()
+        .rounded(px(R_CONTROL))
+        .border_1()
+        .border_color(gpui_kit::transparent_black())
+        .cursor_pointer()
+        .key_context("ConnKey")
+        .track_focus(&focus)
+        .focus_visible(move |s| s.border_color(ring))
+        // A click leaves the focus where it was.
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+}
 
 impl Render for ConnForm {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let room = frame(window).size.height - px(DIALOG_ROOM);
+        let form = v_flex()
+            .id("conn-form")
+            .key_context("ConnForm")
+            .on_action(cx.listener(|this, _: &SaveConnection, _, cx| {
+                if this.step == Step::Fields {
+                    this.save(cx);
+                }
+            }))
+            .w_full()
+            // The same in both steps, so that nothing moves between them.
+            .h(room.min(px(DIALOG_H)).max(px(200.)))
+            .child(self.render_header(cx));
+        let form = match self.step {
+            Step::Choose => form.children(self.render_choose(window, cx)),
+            Step::Fields => form
+                .child(self.render_kind_bar(cx))
+                .child(self.render_body(window, cx))
+                .children(self.render_failure(cx)),
+        };
+        form.child(self.render_footer(cx)).test_support()
+    }
+}
+
+impl ConnForm {
+    fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        let title = if self.is_edit() {
+        let fields = self.step == Step::Fields;
+        let title = if self.changing {
+            t!("conn.change_title")
+        } else if self.is_edit() {
             t!("conn.edit_title")
         } else {
             t!("conn.add_title")
         };
-        let header = h_flex()
+        let prod = fields && self.env == Env::Prod;
+        let tag = fields.then(|| {
+            let (bg, fg) = crate::shell::theme::env_colors(self.env, cx);
+            let label = match self.env {
+                Env::Local => t!("prod.env_local"),
+                Env::Dev => t!("prod.env_dev"),
+                Env::Staging => t!("prod.env_staging"),
+                Env::Team => t!("prod.env_team"),
+                Env::Prod => t!("conn.prod_tag"),
+            };
+            div()
+                .id("conn-env-tag")
+                .flex_none()
+                .px(px(S3))
+                .rounded(px(R_TAG))
+                .bg(bg)
+                .text_color(fg)
+                .text_size(text_rem(TX_TINY))
+                .font_semibold()
+                .child(label.to_string())
+                .test_support()
+        });
+        h_flex()
             .id("conn-header")
+            .flex_none()
             .h(px(H_TAB))
-            .pl(px(20.))
-            .pr(px(S5))
+            .pl(px(S6))
+            .pr(px(S4))
+            .gap(px(S4))
             .items_center()
             .border_b_1()
-            .border_color(t.ln)
+            .border_color(if prod { t.red } else { t.ln })
+            .when(self.changing, |d| {
+                d.child(
+                    enter_presses().child(
+                        btn::ghost("conn-back")
+                            .icon(IconName::ChevronLeft)
+                            .label(t!("conn.back_to_form").to_string())
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.back_to_form(window, cx)),
+                            ),
+                    ),
+                )
+            })
             .child(
                 div()
-                    .flex_1()
                     .min_w_0()
                     .truncate()
                     .font_semibold()
                     .text_color(t.tx1)
                     .child(title.to_string()),
             )
+            .when(!fields && !self.changing, |d| {
+                d.child(
+                    div()
+                        .text_size(text_rem(TX_XS))
+                        .text_color(t.tx4)
+                        .child(t!("conn.choose_kind").to_string()),
+                )
+            })
+            .children(tag)
+            .child(div().flex_1())
             .child(
-                crate::shell::btn::icon("conn-close", IconName::Close)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ConnFormEvent::Cancelled))),
+                enter_presses().child(
+                    btn::icon("conn-close", IconName::Close)
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ConnFormEvent::Cancelled))),
+                ),
             )
-            .test_support()
-            .into_any_element();
-        let left = self.render_left(cx);
-        let right = self.render_right(cx);
-        let footer = self.render_footer(cx);
-
-        v_flex()
-            .id("conn-form")
-            .w_full()
-            // In a low window only the fields scroll: the title and the buttons stay.
-            .max_h((frame(window).size.height - px(DIALOG_ROOM)).max(px(200.)))
-            .child(header)
-            .child(
-                h_flex()
-                    .items_stretch()
-                    .w_full()
-                    .flex_1()
-                    .min_h_0()
-                    .child(left)
-                    .child(right),
-            )
-            .child(footer)
             .test_support()
             .into_any_element()
     }
-}
 
-impl ConnForm {
-    /// Left column: engine list and the existing connections to reuse.
-    fn render_left(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// The failed test or save, above the buttons.
+    fn render_failure(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let t = crate::shell::theme::tokens(cx);
-        let mut rail = v_flex()
-            .id("conn-rail")
-            .w(px(200.))
-            .flex_none()
-            .border_r_1()
-            .border_color(t.ln)
-            .py(px(S5))
-            .px(px(S4))
-            .gap(px(S1))
-            .child(
-                div()
-                    .px(px(S4))
-                    .pt(px(S2))
-                    .pb(px(S3))
-                    .text_size(text_rem(TX_SM))
-                    .text_color(t.tx4)
-                    .child(t!("conn.kind").to_string()),
-            );
-        // Dark ink on the engine colours, not `acc_fg`: that follows the Space.
-        let badge_fg = if t.dark {
-            gpui_kit::rgb(0x1a1410).into()
-        } else {
-            gpui_kit::white()
+        let message = match (&self.error, &self.test) {
+            (Some(e), _) => e.clone(),
+            (None, Some(TestState::Failed(m))) => m.clone(),
+            _ => return None,
         };
-        for (i, spec) in engine::specs().iter().enumerate() {
-            let selected = self.kind == spec.kind;
-            let k = spec.kind;
-            rail = rail.child(
-                h_flex()
-                    .id(("engine", i))
-                    .h(px(H_ROW))
-                    .gap(px(9.))
-                    .px(px(S4))
-                    .rounded(px(R_CONTROL))
-                    .cursor_pointer()
-                    .items_center()
-                    .when(selected, |d| d.bg(t.on).text_color(t.tx1))
-                    .when(!selected, |d| d.text_color(t.tx2).hover(|s| s.bg(t.hv)))
-                    .child(
-                        div()
-                            .size(px(H_BADGE))
-                            .flex_none()
-                            .rounded(px(R_TAG))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
-                            .font_semibold()
-                            .text_color(badge_fg)
-                            .bg(crate::shell::theme::engine_color(
-                                spec.theme_color_index,
-                                cx,
-                            ))
-                            .child(crate::shell::icons::engine_mark(
-                                spec.kind,
-                                false,
-                                16.,
-                                spec.badge_letter,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
-                            .truncate()
-                            .child(spec.label),
-                    )
-                    .on_click(cx.listener(move |this, _, window, cx| this.set_kind(k, window, cx)))
-                    .test_support()
-                    .into_any_element(),
-            );
-        }
-        if !self.existing.is_empty() {
-            let mut list = v_flex()
-                .id("existing-conns")
-                .max_h(px(180.))
-                .overflow_y_scroll()
-                .gap(px(S1));
-            for (i, c) in self.existing.iter().enumerate() {
-                let id = c.id.clone();
-                list = list.child(
-                    h_flex()
-                        .id(("existing", i))
-                        .h(px(H_ROW))
-                        .px(px(S4))
-                        .gap(px(S4))
-                        .items_center()
-                        .rounded(px(R_CONTROL))
-                        .cursor_pointer()
-                        .text_color(t.tx3)
-                        .hover(|s| s.bg(t.hv).text_color(t.tx))
-                        .child(
-                            crate::shell::icons::icon("db")
-                                .size(px(14.))
-                                .text_color(t.tx3),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_size(text_rem(TX_BASE))
-                                .child(c.name.clone()),
-                        )
-                        .child(crate::shell::tab_groups::env_tag(c.env, cx))
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            cx.emit(ConnFormEvent::UseExisting(id.clone()))
-                        }))
-                        .test_support()
-                        .into_any_element(),
-                );
-            }
-            rail = rail
-                .child(div().h(px(1.)).bg(t.ln).mx(px(S2)).my(px(10.)))
-                .child(
-                    div()
-                        .px(px(S4))
-                        .pt(px(S2))
-                        .pb(px(S3))
-                        .text_size(text_rem(TX_SM))
-                        .text_color(t.tx4)
-                        .child(t!("t4.existing").to_string()),
-                )
-                .child(list);
-        }
-        rail.test_support().into_any_element()
-    }
-
-    /// Right column: URL field, page tabs and the page in front.
-    fn render_right(&self, cx: &mut Context<Self>) -> Div {
-        let theme = cx.theme().clone();
-        let t = crate::shell::theme::tokens(cx);
-        let tab = |id: &'static str, label: String, page: Page, cx: &mut Context<Self>| {
-            let active = self.page == page;
-            h_flex()
-                .id(id)
-                .h(px(H_ROW))
-                .items_center()
-                .border_b_2()
-                .border_color(if active {
-                    t.acc
-                } else {
-                    gpui_kit::transparent_black()
-                })
-                .text_color(if active { t.tx1 } else { t.tx3 })
-                .when(!active, |d| d.hover(|s| s.text_color(t.tx)))
-                .cursor_pointer()
-                .child(crate::shell::bar_text(label, TX_BASE, cx))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.page = page;
-                    cx.notify();
-                }))
-                .test_support()
-                .into_any_element()
-        };
-        let tabs = h_flex()
-            .gap(px(18.))
-            .border_b_1()
-            .border_color(t.ln)
-            .child(tab(
-                "page-general",
-                t!("conn.page_general").into_owned(),
-                Page::General,
-                cx,
-            ))
-            .when(engine::spec(self.kind).supports_ssh, |v| {
-                v.child(tab("page-ssh", t!("ssh.page").into_owned(), Page::Ssh, cx))
-            })
-            .when(engine::spec(self.kind).supports_tls, |v| {
-                v.child(tab(
-                    "page-tls",
-                    t!("conn.page_tls").into_owned(),
-                    Page::Tls,
-                    cx,
-                ))
-            })
-            .child(tab(
-                "page-appearance",
-                t!("conn.page_appearance").into_owned(),
-                Page::Appearance,
-                cx,
-            ))
-            .when(engine::spec(self.kind).supports_mcp, |v| {
-                v.child(tab(
-                    "page-mcp",
-                    t!("mcp.form_page").into_owned(),
-                    Page::Mcp,
-                    cx,
-                ))
-            });
-        let page = match self.page {
-            Page::General => self.render_general(cx),
-            Page::Ssh => self.ssh.render(cx),
-            Page::Tls => self.render_tls(cx),
-            Page::Appearance => self.render_appearance(cx),
-            Page::Mcp => self.render_mcp(cx),
-        };
-        let url = v_flex()
-            .gap(px(S3))
-            .child(input::field(&self.url).id("conn-url").cleanable(true))
-            .when_some(self.url_note.clone(), |v, n| {
-                v.child(div().text_size(text_rem(TX_SM)).text_color(t.tx3).child(n))
-            });
-        let error = self.error.clone().map(|e| {
-            div()
-                .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
-                .text_color(theme.danger)
-                .child(e)
-        });
-        let test = self.render_test_result(cx);
         let trust = self.trust.clone().map(|(host, port)| {
-            crate::shell::btn::secondary("ssh-trust")
+            btn::secondary("ssh-trust")
                 .label(t!("ssh.trust", host = host).to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let path = locus_paths::known_hosts_file().unwrap_or_default();
@@ -289,96 +178,151 @@ impl ConnForm {
                     cx.notify();
                 }))
         });
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .pt(px(14.))
-            .px(px(20.))
-            .pb(px(S5))
-            .gap(px(14.))
-            .child(url)
-            .child(tabs)
-            .child(
-                div()
-                    .id("conn-page")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(div().min_h(px(330.)).child(page))
-                    .test_support(),
-            )
-            .children(error)
-            .children(test)
-            .children(trust)
+        Some(
+            h_flex()
+                .id("conn-failure")
+                .flex_none()
+                .mx(px(S6))
+                .mb(px(S4))
+                .px(px(S5))
+                .py(px(S4))
+                .gap(px(S4))
+                .items_start()
+                .rounded(px(R_CONTROL))
+                .bg(t.red.opacity(0.14))
+                .text_size(text_rem(TX_XS))
+                .child(
+                    Icon::new(IconName::TriangleAlert)
+                        .flex_none()
+                        .mt_0p5()
+                        .text_color(t.red_text),
+                )
+                .child(
+                    // A long server message scrolls instead of pushing the form away.
+                    div()
+                        .id("conn-failure-text")
+                        .flex_1()
+                        .min_w_0()
+                        .max_h(px(64.))
+                        .overflow_y_scroll()
+                        .whitespace_normal()
+                        .child(message),
+                )
+                .children(trust.map(|b| enter_presses().flex_none().child(b)))
+                .test_support()
+                .into_any_element(),
+        )
     }
 
-    /// Result of "Test": spinner, tick or cross with its message.
-    fn render_test_result(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+    /// Spinner or tick of the last test, next to its button.
+    fn render_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let theme = cx.theme().clone();
-        self.test.as_ref().map(|s| {
-            let (icon, text): (AnyElement, String) = match s {
-                TestState::Running => (
-                    gpui_kit::component::spinner::Spinner::new()
-                        .small()
-                        .color(theme.muted_foreground)
-                        .into_any_element(),
-                    t!("conn.testing").into_owned(),
-                ),
-                TestState::Ok(m) => (
-                    Icon::new(IconName::CircleCheck)
-                        .text_color(theme.success)
-                        .into_any_element(),
-                    m.clone(),
-                ),
-                TestState::Failed(m) => (
-                    Icon::new(IconName::CircleX)
-                        .text_color(theme.danger)
-                        .into_any_element(),
-                    m.clone(),
-                ),
-            };
+        let t = crate::shell::theme::tokens(cx);
+        let (icon, text, color): (AnyElement, String, Hsla) = match self.test.as_ref()? {
+            TestState::Running => (
+                gpui_kit::component::spinner::Spinner::new()
+                    .small()
+                    .color(t.tx3)
+                    .into_any_element(),
+                t!("conn.testing").into_owned(),
+                t.tx2,
+            ),
+            TestState::Ok(m) => (
+                Icon::new(IconName::CircleCheck)
+                    .text_color(theme.success)
+                    .into_any_element(),
+                m.clone(),
+                t.tx,
+            ),
+            TestState::Failed(_) => (
+                Icon::new(IconName::CircleX)
+                    .text_color(theme.danger)
+                    .into_any_element(),
+                t!("conn.test_failed").into_owned(),
+                t.red_text,
+            ),
+        };
+        let tip = text.clone();
+        Some(
             h_flex()
                 .id("test-result")
-                .gap_2()
-                .items_start()
-                .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
-                .child(div().flex_none().mt_0p5().child(icon))
-                .child(div().flex_1().min_w_0().whitespace_normal().child(text))
-        })
+                .min_w_0()
+                .gap(px(S3))
+                .items_center()
+                .text_size(text_rem(TX_XS))
+                .text_color(color)
+                .child(div().flex_none().child(icon))
+                .child(div().min_w_0().truncate().child(text))
+                .tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx))
+                .test_support()
+                .into_any_element(),
+        )
     }
 
-    /// Test / Cancel / Save.
+    /// Step 1: the keys and Cancel. Step 2: Test and its result, Cancel, Save.
     fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        h_flex()
-            .id("conn-footer")
-            .gap(px(S4))
-            .py(px(10.))
-            .pl(px(20.))
-            .pr(px(S5))
-            .items_center()
-            .border_t_1()
-            .border_color(t.ln)
-            .child(
-                crate::shell::btn::secondary("test")
-                    .icon(IconName::RefreshCw)
-                    .label(t!("conn.test").to_string())
-                    .loading(matches!(self.test, Some(TestState::Running)))
-                    .disabled(matches!(self.test, Some(TestState::Running)))
-                    .on_click(cx.listener(|this, _, _, cx| this.test(cx))),
+        let fields = self.step == Step::Fields;
+        let running = matches!(self.test, Some(TestState::Running));
+        let left = if fields {
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(S4))
+                .items_center()
+                .child(
+                    btn::secondary("test")
+                        .label(t!("conn.test").to_string())
+                        .track_focus(&self.test_focus)
+                        .loading(running)
+                        .disabled(running)
+                        .on_click(cx.listener(|this, _, _, cx| this.test(cx))),
+                )
+                .children(self.render_status(cx))
+        } else {
+            h_flex().flex_1().min_w_0().child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(text_rem(TX_XS))
+                    .text_color(t.tx4)
+                    .child(t!("conn.step1_hint").to_string()),
             )
-            .child(div().flex_1())
+        };
+        enter_presses()
+            .flex_none()
             .child(
-                crate::shell::btn::secondary("cancel")
-                    .label(t!("common.cancel").to_string())
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ConnFormEvent::Cancelled))),
+                h_flex()
+                    .id("conn-footer")
+                    .h(px(H_TAB + S2))
+                    .pl(px(S6))
+                    .pr(px(S4))
+                    .gap(px(S4))
+                    .items_center()
+                    .border_t_1()
+                    .border_color(t.ln)
+                    .child(left)
+                    .child(
+                        btn::ghost("cancel")
+                            .label(t!("common.cancel").to_string())
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ConnFormEvent::Cancelled))),
+                    )
+                    .when(fields, |d| {
+                        d.child(
+                            btn::primary("save")
+                                .label(t!("common.save").to_string())
+                                .child(div().text_size(text_rem(TX_TINY)).opacity(0.6).child(
+                                    if cfg!(target_os = "macos") {
+                                        "⌘ ↵"
+                                    } else {
+                                        "Ctrl ↵"
+                                    },
+                                ))
+                                .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
+                        )
+                    })
+                    .test_support(),
             )
-            .child(
-                crate::shell::btn::primary("save")
-                    .label(t!("common.save").to_string())
-                    .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
-            )
-            .test_support()
             .into_any_element()
     }
 }

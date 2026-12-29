@@ -322,8 +322,8 @@ impl Btn {
         self
     }
 
-    #[expect(dead_code, reason = "part of the button API, no caller yet")]
-    pub(crate) fn track_focus(mut self, handle: &FocusHandle) -> Self {
+    /// Uses `handle` as the button's focus, so that a caller can focus it.
+    pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
         self.focus_handle = Some(handle.clone());
         self
     }

@@ -219,7 +219,10 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
             }
         }
         // What a scroll area holds may be taller than the area.
-        let scrolls = p.path.last().is_some_and(|seg| seg == "conn-page")
+        let scrolls = p
+            .path
+            .last()
+            .is_some_and(|seg| seg == "conn-body" || seg == "conn-results")
             || n.path[p.path.len()..]
                 .iter()
                 .any(|seg| seg == "virtual-list");
@@ -1561,10 +1564,8 @@ mod tests {
         });
     }
 
-    /// Connection dialog, Appearance page: icon cells are 40 x 40 with a 6 px gap, wrap
-    /// into rows that share their left edge inside the picker, and the engine logos are
-    /// offered next to the component icons.
-    /// The tallest page in a low window: the fields scroll, the title and the buttons do not.
+    /// The longest form in a low window: the fields scroll, the header, the kind and the
+    /// buttons do not.
     #[gpui_kit::test]
     fn a_low_window_keeps_the_connection_forms_buttons(cx: &mut TestAppContext) {
         for height in [760., 600., 420.] {
@@ -1580,9 +1581,18 @@ mod tests {
                 view.update(cx, |l, cx| l.open_form(None, window, cx));
             });
             crate::shell::ui_tests::frame(cx, h);
-            in_window(cx, h, |w, cx| w.click(("engine", 2usize), cx));
-            for _ in 0..2 {
-                crate::shell::ui_tests::frame(cx, h);
+            for id in [None, Some("conn-fold-tls")] {
+                in_window(cx, h, |w, cx| match id {
+                    None => w.click(("engine", 2usize), cx),
+                    Some(id) => {
+                        if w.find(id).visible() {
+                            w.click(id, cx)
+                        }
+                    }
+                });
+                for _ in 0..3 {
+                    crate::shell::ui_tests::frame(cx, h);
+                }
             }
             in_window(cx, h, |w, _| {
                 let name = format!("conn-form-oracle-{height}");
@@ -1602,11 +1612,11 @@ mod tests {
                     header.top() >= surface.top(),
                     "{name}: {header:?} in {surface:?}"
                 );
-                let page = bounds(w, "conn-page");
-                assert!(page.size.height > px(60.), "{name}: {page:?}");
+                let body = bounds(w, "conn-body");
+                assert!(body.size.height > px(60.), "{name}: {body:?}");
                 assert!(
-                    page.bottom() <= footer.top(),
-                    "{name}: {page:?} over {footer:?}"
+                    body.bottom() <= footer.top(),
+                    "{name}: {body:?} over {footer:?}"
                 );
                 assert_clean(w, &name);
             });
@@ -1679,6 +1689,7 @@ mod tests {
                 &[("env", bounds(w, "conn-env-4")), ("windows", windows)],
                 0.5,
             );
+            assert_left_aligned(&[("host", bounds(w, "conn-host")), ("sql", sql)], 3.5);
             // Picked or not, the same size.
             assert_eq!(sql.size, windows.size);
             assert!(sql.top() >= bounds(w, "conn-host").bottom());
@@ -1744,8 +1755,11 @@ mod tests {
         }
     }
 
+    /// Connection dialog, Appearance row: icon cells are 28 x 28 with a 4 px gap, wrap
+    /// into rows that share their left edge inside the picker, and the engine logos are
+    /// offered next to the component icons.
     #[gpui_kit::test]
-    fn appearance_icon_picker_cells_are_40_px_in_aligned_rows(cx: &mut TestAppContext) {
+    fn appearance_icon_picker_cells_are_28_px_in_aligned_rows(cx: &mut TestAppContext) {
         use crate::connections::form::{CONN_DB_ICONS, CONN_ICONS};
         let (h, _) = locus(
             cx,
@@ -1756,8 +1770,12 @@ mod tests {
         );
         in_window(cx, h, |w, cx| w.click("add-conn", cx));
         crate::shell::ui_tests::frame(cx, h);
-        in_window(cx, h, |w, cx| w.click("page-appearance", cx));
+        in_window(cx, h, |w, cx| w.click(("engine", 0usize), cx));
         crate::shell::ui_tests::frame(cx, h);
+        in_window(cx, h, |w, cx| w.click("conn-fold-look", cx));
+        for _ in 0..2 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
         let cells = |w: &Window| {
             let mut v: Vec<(String, Bounds<Pixels>)> = w
                 .elements()
@@ -1789,9 +1807,9 @@ mod tests {
             let mut rows: Vec<Vec<Bounds<Pixels>>> = Vec::new();
             for (name, b) in &cells {
                 assert!(
-                    (f32::from(b.size.width) - 40.).abs() < 0.5
-                        && (f32::from(b.size.height) - 40.).abs() < 0.5,
-                    "{what}: {name} is 40 x 40: {b:?}"
+                    (f32::from(b.size.width) - 28.).abs() < 0.5
+                        && (f32::from(b.size.height) - 28.).abs() < 0.5,
+                    "{what}: {name} is 28 x 28: {b:?}"
                 );
                 assert_inset(grid, *b, 0.0, &format!("{what}: {name} inside the picker"));
                 match rows.last_mut() {
@@ -1809,12 +1827,12 @@ mod tests {
             for r in &rows {
                 for p in r.windows(2) {
                     let gap = f32::from(p[1].left() - p[0].right());
-                    assert!((gap - 6.).abs() < 0.5, "{what}: gap {gap} px in a row");
+                    assert!((gap - 4.).abs() < 0.5, "{what}: gap {gap} px in a row");
                 }
             }
             for p in rows.windows(2) {
                 let gap = f32::from(p[1][0].top() - p[0][0].bottom());
-                assert!((gap - 6.).abs() < 0.5, "{what}: gap {gap} px between rows");
+                assert!((gap - 4.).abs() < 0.5, "{what}: gap {gap} px between rows");
             }
         };
         in_window(cx, h, |w, _| {
@@ -3226,7 +3244,8 @@ mod tests {
         assert!(opened, "clicking 新增連線 opens the connection form");
     }
 
-    /// New connection dialog: sweep + 4-column grid, host/port, user/password, footer alignments.
+    /// New connection dialog: the tiles of step 1, then the label column, the field edges,
+    /// the folded rows and the footer of step 2, in a dialog of the same size.
     #[gpui_kit::test]
     fn new_connection_dialog_grid_and_footer_alignments(cx: &mut TestAppContext) {
         let (h, view) = locus(
@@ -3242,78 +3261,113 @@ mod tests {
         for _ in 0..3 {
             crate::shell::ui_tests::frame(cx, h);
         }
+        let first = in_window(cx, h, |w, cx| {
+            dump_to_file(w, "new-conn-choose");
+            assert_clean(w, "new-conn-choose");
+            let form = bounds(w, "conn-form");
+            let header = bounds(w, "conn-header");
+            let footer = bounds(w, "conn-footer");
+            let nav = bounds(w, "conn-nav");
+            let results = bounds(w, "conn-results");
+            let search = bounds(w, "conn-search");
+            assert_eq!(form.size, gpui_kit::size(px(718.), px(560.)));
+            // Full-bleed header, categories and footer.
+            assert_left_aligned(
+                &[
+                    ("form", form),
+                    ("header", header),
+                    ("nav", nav),
+                    ("footer", footer),
+                ],
+                0.5,
+            );
+            assert_right_aligned(
+                &[
+                    ("form", form),
+                    ("header", header),
+                    ("results", results),
+                    ("footer", footer),
+                ],
+                0.5,
+            );
+            assert_inset(form, search, 16.0, "the search field");
+            // SQLite was used; then the engine table, three tiles to a row.
+            let tile = |i: usize| w.find(("engine", i)).bounds();
+            let order = [4usize, 0, 1, 2, 3, 5].map(tile);
+            for row in order.chunks(3) {
+                assert_v_centers_aligned(&[("a", row[0]), ("b", row[1]), ("c", row[2])], 0.5);
+            }
+            for col in 0..3 {
+                assert_left_aligned(&[("top", order[col]), ("bottom", order[col + 3])], 1.0);
+                assert!((f32::from(order[col].size.width - order[0].size.width)).abs() <= 1.0);
+            }
+            assert_right_aligned(&[("tile", order[2]), ("search", search)], 1.0);
+            w.click(("engine", 1usize), cx);
+            form
+        });
+        for _ in 0..3 {
+            crate::shell::ui_tests::frame(cx, h);
+        }
         in_window(cx, h, |w, cx| {
             dump_to_file(w, "new-conn");
             assert_clean(w, "new-conn");
-
             let form = bounds(w, "conn-form");
-            let header = bounds(w, "conn-header");
-            let rail = bounds(w, "conn-rail");
-            let footer = bounds(w, "conn-footer");
-            let url = bounds(w, "conn-url");
-            let name = bounds(w, "conn-name");
+            assert_eq!(form, first, "both steps have the same size and place");
+            let kind = bounds(w, "conn-kind");
+            let badge = bounds(w, "conn-badge");
             let env = bounds(w, "conn-env");
             let host = bounds(w, "conn-host");
             let port = bounds(w, "conn-port");
             let user = bounds(w, "conn-user");
             let pw = bounds(w, "conn-password");
             let db = bounds(w, "conn-database");
+            let name = bounds(w, "conn-name");
+            let folds = bounds(w, "conn-folds");
             let test_btn = bounds(w, "test");
             let cancel_btn = bounds(w, "cancel");
             let save_btn = bounds(w, "save");
-
-            // Left edges of full/first-col fields match.
+            assert_left_aligned(&[("form", form), ("kind", kind)], 0.5);
+            assert_right_aligned(&[("form", form), ("kind", kind)], 0.5);
+            // One field column.
             assert_left_aligned(
                 &[
-                    ("url", url),
-                    ("name", name),
+                    ("name", badge),
                     ("env", env),
                     ("host", host),
                     ("user", user),
-                    ("db", db),
+                    ("password", pw),
+                    ("database", db),
+                    ("folds", folds),
                 ],
                 0.5,
             );
-            // Right edges of full/last-col fields match.
             assert_right_aligned(
                 &[
-                    ("url", url),
                     ("name", name),
                     ("env", env),
                     ("port", port),
-                    ("pw", pw),
-                    ("db", db),
+                    ("user", user),
+                    ("password", pw),
+                    ("database", db),
+                    ("folds", folds),
                 ],
                 0.5,
             );
-            // Host (3 cols) + Port (1 col).
+            assert_v_centers_aligned(&[("badge", badge), ("name", name)], 0.5);
             assert_v_centers_aligned(&[("host", host), ("port", port)], 0.5);
             assert!(host.right() < port.left(), "host left of port");
-            assert!(
-                f32::from(host.size.width) > f32::from(port.size.width) * 2.5,
-                "host 3 cols vs port 1 col: host={host:?} port={port:?}"
-            );
-            // User (2 cols) + Password (2 cols).
-            assert_v_centers_aligned(&[("user", user), ("pw", pw)], 0.5);
-            assert!(user.right() < pw.left(), "user left of password");
-            assert!(
-                (f32::from(user.size.width) - f32::from(pw.size.width)).abs() <= 1.0,
-                "user/pw equal width: user={user:?} pw={pw:?}"
-            );
-            // Full-bleed header, rail, and footer.
-            assert_left_aligned(
-                &[
-                    ("form", form),
-                    ("header", header),
-                    ("rail", rail),
-                    ("footer", footer),
-                ],
-                0.5,
-            );
-            assert_right_aligned(
-                &[("form", form), ("header", header), ("footer", footer)],
-                0.5,
-            );
+            // Folded rows, two to a line.
+            let [ssh, tls, mcp, look] = [
+                "conn-fold-ssh",
+                "conn-fold-tls",
+                "conn-fold-mcp",
+                "conn-fold-look",
+            ]
+            .map(|id| bounds(w, id));
+            assert_v_centers_aligned(&[("ssh", ssh), ("tls", tls)], 0.5);
+            assert_v_centers_aligned(&[("mcp", mcp), ("look", look)], 0.5);
+            assert_left_aligned(&[("folds", folds), ("ssh", ssh), ("mcp", mcp)], 0.5);
+            assert_right_aligned(&[("folds", folds), ("tls", tls), ("look", look)], 0.5);
             assert_v_centers_aligned(
                 &[
                     ("test", test_btn),
@@ -3324,8 +3378,6 @@ mod tests {
             );
             assert!(test_btn.right() < cancel_btn.left(), "test on left");
             assert!(cancel_btn.right() < save_btn.left(), "cancel before save");
-
-            // Switch to 正式 (Prod) and verify clean single-line hint.
             w.click("conn-env-4", cx);
         });
         for _ in 0..2 {
@@ -3334,10 +3386,12 @@ mod tests {
         in_window(cx, h, |w, _| {
             dump_to_file(w, "new-conn-prod");
             assert_clean(w, "new-conn-prod");
-            let hint = bounds(w, "env-hint");
-            assert!(
-                hint.size.height <= px(24.),
-                "prod env hint stays single-line: {hint:?}"
+            assert_left_aligned(
+                &[
+                    ("env", bounds(w, "conn-env")),
+                    ("hint", bounds(w, "env-hint")),
+                ],
+                0.5,
             );
         });
     }

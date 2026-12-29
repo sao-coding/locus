@@ -3,6 +3,8 @@ use crate::shell::scale::*;
 use crate::shell::*;
 
 const LOG: locus_log::Logger = locus_log::scoped!("conn");
+/// How many recently used kinds lead the new-connection dialog.
+const RECENT_KINDS: usize = 3;
 
 impl Locus {
     // ---- connections ------------------------------------------------------
@@ -119,7 +121,11 @@ impl Locus {
                 .filter(|c| !here.contains(&c.id))
                 .cloned()
                 .collect();
-            form.update(cx, |f, _| f.existing = others);
+            let recent = self.recent_kinds(cx);
+            form.update(cx, |f, _| {
+                f.existing = others;
+                f.recent = recent;
+            });
         }
         let sub = cx.subscribe_in(
             &form,
@@ -221,20 +227,47 @@ impl Locus {
             dialog
                 .close_button(false)
                 .p_0()
-                .w(px(740.))
+                .w(px(W_DLG_L))
                 .rounded(px(R_SURFACE))
                 .border_color(t.ln2)
                 .overflow_hidden()
                 .child(form.clone())
-                // Enter saves (the form decides whether it can); the dialog stays open either way.
+                // Enter goes on or saves (the form decides); the dialog stays open either way.
                 .on_ok({
                     let form = form.clone();
-                    move |_, _, cx| {
-                        form.update(cx, |f, cx| f.save(cx));
+                    move |_, window, cx| {
+                        form.update(cx, |f, cx| f.confirm(window, cx));
                         false
                     }
                 })
+                // Escape clears the search before it closes.
+                .on_cancel({
+                    let form = form.clone();
+                    move |_, window, cx| form.update(cx, |f, cx| f.escape(window, cx))
+                })
         });
+    }
+
+    /// The kinds used last, newest first: from the history, then from the newest
+    /// connections (their ids are time-ordered).
+    fn recent_kinds(&self, cx: &App) -> Vec<locus_core::connection::store::DbKind> {
+        let kind_of = |id: &str| self.conns.iter().find(|c| c.id == id).map(|c| c.kind);
+        let mut newest: Vec<_> = self.conns.iter().map(|c| (&c.id, c.kind)).collect();
+        newest.sort_by(|a, b| b.0.cmp(a.0));
+        let history = self.history.read(cx).entries.iter().rev();
+        let mut kinds = Vec::new();
+        for k in history
+            .filter_map(|e| kind_of(&e.conn_id))
+            .chain(newest.into_iter().map(|(_, k)| k))
+        {
+            if !kinds.contains(&k) {
+                kinds.push(k);
+                if kinds.len() == RECENT_KINDS {
+                    break;
+                }
+            }
+        }
+        kinds
     }
 
     /// Opens a connection for the object tree (no query runs).

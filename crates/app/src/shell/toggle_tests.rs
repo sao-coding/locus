@@ -77,7 +77,8 @@ fn host(cx: &mut TestAppContext, disabled: bool) -> (AnyWindowHandle, Entity<Hos
     })
 }
 
-fn click(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) {
+fn click(cx: &mut TestAppContext, h: AnyWindowHandle, id: impl Into<gpui_kit::ElementId>) {
+    let id = id.into();
     in_window(cx, h, |w, cx| w.click(id, cx));
     frame(cx, h);
 }
@@ -251,45 +252,49 @@ fn ui_inspect_toggle_connection_dialog(cx: &mut TestAppContext) {
         frame(cx, h);
     }
 
-    click(cx, h, "page-ssh");
+    click(cx, h, ("engine", 0usize));
+    click(cx, h, "conn-fold-ssh");
     click(cx, h, "ssh-on-label");
+    frame(cx, h);
+    click(cx, h, "ssh-key");
+    frame(cx, h);
     in_window(cx, h, |w, _| {
         assert_clean(w, "conn-ssh");
         assert_left_aligned(
             &[
-                ("ssh-on-box", bounds(w, "ssh-on-box")),
                 ("ssh-host", bounds(w, "ssh-host")),
-                ("ssh-pw-box", bounds(w, "ssh-pw-box")),
+                ("ssh-user", bounds(w, "ssh-user")),
+                ("ssh-pw", bounds(w, "ssh-pw")),
+                ("ssh-key-file", bounds(w, "ssh-key-file")),
+                ("ssh-secret", bounds(w, "ssh-secret")),
             ],
-            0.5,
+            3.5,
         );
-        let row = [
-            "ssh-pw-box",
-            "ssh-pw-label",
-            "ssh-key-box",
-            "ssh-key-label",
-            "ssh-agent-box",
-            "ssh-agent-label",
-        ];
+        crate::shell::ui_inspect::assert_inset(
+            bounds(w, "conn-panel"),
+            bounds(w, "ssh-on-box"),
+            8.0,
+            "box",
+        );
+        let row = ["ssh-pw", "ssh-key", "ssh-agent"];
         assert_v_centers_aligned(&row.map(|id| (id, bounds(w, id))), 0.5);
     });
 
-    click(cx, h, "page-tls");
+    // SQL Server has the legacy-certificate box under the TLS choice.
+    click(cx, h, "conn-change");
+    click(cx, h, ("engine", 3usize));
+    click(cx, h, "conn-fold-tls");
+    frame(cx, h);
     in_window(cx, h, |w, _| {
         assert_clean(w, "conn-tls");
-        let boxes = [
-            "tls-required-box",
-            "tls-unverified-box",
-            "tls-disabled-box",
-            "tls-legacy-certs-box",
-        ];
-        // The legacy-certificate box shows for engines that have the option only.
-        let shown: Vec<_> = boxes
-            .into_iter()
-            .filter(|id| w.try_find(*id).is_some())
-            .map(|id| (id, bounds(w, id)))
-            .collect();
-        assert!(shown.len() >= 3);
-        assert_left_aligned(&shown, 0.5);
+        let row = ["tls-required", "tls-unverified", "tls-disabled"];
+        assert_v_centers_aligned(&row.map(|id| (id, bounds(w, id))), 0.5);
+        assert_left_aligned(
+            &[
+                ("tls-required", bounds(w, "tls-required")),
+                ("tls-legacy-certs-box", bounds(w, "tls-legacy-certs-box")),
+            ],
+            3.5,
+        );
     });
 }

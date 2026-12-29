@@ -1,27 +1,27 @@
-//! Add / edit a saved connection. A wide form: database engines on the left;
-//! a pasted URL that fills the fields; General / TLS / Appearance pages on the
-//! right; Test connection on the left of the footer, Cancel / Save on the
-//! right. The form is an entity shown inside a component `Dialog` and reports
-//! what happened through `ConnFormEvent`.
+//! Add / edit a saved connection in two steps inside one dialog of a constant size:
+//! choose the source (search, categories, a pasted URL, a connection of another
+//! Space), then fill in the form, where the less used options are folded into rows
+//! that show their value. Editing opens the form directly. The form is an entity
+//! shown inside a component `Dialog` and reports what happened through
+//! `ConnFormEvent`.
 
+mod pick;
 mod render;
 #[cfg(test)]
 mod tests;
 mod views;
 
 use crate::shell::scale::*;
-use crate::shell::seg::{SegItem, seg_fill_panel};
-use crate::ui::toggle;
-use gpui_kit::component::StyledExt as _;
-use gpui_kit::component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
+use gpui_kit::component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::component::{Icon, IconName, Sizable as _, StyledExt as _};
 use gpui_kit::*;
 use locus_core::connection::engine::{self, DatabaseField};
-use locus_core::connection::store::{DbKind, SavedConnection, Tls, new_id, parse_url};
+use locus_core::connection::store::{
+    DbKind, Env, McpAccess, SavedConnection, Tls, new_id, parse_url,
+};
 use rust_i18n::t;
-use std::rc::Rc;
+pub(super) use views::{choices, note, row};
 
 pub enum ConnFormEvent {
     /// Saved connection plus a new password (`None` = keep the stored one).
@@ -40,13 +40,49 @@ enum TestState {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Page {
-    General,
+enum Step {
+    Choose,
+    Fields,
+}
+
+/// The options folded into a row of the form; at most one is open.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fold {
     Ssh,
     Tls,
-    Appearance,
-    /// MCP access of this connection.
     Mcp,
+    Look,
+}
+
+/// The field a validation message belongs under.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bad {
+    Name,
+    File,
+    RedisIndex,
+    Host,
+    Port,
+    User,
+    Ssh,
+}
+
+gpui_kit::actions!(conn_form, [SaveConnection]);
+
+/// Keys of the dialog. Call once, with the shell's keys.
+pub(crate) fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new(
+            if cfg!(target_os = "macos") {
+                "cmd-enter"
+            } else {
+                "ctrl-enter"
+            },
+            SaveConnection,
+            Some("ConnForm"),
+        ),
+        // Enter on a focused button or row presses it; the dialog would take it otherwise.
+        KeyBinding::new("enter", gpui_kit::NoAction {}, Some("ConnKey")),
+    ]);
 }
 
 /// Accent palette for connections (#rrggbb).
@@ -117,35 +153,58 @@ pub fn to_hex(c: Hsla) -> String {
 pub struct ConnForm {
     editing: Option<SavedConnection>,
     has_password: bool,
-    url: Entity<InputState>,
+    step: Step,
+    /// Back in step 1 from the form, to switch the kind.
+    changing: bool,
+    search: Entity<InputState>,
+    /// Highlighted result, and whether the arrow keys put it there.
+    highlight: usize,
+    by_keys: bool,
+    category: pick::Category,
+    results_scroll: ScrollHandle,
+    /// Kinds used last, newest first.
+    pub recent: Vec<DbKind>,
+    /// Connections of other Spaces that this one can reuse (new-connection dialog only).
+    pub existing: Vec<SavedConnection>,
     name: Entity<InputState>,
     host: Entity<InputState>,
     port: Entity<InputState>,
     user: Entity<InputState>,
     password: Entity<InputState>,
+    /// Database or service name. A file path and a Redis DB index have their own
+    /// fields, so that switching the kind never puts one in place of another.
     database: Entity<InputState>,
+    path: Entity<InputState>,
+    redis_index: Entity<InputState>,
     program: Entity<InputState>,
     icon_search: Entity<InputState>,
-    /// Connections of other Spaces that this one can reuse (new-connection dialog only).
-    pub existing: Vec<SavedConnection>,
     picker: Entity<ColorPickerState>,
     tls: Tls,
+    /// The user chose `tls`: switching the kind leaves it alone.
+    tls_picked: bool,
     allow_legacy_certs: bool,
     /// The choice as picked; [`ConnForm::windows_auth`] says whether it applies.
     windows_auth: bool,
     kind: DbKind,
-    env: locus_core::connection::store::Env,
+    env: Env,
     /// MCP access; `None` = the default of `env`.
-    mcp: Option<locus_core::connection::store::McpAccess>,
+    mcp: Option<McpAccess>,
     read_only: bool,
     color: Option<String>,
     icon: Option<String>,
-    page: Page,
+    fold: Option<Fold>,
+    body_scroll: ScrollHandle,
+    /// Messages under the fields that stopped the last Test or Save.
+    errors: Vec<(Bad, String)>,
+    /// A failure that belongs to no field (saving, creating a file).
     error: Option<String>,
-    url_note: Option<String>,
+    /// What the form did on its own: filled from a URL, switched the kind.
+    note: Option<String>,
     rt: tokio::runtime::Handle,
     test: Option<TestState>,
     _test_task: Option<Task<()>>,
+    test_focus: FocusHandle,
+    from_url: bool,
     pub(super) ssh: super::ssh::SshForm,
     /// Set when the test stopped at an unknown SSH host key: (host, port) to trust.
     trust: Option<(String, u16)>,
@@ -164,25 +223,52 @@ impl ConnForm {
     ) -> Self {
         let e = editing.as_ref();
         let kind = e.map(|c| c.kind).unwrap_or_default();
-        let mut input = |v: String| cx.new(|cx| InputState::new(window, cx).default_value(v));
-        let name = input(e.map(|c| c.name.clone()).unwrap_or_default());
+        let field = engine::spec(kind).database_field;
+        let saved_database = e.and_then(|c| c.database.clone()).unwrap_or_default();
+        let of = |wanted: bool| {
+            if wanted {
+                saved_database.clone()
+            } else {
+                String::new()
+            }
+        };
+        let (file, redis) = (
+            field == DatabaseField::FilePath,
+            field == DatabaseField::RedisIndex,
+        );
+        let mut input = |v: String, hint: String| {
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value(v)
+                    .placeholder(hint)
+            })
+        };
+        let none = String::new;
+        let name = input(
+            e.map(|c| c.name.clone()).unwrap_or_default(),
+            t!("conn.name_hint").into_owned(),
+        );
         let host = input(
             e.map(|c| c.host.clone())
                 .unwrap_or_else(|| "127.0.0.1".into()),
+            none(),
         );
         let port = input(
             e.map(|c| c.port.to_string())
                 .unwrap_or_else(|| kind.default_port().to_string()),
+            none(),
         );
-        let user = input(e.map(|c| c.user.clone()).unwrap_or_default());
-        let database = input(e.and_then(|c| c.database.clone()).unwrap_or_default());
-        let program = input(e.and_then(|c| c.program.clone()).unwrap_or_default());
+        let user = input(e.map(|c| c.user.clone()).unwrap_or_default(), none());
+        let database = input(of(!file && !redis), none());
+        let path = input(of(file), t!("sqlite.file_placeholder").into_owned());
+        let redis_index = input(of(redis), "0–15".into());
+        let program = input(
+            e.and_then(|c| c.program.clone()).unwrap_or_default(),
+            t!("conn.optional").into_owned(),
+        );
+        let search = input(none(), t!("conn.search_placeholder").into_owned());
+        let icon_search = input(none(), t!("conn.icon_search").into_owned());
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
-        let url = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t!("conn.url_placeholder").to_string())
-        });
-        let icon_search = cx
-            .new(|cx| InputState::new(window, cx).placeholder(t!("conn.icon_search").to_string()));
         let color = e.and_then(|c| c.color.clone());
         let picker = cx.new(|cx| {
             let s = ColorPickerState::new(window, cx);
@@ -191,17 +277,18 @@ impl ConnForm {
                 None => s,
             }
         });
+        let ssh = super::ssh::SshForm::new(editing.as_ref(), window, cx);
         let mut subs = Vec::new();
-        subs.push(cx.subscribe_in(
-            &url,
-            window,
-            |this: &mut Self, url, ev: &InputEvent, window, cx| {
+        subs.push(
+            cx.subscribe(&search, |this: &mut Self, _, ev: &InputEvent, cx| {
                 if let InputEvent::Change = ev {
-                    let text = url.read(cx).value().to_string();
-                    this.apply_url(&text, window, cx);
+                    this.highlight = 0;
+                    this.by_keys = false;
+                    this.results_scroll.scroll_to_item(0);
+                    cx.notify();
                 }
-            },
-        ));
+            }),
+        );
         subs.push(
             cx.subscribe(&picker, |this: &mut Self, _, ev: &ColorPickerEvent, cx| {
                 let ColorPickerEvent::Change(c) = ev;
@@ -216,39 +303,78 @@ impl ConnForm {
                 cx.notify()
             }),
         );
-        for inp in [&name, &host, &port, &user] {
-            subs.push(cx.subscribe(inp, |_: &mut Self, _, _: &InputEvent, cx| cx.notify()));
+        // Typing answers a validation message and makes a test result stale.
+        let typed = [
+            (&name, Some(Bad::Name)),
+            (&host, Some(Bad::Host)),
+            (&port, Some(Bad::Port)),
+            (&user, Some(Bad::User)),
+            (&path, Some(Bad::File)),
+            (&redis_index, Some(Bad::RedisIndex)),
+            (&password, None),
+            (&database, None),
+            (&program, None),
+        ]
+        .into_iter()
+        .chain(ssh.inputs().map(|i| (i, Some(Bad::Ssh))));
+        for (inp, bad) in typed {
+            subs.push(
+                cx.subscribe(inp, move |this: &mut Self, _, ev: &InputEvent, cx| {
+                    if let InputEvent::Change = ev {
+                        this.errors.retain(|(b, _)| Some(*b) != bad);
+                        this.changed(cx);
+                    }
+                }),
+            );
         }
         Self {
+            step: if editing.is_some() {
+                Step::Fields
+            } else {
+                Step::Choose
+            },
+            changing: false,
+            search,
+            highlight: 0,
+            by_keys: false,
+            category: pick::Category::All,
+            results_scroll: ScrollHandle::new(),
+            recent: Vec::new(),
+            existing: Vec::new(),
             tls: e.map(|c| c.tls).unwrap_or_default(),
+            tls_picked: false,
             allow_legacy_certs: e.is_some_and(|c| c.allow_legacy_certs),
             windows_auth: e.is_some_and(|c| c.windows_auth),
             icon: e.and_then(|c| c.icon.clone()),
+            env: e.map(|c| c.env).unwrap_or_default(),
+            mcp: e.and_then(|c| c.mcp),
+            read_only: e.is_some_and(|c| c.read_only),
             editing: editing.clone(),
             has_password,
-            url,
             name,
             host,
             port,
             user,
             password,
             database,
+            path,
+            redis_index,
             program,
             icon_search,
-            existing: Vec::new(),
             picker,
             kind,
-            env: e.map(|c| c.env).unwrap_or_default(),
-            mcp: e.and_then(|c| c.mcp),
-            read_only: e.is_some_and(|c| c.read_only),
             color,
-            page: Page::General,
+            fold: None,
+            body_scroll: ScrollHandle::new(),
+            errors: Vec::new(),
             error: None,
-            url_note: None,
+            note: None,
             rt,
             test: None,
             _test_task: None,
-            ssh: super::ssh::SshForm::new(editing.as_ref(), window, cx),
+            test_focus: cx.focus_handle().tab_stop(true),
+            from_url: false,
+            ssh,
             trust: None,
             _subs: subs,
         }
@@ -264,66 +390,128 @@ impl ConnForm {
     }
 
     pub fn first_focus(&self, cx: &App) -> FocusHandle {
-        self.name.read(cx).focus_handle(cx)
+        match self.step {
+            Step::Choose => self.search.read(cx).focus_handle(cx),
+            // Filled from a URL: testing is the next thing to do.
+            Step::Fields if self.from_url => self.test_focus.clone(),
+            Step::Fields => self.name.read(cx).focus_handle(cx),
+        }
     }
 
-    /// A pasted URL fills engine, host, port, user, password and database.
-    pub fn apply_url(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if text.trim().is_empty() {
-            self.url_note = None;
-            cx.notify();
-            return;
-        }
+    /// Settings changed: a test result no longer speaks for them.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.test = None;
+        self._test_task = None;
+        self.trust = None;
+        self.error = None;
+        cx.notify();
+    }
+
+    /// Takes kind, host, port, user, password and database from a connection URL
+    /// and shows the form. `false` when the text is not a URL the app understands.
+    pub fn apply_url(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((c, pw)) = parse_url(text) else {
-            self.url_note = Some(t!("conn.url_invalid").into_owned());
-            cx.notify();
-            return;
+            return false;
         };
+        // The URL holds the password: the search field must not keep it, not even for undo.
+        self.search.update(cx, |s, cx| s.set_value("", window, cx));
         self.set_kind(c.kind, window, cx);
+        let spec = engine::spec(c.kind);
         let set =
             |s: &Entity<InputState>, v: String, window: &mut Window, cx: &mut Context<Self>| {
                 s.update(cx, |s, cx| s.set_value(v, window, cx))
             };
-        if engine::spec(c.kind).uses_file_path {
+        let database = c.database.clone().unwrap_or_default();
+        let mut name = c.name.clone();
+        if spec.uses_file_path {
             // Only the file path: host, user and password stay untouched.
-            set(
-                &self.database,
-                c.database.clone().unwrap_or_default(),
-                window,
-                cx,
-            );
-            if self.name.read(cx).value().trim().is_empty() {
-                set(&self.name, c.name, window, cx);
+            set(&self.path, database, window, cx);
+        } else {
+            self.windows_auth = c.windows_auth;
+            set(&self.host, c.host.clone(), window, cx);
+            set(&self.port, c.port.to_string(), window, cx);
+            set(&self.user, c.user.clone(), window, cx);
+            let db = if spec.database_field == DatabaseField::RedisIndex {
+                &self.redis_index
+            } else {
+                &self.database
+            };
+            set(db, database, window, cx);
+            if !pw.is_empty() {
+                set(&self.password, pw, window, cx);
             }
-            self.url_note = Some(t!("conn.url_filled").into_owned());
-            cx.notify();
-            return;
-        }
-        self.windows_auth = c.windows_auth;
-        set(&self.host, c.host.clone(), window, cx);
-        set(&self.port, c.port.to_string(), window, cx);
-        set(&self.user, c.user.clone(), window, cx);
-        set(
-            &self.database,
-            c.database.clone().unwrap_or_default(),
-            window,
-            cx,
-        );
-        if !pw.is_empty() {
-            set(&self.password, pw, window, cx);
-        }
-        if self.name.read(cx).value().trim().is_empty() {
-            let n = match &c.database {
+            // `rediss://` asks for TLS.
+            if c.tls == Tls::Required {
+                self.tls = Tls::Required;
+            }
+            name = match &c.database {
                 Some(db) => format!("{} · {}", c.host, db),
                 None => c.host.clone(),
             };
-            set(&self.name, n, window, cx);
         }
-        self.url_note = Some(t!("conn.url_filled").into_owned());
+        if self.name.read(cx).value().trim().is_empty() {
+            set(&self.name, name, window, cx);
+        }
+        self.from_url = true;
+        self.show_fields(Some(t!("conn.url_filled").into_owned()), window, cx);
+        true
+    }
+
+    /// A kind picked in step 1.
+    pub fn choose(&mut self, kind: DbKind, window: &mut Window, cx: &mut Context<Self>) {
+        let (old, old_port) = (self.kind, self.port.read(cx).value().to_string());
+        self.set_kind(kind, window, cx);
+        let spec = engine::spec(kind);
+        let note = (self.changing && old != kind).then(|| {
+            let both_servers = spec.uses_host_port && engine::spec(old).uses_host_port;
+            let key = if both_servers {
+                "conn.switched_server"
+            } else {
+                "conn.switched"
+            };
+            let mut note = t!(key, engine = spec.label).into_owned();
+            let port = self.port.read(cx).value().to_string();
+            if both_servers && port != old_port {
+                note.push(' ');
+                note.push_str(&t!("conn.switched_port", port = port));
+            }
+            note
+        });
+        self.from_url = false;
+        self.show_fields(note, window, cx);
+    }
+
+    fn show_fields(&mut self, note: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.step = Step::Fields;
+        self.changing = false;
+        self.note = note;
+        self.errors.clear();
+        self.changed(cx);
+        self.body_scroll.scroll_to_item(0);
+        self.first_focus(cx).focus(window, cx);
+    }
+
+    /// Back to step 1; the fields keep what was typed.
+    fn change_kind(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.step = Step::Choose;
+        self.changing = true;
+        self.from_url = false;
+        self.category = pick::Category::All;
+        self.highlight = 0;
+        self.by_keys = false;
+        self.search.update(cx, |s, cx| s.set_value("", window, cx));
+        self.first_focus(cx).focus(window, cx);
         cx.notify();
     }
 
-    pub fn set_kind(&mut self, new: DbKind, window: &mut Window, cx: &mut Context<Self>) {
+    fn back_to_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.step = Step::Fields;
+        self.changing = false;
+        self.first_focus(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    fn set_kind(&mut self, new: DbKind, window: &mut Window, cx: &mut Context<Self>) {
         if new == self.kind {
             return;
         }
@@ -335,20 +523,77 @@ impl ConnForm {
             });
         }
         let spec = engine::spec(new);
-        if !spec.enables_tls_on_selection {
-            self.tls = Tls::Disabled;
+        if !self.tls_picked {
+            self.tls = if spec.enables_tls_on_selection {
+                Tls::Required
+            } else {
+                Tls::Disabled
+            };
         }
-        if !spec.supports_ssh && self.page == Page::Ssh {
-            self.page = Page::General;
-        }
-        if !spec.supports_tls && self.page == Page::Tls {
-            self.page = Page::General;
-        }
-        if !spec.supports_mcp && self.page == Page::Mcp {
-            self.page = Page::General;
+        let gone = match self.fold {
+            Some(Fold::Ssh) => !spec.supports_ssh,
+            Some(Fold::Tls) => !spec.supports_tls,
+            Some(Fold::Mcp) => !spec.supports_mcp,
+            _ => false,
+        };
+        if gone {
+            self.fold = None;
         }
         self.kind = new;
+        self.changed(cx);
+    }
+
+    /// Enter: go on from the highlighted result, or save.
+    pub(crate) fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.step {
+            Step::Choose => {
+                if self.by_keys || !self.query(cx).is_empty() {
+                    self.activate(self.highlight, window, cx);
+                }
+            }
+            Step::Fields => self.save(cx),
+        }
+    }
+
+    /// Escape: clear the search, then leave the step. `true` closes the dialog.
+    pub(crate) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.step == Step::Fields {
+            return true;
+        }
+        if self.by_keys || !self.query(cx).is_empty() {
+            self.clear_search(window, cx);
+            false
+        } else if self.changing {
+            self.back_to_form(window, cx);
+            false
+        } else {
+            true
+        }
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.highlight = 0;
+        self.by_keys = false;
+        self.search.update(cx, |s, cx| {
+            s.set_value("", window, cx);
+            s.focus(window, cx);
+        });
         cx.notify();
+    }
+
+    /// Opens or shuts one folded row.
+    fn toggle_fold(&mut self, fold: Fold, cx: &mut Context<Self>) {
+        self.fold = (self.fold != Some(fold)).then_some(fold);
+        if self.fold.is_some() {
+            // The panel is the last thing in the body: bring it into view.
+            self.body_scroll.scroll_to_bottom();
+        }
+        cx.notify();
+    }
+
+    /// The open panel grew: keep its end in view.
+    pub(super) fn reveal_panel(&mut self) {
+        self.body_scroll.scroll_to_bottom();
     }
 
     /// Native file picker for an existing database file.
@@ -394,17 +639,17 @@ impl ConnForm {
 
     fn set_file(&mut self, p: &std::path::Path, window: &mut Window, cx: &mut Context<Self>) {
         let path = p.to_string_lossy().into_owned();
-        self.database
-            .update(cx, |s, cx| s.set_value(path, window, cx));
+        self.path.update(cx, |s, cx| s.set_value(path, window, cx));
         if self.name.read(cx).value().trim().is_empty() {
             let n = p
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             self.name.update(cx, |s, cx| s.set_value(n, window, cx));
+            self.errors.retain(|(b, _)| *b != Bad::Name);
         }
-        self.error = None;
-        cx.notify();
+        self.errors.retain(|(b, _)| *b != Bad::File);
+        self.changed(cx);
     }
 
     pub(crate) fn save(&mut self, cx: &mut Context<Self>) {
@@ -534,53 +779,78 @@ impl ConnForm {
 
     fn collect(&mut self, cx: &mut Context<Self>) -> Option<(SavedConnection, Option<String>)> {
         let v = |s: &Entity<InputState>, cx: &App| s.read(cx).value().trim().to_string();
+        let spec = engine::spec(self.kind);
+        let file_path = spec.uses_file_path;
+        let redis = spec.database_field == DatabaseField::RedisIndex;
         let name = v(&self.name, cx);
         let host = v(&self.host, cx);
         let user = v(&self.user, cx);
-        let db = v(&self.database, cx);
+        let db = match spec.database_field {
+            DatabaseField::FilePath => v(&self.path, cx),
+            DatabaseField::RedisIndex => v(&self.redis_index, cx),
+            _ => v(&self.database, cx),
+        };
         let program = v(&self.program, cx);
         let port: Option<u16> = v(&self.port, cx).parse().ok().filter(|p| *p > 0);
-        let spec = engine::spec(self.kind);
-        let file_path = spec.uses_file_path;
         let windows_auth = self.windows_auth();
-        self.error = if name.is_empty() {
-            Some(t!("conn.err_name").into_owned())
-        } else if file_path && db.is_empty() {
-            Some(t!("sqlite.err_file").into_owned())
-        } else if spec.database_field == DatabaseField::RedisIndex
-            && !db.is_empty()
-            && db.parse::<u8>().map_or(true, |d| d > 15)
-        {
-            Some(t!("redis.err_db").into_owned())
-        } else if file_path {
-            None
-        } else if spec.uses_host_port && host.is_empty() {
-            Some(t!("conn.err_host").into_owned())
-        } else if spec.uses_host_port && port.is_none() {
-            Some(t!("conn.err_port").into_owned())
-        } else if spec.requires_user && !windows_auth && user.is_empty() {
-            Some(t!("conn.err_user").into_owned())
-        } else {
-            None
+
+        let mut errors = Vec::new();
+        let mut bad = |b: Bad, msg: std::borrow::Cow<'_, str>| errors.push((b, msg.into_owned()));
+        if name.is_empty() {
+            bad(Bad::Name, t!("conn.err_name"));
+        }
+        if file_path && db.is_empty() {
+            bad(Bad::File, t!("sqlite.err_file"));
+        }
+        if redis && !db.is_empty() && db.parse::<u8>().map_or(true, |d| d > 15) {
+            bad(Bad::RedisIndex, t!("redis.err_db"));
+        }
+        if spec.uses_host_port && host.is_empty() {
+            bad(Bad::Host, t!("conn.err_host"));
+        }
+        if spec.uses_host_port && port.is_none() {
+            bad(Bad::Port, t!("conn.err_port"));
+        }
+        if spec.requires_user && !windows_auth && user.is_empty() {
+            bad(Bad::User, t!("conn.err_user"));
+        }
+        let ssh = match spec.supports_ssh.then(|| self.ssh.collect(cx)) {
+            Some(Ok(s)) => s,
+            Some(Err(e)) => {
+                errors.push((Bad::Ssh, e));
+                self.fold = Some(Fold::Ssh);
+                None
+            }
+            None => None,
         };
-        if self.error.is_some() {
-            self.page = Page::General;
+        self.errors = errors;
+        self.error = None;
+        if let Some(&(first, _)) = self.errors.first() {
+            // The first field to correct, so that typing goes there.
+            let input = match first {
+                Bad::Name => Some(&self.name),
+                Bad::File => Some(&self.path),
+                Bad::RedisIndex => Some(&self.redis_index),
+                Bad::Host => Some(&self.host),
+                Bad::Port => Some(&self.port),
+                Bad::User => Some(&self.user),
+                Bad::Ssh => None,
+            };
+            match input {
+                Some(i) => {
+                    self.body_scroll.scroll_to_item(0);
+                    let handle = i.read(cx).focus_handle(cx);
+                    cx.defer(move |cx| {
+                        if let Some(w) = cx.active_window() {
+                            let _ = w.update(cx, |_, window, cx| handle.focus(window, cx));
+                        }
+                    });
+                }
+                None => self.body_scroll.scroll_to_bottom(),
+            }
             cx.notify();
             return None;
         }
-        let ssh = if !spec.supports_ssh {
-            None
-        } else {
-            match self.ssh.collect(cx) {
-                Ok(s) => s,
-                Err(e) => {
-                    self.error = Some(e);
-                    self.page = Page::Ssh;
-                    cx.notify();
-                    return None;
-                }
-            }
-        };
         let pw = self.password.read(cx).value().to_string();
         // A SQLite file and the Windows account have no password: nothing is typed,
         // nothing is stored.
@@ -590,6 +860,11 @@ impl ConnForm {
         } else {
             Some(pw)
         };
+        // A saved Redis connection without a DB index stays without one.
+        let no_index = self
+            .editing
+            .as_ref()
+            .is_some_and(|c| c.kind == DbKind::Redis && c.database.is_none());
         let c = SavedConnection {
             id: self
                 .editing
@@ -612,14 +887,13 @@ impl ConnForm {
             } else {
                 String::new()
             },
-            database: if spec.database_field == DatabaseField::RedisIndex {
-                Some(if db.is_empty() { "0".into() } else { db })
+            database: if redis && db.is_empty() {
+                (!no_index).then(|| "0".into())
             } else {
                 (!db.is_empty()).then_some(db)
             },
             tls: self.tls,
-            allow_legacy_certs: engine::spec(self.kind).supports_legacy_certificates
-                && self.allow_legacy_certs,
+            allow_legacy_certs: spec.supports_legacy_certificates && self.allow_legacy_certs,
             program: (spec.supports_program_name && !program.is_empty()).then_some(program),
             windows_auth,
             kind: self.kind,
@@ -638,19 +912,15 @@ impl ConnForm {
         self.error = Some(msg);
         cx.notify();
     }
-}
 
-pub(super) fn field(cx: &App, label: String, input: impl IntoElement) -> Div {
-    v_flex()
-        .gap(px(5.))
-        .min_w_0()
-        .child(
-            div()
-                .text_size(text_rem(TX_SM))
-                .text_color(crate::shell::theme::tokens(cx).tx2)
-                .child(label),
-        )
-        .child(input)
+    /// Opens the MCP row (Settings › MCP › Edit).
+    pub fn show_mcp(&mut self, cx: &mut Context<Self>) {
+        if engine::spec(self.kind).supports_mcp {
+            self.fold = Some(Fold::Mcp);
+            self.body_scroll.scroll_to_bottom();
+            cx.notify();
+        }
+    }
 }
 
 /// Badge for a connection: its icon or initials on its accent colour.
@@ -667,7 +937,7 @@ pub fn badge(name: &str, color: Hsla, icon: Option<Icon>, size: f32) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
+        .text_size(text_rem(TX_XS))
         .font_semibold()
         .text_color(gpui_kit::white())
         .bg(color)

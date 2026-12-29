@@ -1,11 +1,12 @@
-//! The "SSH" page of the connection form: use a jump host for this connection.
+//! The "SSH" row of the connection form: use a jump host for this connection.
 //! State and rendering live here so `form.rs` only holds one field and a tab.
 
-use super::form::{ConnForm, field};
+use super::form::{ConnForm, choices, note, row};
 use crate::shell::scale::*;
+use crate::shell::seg::seg_fill;
 use crate::ui::{input, toggle};
 use gpui_kit::component::input::InputState;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use locus_core::connection::sshcfg::{SshAuth, SshConfig};
@@ -90,110 +91,123 @@ impl SshForm {
         }))
     }
 
-    pub fn render(&self, cx: &mut Context<ConnForm>) -> AnyElement {
+    /// The fields, for the form to watch.
+    pub fn inputs(&self) -> [&Entity<InputState>; 5] {
+        [&self.host, &self.port, &self.user, &self.key, &self.secret]
+    }
+
+    /// The jump host as typed, for the folded row.
+    pub fn host_text(&self, cx: &App) -> String {
+        self.host.read(cx).value().trim().to_string()
+    }
+
+    /// The panel of the folded SSH row; `error` is what `collect` last refused.
+    pub fn render(&self, error: Option<&str>, cx: &mut Context<ConnForm>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
-        let ix = match self.auth {
-            SshAuth::Password => 0,
-            SshAuth::Key => 1,
-            SshAuth::Agent => 2,
-        };
         let secret_label = if self.auth == SshAuth::Key {
             t!("ssh.passphrase")
         } else {
             t!("ssh.password")
         };
-        let mut v = v_flex().gap(px(S5)).child(
-            toggle::checkbox("ssh-on")
-                .label(t!("ssh.enable").to_string())
-                .checked(self.enabled)
-                .on_change(cx.listener(|this, c: &bool, _, cx| {
-                    this.ssh.enabled = *c;
-                    cx.notify();
-                })),
+        let mut v = v_flex().gap(px(S4)).child(
+            div().key_context("ConnKey").child(
+                toggle::checkbox("ssh-on")
+                    .label(t!("ssh.enable").to_string())
+                    .checked(self.enabled)
+                    .on_change(cx.listener(|this, c: &bool, _, cx| {
+                        this.ssh.enabled = *c;
+                        this.reveal_panel();
+                        cx.notify();
+                    })),
+            ),
         );
         if self.enabled {
+            let auth = choices(
+                &[
+                    (
+                        "ssh-pw",
+                        t!("ssh.auth_password").into_owned(),
+                        SshAuth::Password,
+                    ),
+                    ("ssh-key", t!("ssh.auth_key").into_owned(), SshAuth::Key),
+                    (
+                        "ssh-agent",
+                        t!("ssh.auth_agent").into_owned(),
+                        SshAuth::Agent,
+                    ),
+                ],
+                self.auth,
+                |this, v, _| this.ssh.auth = v,
+                cx,
+            );
             v = v
-                .child(
-                    div()
-                        .text_size(text_rem(TX_SM))
-                        .text_color(t.tx3)
-                        .whitespace_normal()
-                        .child(t!("ssh.note").to_string()),
-                )
-                .child(
-                    gpui_kit::component::h_flex()
+                .child(note(cx, t!("ssh.note").into_owned()))
+                .child(row(
+                    cx,
+                    t!("ssh.host").into_owned(),
+                    h_flex()
                         .gap(px(S4))
-                        .child(div().flex_1().child(field(
-                            cx,
-                            t!("ssh.host").into_owned(),
-                            input::field(&self.host).id("ssh-host"),
-                        )))
-                        .child(div().w(px(90.)).child(field(
-                            cx,
-                            t!("conn.port").into_owned(),
-                            input::field(&self.port).id("ssh-port"),
-                        ))),
-                )
-                .child(field(
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .child(input::field(&self.host).id("ssh-host")),
+                        )
+                        .child(
+                            div()
+                                .w(px(96.))
+                                .flex_none()
+                                .child(input::field(&self.port).id("ssh-port")),
+                        ),
+                ))
+                .child(row(
                     cx,
                     t!("ssh.user").into_owned(),
                     input::field(&self.user).id("ssh-user"),
                 ))
-                .child(field(
-                    cx,
-                    t!("ssh.auth").into_owned(),
-                    toggle::radio_group("ssh-auth")
-                        .horizontal()
-                        .selected(Some(ix))
-                        .on_change(cx.listener(|this, ix: &usize, _, cx| {
-                            this.ssh.auth = match *ix {
-                                0 => SshAuth::Password,
-                                1 => SshAuth::Key,
-                                _ => SshAuth::Agent,
-                            };
-                            cx.notify();
-                        }))
-                        .child(toggle::radio("ssh-pw").label(t!("ssh.auth_password").to_string()))
-                        .child(toggle::radio("ssh-key").label(t!("ssh.auth_key").to_string()))
-                        .child(toggle::radio("ssh-agent").label(t!("ssh.auth_agent").to_string())),
-                ))
+                .child(row(cx, t!("ssh.auth").into_owned(), seg_fill(auth, cx)))
                 .when(self.auth == SshAuth::Key, |v| {
-                    v.child(field(
+                    v.child(row(
                         cx,
                         t!("ssh.key_file").into_owned(),
                         input::field(&self.key).id("ssh-key-file"),
                     ))
                 })
                 .when(self.auth != SshAuth::Agent, |v| {
-                    v.child(field(
+                    let text = if self.has_secret {
+                        t!("ssh.secret_keep")
+                    } else {
+                        t!("ssh.secret_store", store = crate::connections::store_name())
+                    };
+                    v.child(row(
                         cx,
                         secret_label.into_owned(),
-                        input::field(&self.secret).id("ssh-secret"),
+                        v_flex()
+                            .gap(px(S1))
+                            .child(input::field(&self.secret).id("ssh-secret"))
+                            .child(note(cx, text.into_owned())),
                     ))
-                    .child(
-                        div().text_size(text_rem(TX_SM)).text_color(t.tx3).child(
-                            if self.has_secret {
-                                t!("ssh.secret_keep")
-                            } else {
-                                t!("ssh.secret_store", store = crate::connections::store_name())
-                            }
-                            .to_string(),
-                        ),
-                    )
                 })
                 .when(self.auth == SshAuth::Agent, |v| {
-                    v.child(
-                        div().text_size(text_rem(TX_SM)).text_color(t.tx3).child(
-                            if cfg!(windows) {
-                                t!("ssh.agent_note")
-                            } else {
-                                t!("ssh.agent_note_linux")
-                            }
-                            .to_string(),
-                        ),
-                    )
+                    let text = if cfg!(windows) {
+                        t!("ssh.agent_note")
+                    } else {
+                        t!("ssh.agent_note_linux")
+                    };
+                    v.child(note(cx, text.into_owned()))
                 });
         }
-        v.into_any_element()
+        v.when_some(error.map(str::to_string), |v, error| {
+            v.child(
+                div()
+                    .id("conn-error")
+                    .text_size(text_rem(TX_XS))
+                    .text_color(t.red_text)
+                    .whitespace_normal()
+                    .child(error)
+                    .test_support(),
+            )
+        })
+        .into_any_element()
     }
 }

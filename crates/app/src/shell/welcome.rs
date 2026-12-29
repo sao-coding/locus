@@ -16,7 +16,7 @@ impl Locus {
         if let Some(f) = self.form.clone() {
             f.update(cx, |f, cx| {
                 if let Some(k) = kind {
-                    f.set_kind(k, window, cx);
+                    f.choose(k, window, cx);
                 }
                 if let Some(u) = &url {
                     f.apply_url(u, window, cx);
