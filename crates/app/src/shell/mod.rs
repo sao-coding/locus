@@ -233,6 +233,8 @@ pub struct Locus {
     pub(crate) resizing: Option<sides::Side>,
     /// The side the tabs are on: a change of the setting is followed once.
     pub(crate) tabs_side_seen: sides::Side,
+    /// The window frame's width at the last render, which the side areas must fit in.
+    pub(crate) frame_w: f32,
     pub pool: Pool,
     pub(crate) close_requested: bool,
     /// One page and nothing else: no sidebar, rail or right panel, and `spaces.json` is the
@@ -474,6 +476,7 @@ impl Locus {
             right_width: file.right_width.clamp(200.0, 640.0),
             resizing: None,
             tabs_side_seen: Self::tabs_side(cx),
+            frame_w: 0.0,
             focus: cx.focus_handle(),
             drop_hint: None,
             row_drop: None,

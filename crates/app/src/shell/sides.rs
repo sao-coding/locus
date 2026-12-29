@@ -7,6 +7,10 @@ use super::*;
 const LEFT_TABS_W: (f32, f32) = (180.0, 520.0);
 const LEFT_PANEL_W: (f32, f32) = (200.0, 520.0);
 const RIGHT_W: (f32, f32) = (200.0, 640.0);
+/// What the areas leave of the window for the work between them: when an edge is dragged,
+/// and whatever the widths say (they may come from a bigger window).
+const DRAG_LEAVES: f32 = 240.0;
+const ALWAYS_LEFT: f32 = 120.0;
 /// Dragged narrower than this, the tabs keep only their icons.
 const ICONS_BELOW: f32 = 140.0;
 
@@ -36,17 +40,80 @@ impl Locus {
 
     /// The side panel's width in its area.
     pub(crate) fn panel_width(&self, cx: &App) -> f32 {
+        let (left, right) = self.fitted_widths(cx);
         match Self::panel_side(cx) {
-            Side::Left => self.sidebar_width.max(LEFT_PANEL_W.0),
-            Side::Right => self.right_width,
+            Side::Left => left,
+            Side::Right => right,
         }
+    }
+
+    /// The narrowest and widest the area on `side` can be, with what stands in it.
+    fn limits(side: Side, cx: &App) -> (f32, f32) {
+        match side {
+            Side::Left if Self::tabs_side(cx) == Side::Left => LEFT_TABS_W,
+            Side::Left => LEFT_PANEL_W,
+            Side::Right => RIGHT_W,
+        }
+    }
+
+    /// What the window holds besides the two areas and the work: the gaps around the card,
+    /// its border, and the rail when the panel is on the right.
+    fn frame_extras(cx: &App) -> f32 {
+        let rail = match Self::panel_side(cx) {
+            Side::Right => scale::W_RAIL,
+            Side::Left => 0.0,
+        };
+        6.0 + scale::S4 + 2.0 + rail
+    }
+
+    /// How wide the area on `side` is drawn now; nothing when it is shut.
+    fn open_width(&self, side: Side, cx: &App) -> f32 {
+        let (left, right) = (self.sidebar_width, self.right_width);
+        let saved = match side {
+            Side::Left => left.max(Self::limits(side, cx).0),
+            Side::Right => right,
+        };
+        match (side == Self::tabs_side(cx), self.sidebar) {
+            (true, SidebarMode::Full) => saved,
+            (true, SidebarMode::Icons) => 56.0,
+            (true, SidebarMode::Hidden) => 0.0,
+            (false, _) if self.right_panel.is_some() && !self.page_window => saved,
+            (false, _) => 0.0,
+        }
+    }
+
+    /// The saved widths of the left and right areas, both narrowed in proportion where the
+    /// window has no room for them and some work between them.
+    fn fitted_widths(&self, cx: &App) -> (f32, f32) {
+        let sides = [Side::Left, Side::Right];
+        let saved = [
+            self.sidebar_width.max(Self::limits(Side::Left, cx).0),
+            self.right_width,
+        ];
+        let open = sides.map(|s| self.open_width(s, cx));
+        let over = open[0] + open[1] + Self::frame_extras(cx) + ALWAYS_LEFT - self.frame_w;
+        // What each can give: down to its narrowest, and nothing when it is shut or icons.
+        let give = [0, 1].map(|i| {
+            if open[i] > 56.0 {
+                (open[i] - Self::limits(sides[i], cx).0).max(0.0)
+            } else {
+                0.0
+            }
+        });
+        let all = give[0] + give[1];
+        if over <= 0.0 || all <= 0.0 || self.frame_w <= 0.0 {
+            return (saved[0], saved[1]);
+        }
+        let cut = over.min(all) / all;
+        (saved[0] - give[0] * cut, saved[1] - give[1] * cut)
     }
 
     /// How wide the tabs' area is in `mode` when it is fully open.
     pub(crate) fn sidebar_px(&self, mode: SidebarMode, cx: &App) -> f32 {
+        let (left, right) = self.fitted_widths(cx);
         match (mode, Self::tabs_side(cx)) {
-            (SidebarMode::Full, Side::Left) => self.sidebar_width,
-            (SidebarMode::Full, Side::Right) => self.right_width,
+            (SidebarMode::Full, Side::Left) => left,
+            (SidebarMode::Full, Side::Right) => right,
             (SidebarMode::Icons, _) => 56.0,
             (SidebarMode::Hidden, _) => 0.0,
         }
@@ -116,11 +183,18 @@ impl Locus {
             0.0
         };
         let w = x - scale::S4 - rail;
-        let (min, max) = match side {
-            Side::Left if tabs => LEFT_TABS_W,
-            Side::Left => LEFT_PANEL_W,
-            Side::Right => RIGHT_W,
-        };
+        let (min, max) = Self::limits(side, cx);
+        // Some work stays between the two; an area already wider than that does not jump.
+        let other = self.open_width(
+            match side {
+                Side::Left => Side::Right,
+                Side::Right => Side::Left,
+            },
+            cx,
+        );
+        let room = self.frame_w - other - Self::frame_extras(cx) - DRAG_LEAVES;
+        let now = self.open_width(side, cx);
+        let max = max.min(room.max(now)).max(min);
         if tabs && w < ICONS_BELOW {
             self.sidebar = SidebarMode::Icons;
             return;

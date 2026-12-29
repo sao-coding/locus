@@ -94,9 +94,10 @@ impl TabDrag {
 }
 
 impl Render for TabDrag {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::shell::theme::tokens(cx);
         let row = h_flex()
+            .id("tab-ghost")
             .w(px(W_TAB_GHOST))
             .h(px(scale::H_ROW))
             .gap_2()
@@ -124,11 +125,18 @@ impl Render for TabDrag {
                     .text_color(t.tx1)
                     .child(self.title.clone()),
             );
-        // Below the pointer, so that the row under it and its hint can be seen.
+        // Below the pointer, so that the row under it and its hint can be seen; to its left
+        // where the window would cut it off (the tabs can stand at the right edge).
+        let room = window.viewport_size().width - window.mouse_position().x;
+        let back = if room < px(W_TAB_GHOST + scale::S5) {
+            px(W_TAB_GHOST + 2. * scale::S5)
+        } else {
+            px(0.)
+        };
         div()
             .pl(self.grab.x + px(scale::S5))
             .pt(self.grab.y + px(scale::S6))
-            .child(row)
+            .child(row.relative().left(-back).test_support())
     }
 }
 

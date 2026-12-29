@@ -1,6 +1,7 @@
 //! The setting that changes which side area has the tabs: the frame of the window stays, the
 //! contents change places.
 use super::sides::Side;
+use super::tab_menu::Cmd;
 use super::ui_inspect::{
     assert_left_aligned, assert_right_aligned, assert_v_centers_aligned, bounds, sweep,
 };
@@ -8,9 +9,12 @@ use super::ui_tests::{diagram, frame, in_window, locus, sqlite};
 use super::{Locus, RightPanel, Shortcut, SidebarMode, scale};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, Bounds, Entity, Pixels, Point, SharedString, TestAppContext, point, px,
+    AnyWindowHandle, Bounds, Entity, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, PlatformInput, Point, SharedString, TestAppContext, point, px,
 };
+use locus_core::connection::store::DbKind;
 use locus_core::connection::store::Env;
+use locus_core::redis::redis::Spec;
 use locus_core::workspace::spaces::TabPage;
 
 struct App<'a> {
@@ -77,6 +81,13 @@ impl App<'_> {
         self.draw();
     }
 
+    fn send(&mut self, event: PlatformInput) {
+        in_window(self.cx, self.h, |w, cx| {
+            w.dispatch_event(event, cx);
+        });
+        self.draw();
+    }
+
     fn clean(&mut self, what: &str) {
         // The split's resize handle overlaps its neighbour on purpose, in either layout.
         let issues = in_window(self.cx, self.h, |w, _| sweep(w, 48., 1.0));
@@ -124,13 +135,7 @@ fn the_frame_stays_where_it_is(cx: &mut TestAppContext) {
     for w in [1300., 720.] {
         let mut app = App::open(cx, w);
         app.areas(SidebarMode::Full, Some(RightPanel::Schema));
-        let ids = [
-            "title-bar",
-            "main-card",
-            "sidebar-edge",
-            "card-header",
-            "status-bar",
-        ];
+        let ids = ["title-bar", "sidebar-edge", "card-header", "status-bar"];
         app.set(false);
         let before = ids.map(|id| app.find(id));
         app.set(true);
@@ -395,4 +400,117 @@ fn a_tab_dragged_from_the_right_area_reorders_and_splits(cx: &mut TestAppContext
     app.draw();
     let panes = app.cx.update(|cx| l.read(cx).space().panes());
     assert_eq!(panes, [second, first], "dropped on the right half");
+}
+
+#[gpui_kit::test]
+fn the_dragged_tab_stays_inside_the_window(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.set(true);
+    let l = app.l.clone();
+    let id = app.cx.update(|cx| l.read(cx).space().focused_tab_id());
+    let row = SharedString::from(format!("tab-{id}"));
+    // Held near the window's right edge, and over the editor.
+    for x in [1270., 500.] {
+        let from = in_window(app.cx, app.h, |w, _| w.find(row.clone()).bounds().center());
+        let to = point(px(x), from.y);
+        let button = MouseButton::Left;
+        app.send(PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position: from,
+            click_count: 1,
+            ..Default::default()
+        }));
+        for position in [point(from.x - px(8.), from.y), to, to] {
+            app.send(PlatformInput::MouseMove(MouseMoveEvent {
+                position,
+                pressed_button: Some(button),
+                modifiers: Default::default(),
+            }));
+        }
+        let ghost = app.at("tab-ghost");
+        assert!(
+            ghost.left() >= px(0.) && ghost.right() <= px(1300.),
+            "{ghost:?}"
+        );
+        // Beside the pointer, not under it.
+        assert!(ghost.right() < to.x || ghost.left() > to.x, "{ghost:?}");
+        app.send(PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position: to,
+            click_count: 1,
+            ..Default::default()
+        }));
+        app.draw();
+    }
+}
+
+#[gpui_kit::test]
+fn wide_areas_leave_room_for_the_work_between_them(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    for swapped in [false, true] {
+        app.set(swapped);
+        app.areas(SidebarMode::Full, Some(RightPanel::Schema));
+        // Each edge dragged as far as it goes.
+        app.drag_left(900.);
+        app.drag_right(900.);
+        let header = app.at("card-header");
+        assert!(header.size.width >= px(240.), "{swapped}: {header:?}");
+    }
+    // Widths saved on a bigger window are only narrowed for drawing.
+    let l = app.l.clone();
+    app.cx
+        .update(|cx| l.update(cx, |l, _| (l.sidebar_width, l.right_width) = (520., 640.)));
+    for swapped in [false, true] {
+        app.set(swapped);
+        app.areas(SidebarMode::Full, Some(RightPanel::Schema));
+        let header = app.at("card-header");
+        assert!(header.size.width >= px(120.), "{swapped}: {header:?}");
+        assert!(header.right() <= px(1300.), "{swapped}: {header:?}");
+    }
+    assert_eq!(app.widths(), (520., 640.), "what was saved stays");
+}
+
+#[gpui_kit::test]
+fn renaming_a_tab_can_be_typed_at_once(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.set(true);
+    let l = app.l.clone();
+    let id = app.cx.update(|cx| l.read(cx).space().focused_tab_id());
+    let tab = id.clone();
+    in_window(app.cx, app.h, |window, cx| {
+        l.update(cx, |l, cx| l.run_tab_cmd(&tab, &Cmd::Rename, window, cx))
+    });
+    app.draw();
+    in_window(app.cx, app.h, |w, cx| {
+        w.input("XY", cx);
+        w.click("redis-prompt-ok", cx);
+    });
+    app.draw();
+    let title = app.cx.update(|cx| {
+        let tab = l.read(cx).space().tab(&id, cx).unwrap();
+        tab.read(cx).title.clone()
+    });
+    assert!(title.is_some_and(|t| t.contains("XY")), "not typed into");
+}
+
+#[gpui_kit::test]
+fn a_redis_page_has_the_same_two_ends(cx: &mut TestAppContext) {
+    let mut c = sqlite("r1", "cache", Env::Dev);
+    c.kind = DbKind::Redis;
+    c.host = "127.0.0.1".into();
+    let (h, l) = locus(cx, 1300., vec![c], &["r1"], Some("r1"));
+    let mut app = App { cx, h, l, w: 1300. };
+    app.set(true);
+    let l = app.l.clone();
+    in_window(app.cx, app.h, |window, cx| {
+        l.update(cx, |l, cx| {
+            let spec = Spec::Browser { db: 0, key: None };
+            l.open_redis("r1".into(), spec, window, cx)
+        })
+    });
+    app.draw();
+    let header = app.at("card-header");
+    let (start, end) = (app.at("panel-toggle"), app.at("toggle-sidebar"));
+    assert_eq!(start.left() - header.left(), px(8.));
+    assert_eq!(header.right() - end.right(), px(8.));
 }

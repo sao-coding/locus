@@ -34,6 +34,7 @@ impl Render for Locus {
         self.assign_conn_hues(cx);
         self.unfold_new_front_tab(cx);
         self.follow_tabs_side(cx);
+        self.frame_w = f32::from(windows::frame(window).size.width);
         let mut counter = 0;
         let work = if self.space().zoomed() {
             // Maximised: only the focused pane, with the same header (restore button).
@@ -62,6 +63,9 @@ impl Render for Locus {
             Side::Right => (panel, sidebar),
         };
         let left_open = self.left_open(cx);
+        // Still drawn while it slides shut: the margin of a bare card only once it is gone,
+        // or the area would step aside by it first.
+        let left_drawn = left.is_some();
         // The main card: header, panes + right area + rail, status bar.
         let card = self.render_main_card(work, right, cx);
         if window.focused(cx).is_none() {
@@ -82,27 +86,29 @@ impl Render for Locus {
                     .min_h_0()
                     .pr(px(scale::S4))
                     .pb(px(scale::S4))
-                    .when(!left_open, |h| h.pl(px(scale::S4)))
+                    .when(!left_drawn, |h| h.pl(px(scale::S4)))
                     .children(left)
                     // Drag the left area's edge: its width is remembered. The tabs narrower
                     // than 140 px snap to icons, wider again return to full.
-                    .when(left_open, |h| {
+                    .when(left_drawn, |h| {
                         h.child(
                             div()
                                 .id("sidebar-edge")
                                 .flex_none()
                                 .w(px(6.))
                                 .h_full()
-                                .cursor(CursorStyle::ResizeLeftRight)
-                                .hover(|s| s.bg(theme.border.opacity(0.6)))
+                                .when(left_open, |d| {
+                                    d.cursor(CursorStyle::ResizeLeftRight)
+                                        .hover(|s| s.bg(theme.border.opacity(0.6)))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            cx.listener(|this, _, _, cx| {
+                                                this.resizing = Some(Side::Left);
+                                                cx.notify();
+                                            }),
+                                        )
+                                })
                                 .when(self.resizing == Some(Side::Left), |d| d.bg(theme.border))
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _, _, cx| {
-                                        this.resizing = Some(Side::Left);
-                                        cx.notify();
-                                    }),
-                                )
                                 .test_support(),
                         )
                     })

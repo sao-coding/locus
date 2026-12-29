@@ -299,12 +299,10 @@ pub fn prompt(
             (f.label, f.multiline, s)
         })
         .collect();
-    if let Some((_, _, first)) = states.first() {
-        match first {
-            Fld::One(s) => s.read(cx).focus_handle(cx).focus(window, cx),
-            Fld::Many(s) => s.read(cx).focus_handle(cx).focus(window, cx),
-        }
-    }
+    let first = states.first().map(|(_, _, fld)| match fld {
+        Fld::One(s) => s.read(cx).focus_handle(cx),
+        Fld::Many(s) => s.read(cx).focus_handle(cx),
+    });
     window.open_pop_dialog(cx, move |dialog, _, cx| {
         let t = crate::shell::theme::tokens(cx);
         let mut body = v_flex().gap(px(S5));
@@ -353,6 +351,10 @@ pub fn prompt(
             ),
         )
     });
+    // After the dialog, which takes the focus as it opens.
+    if let Some(first) = first {
+        first.focus(window, cx);
+    }
 }
 
 /// "Are you sure" dialog; `danger` paints the confirm button red.
