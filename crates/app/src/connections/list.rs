@@ -24,9 +24,10 @@ impl Locus {
         let group = SharedString::from(format!("conn-row-{i}"));
         let id = c.id.clone();
         let id_q = c.id.clone();
+        let place = format!("{} · {}", self.engine_name(c), c.subtitle());
         let tooltip = match tls_warning(c.tls, c.kind) {
-            Some(w) => format!("{}\n{}\n{}", c.subtitle(), state_label, w),
-            None => format!("{}\n{}", c.subtitle(), state_label),
+            Some(w) => format!("{place}\n{state_label}\n{w}"),
+            None => format!("{place}\n{state_label}"),
         };
         let me = cx.entity().downgrade();
         let menu = self.conn_menu(c.id.clone(), me.clone(), cx);
@@ -40,14 +41,17 @@ impl Locus {
             .px(px(S4))
             .gap(px(S3))
             .items_center()
-            .rounded(px(R_MD))
+            .rounded(px(R_CONTROL))
             .cursor_pointer()
             .when(active, |d| d.bg(t.hv.opacity(1.2)))
             .hover(|st| st.bg(t.hv))
             .tooltip(tip(tooltip))
-            // The colour its tabs have in the list below.
-            .relative()
-            .child(crate::shell::tab_list::edge_bar(self.conn_color(&c.id, cx)))
+            // Its colour: the same dot in the same place as on the header of its tabs below.
+            .child(
+                crate::shell::tab_groups::conn_dot(self.conn_color(&c.id, cx))
+                    .id(("conn-dot", i))
+                    .test_support(),
+            )
             .child(self.conn_badge(c, cx))
             .child(
                 div()
@@ -93,7 +97,7 @@ impl Locus {
                         div()
                             .px(px(S3))
                             .py(px(1.))
-                            .rounded(px(4.))
+                            .rounded(px(R_TAG))
                             .bg(env_bg)
                             .text_color(env_fg)
                             .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))
@@ -135,12 +139,17 @@ impl Locus {
                             ),
                     ),
             )
+            // Not connected shows nothing: the place stays, so the badges keep their column.
             .child(
                 div()
+                    .id(("conn-state", i))
+                    .test_support()
                     .flex_none()
                     .size(px(7.))
                     .rounded_full()
-                    .bg(crate::shell::theme::state_color(state, cx)),
+                    .when(state != crate::shell::theme::ConnState::Idle, |d| {
+                        d.bg(crate::shell::theme::state_color(state, cx))
+                    }),
             )
             .test_support()
             .on_click(

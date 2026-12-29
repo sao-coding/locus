@@ -48,7 +48,7 @@ impl Locus {
             .px(px(crate::shell::scale::S4))
             .gap(px(crate::shell::scale::S3))
             .items_center()
-            .rounded(px(crate::shell::scale::R_SM))
+            .rounded(px(crate::shell::scale::R_CONTROL))
             .bg(bg)
             .text_color(fg)
             .font_weight(FontWeight::MEDIUM)

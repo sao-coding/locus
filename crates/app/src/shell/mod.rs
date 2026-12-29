@@ -28,6 +28,8 @@ pub(crate) mod style;
 pub(crate) mod tab_groups;
 pub(crate) mod tab_list;
 pub(crate) mod tab_menu;
+#[cfg(test)]
+mod tab_row_tests;
 pub(crate) mod tabs;
 pub(crate) mod theme;
 pub(crate) mod titlebar;
@@ -177,6 +179,8 @@ pub struct Locus {
     pub(crate) focus: FocusHandle,
     /// Pane and region a dragged tab would land in.
     pub(crate) drop_hint: Option<(String, DropZone)>,
+    /// The list row a dragged tab is over, and what dropping it there does.
+    pub(crate) row_drop: Option<(String, tab_list::RowDrop)>,
     pub(crate) space_pop: Option<SpacePopover>,
     pub(crate) welcome_url: Entity<InputState>,
     /// Sidebar content animation: sequence (restarts it), slide direction.
@@ -407,6 +411,7 @@ impl Locus {
             resizing_sidebar: false,
             focus: cx.focus_handle(),
             drop_hint: None,
+            row_drop: None,
             space_pop: None,
             welcome_url,
             anim_seq: 0,

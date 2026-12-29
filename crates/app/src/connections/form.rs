@@ -5,6 +5,8 @@
 //! what happened through `ConnFormEvent`.
 
 mod render;
+#[cfg(test)]
+mod tests;
 mod views;
 
 use crate::shell::scale::*;
@@ -661,7 +663,7 @@ pub fn badge(name: &str, color: Hsla, icon: Option<Icon>, size: f32) -> Div {
     div()
         .flex_none()
         .size(px(size))
-        .rounded(px(R_SM))
+        .rounded(px(R_CONTROL))
         .flex()
         .items_center()
         .justify_center()

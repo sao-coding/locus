@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell::scale::R_TAG;
 use crate::ui::input;
 use gpui_kit::base::ElementExt as _;
 
@@ -389,7 +390,7 @@ impl TableDelegate for ResultGrid {
                         .flex()
                         .items_center()
                         .px(px(3.))
-                        .rounded(px(3.))
+                        .rounded(px(R_TAG))
                         .bg(tk.sel)
                         .text_color(theme.primary)
                         .cursor_pointer()

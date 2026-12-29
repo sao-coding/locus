@@ -112,7 +112,7 @@ toolbar:
   pick_connection: Choose a connection
   pick_connection_hint: Connection this tab uses
   no_space_connections: This Space has no connections yet
-  db_from_conn: The database is set on the connection
+  db_named: "Database: %{name}"
 limit:
   rows: "Limit %{n}"
   unlimited: No row limit
@@ -485,7 +485,6 @@ shell:
   no_tab_found: "No matching tabs"
   search_tabs: Search tabs
   search_tabs_ph: Search by tab or connection name…
-  split_group: "Split · %{n} panes"
   unsaved: Unsaved
   state_ok: Connected
   state_ok_ms: "Connected · %{ms} ms"
@@ -987,6 +986,7 @@ split2:
   close_group: Close all tabs of the group
   remove: Remove from split
   drag_out: Drag this row out to leave the split
+  drop_here: Split
   full_title: "Limit of %{n} panes reached"
   full_body: "A split group holds at most %{n} panes; any more and each editor and result gets too small, and it is easy to run in the wrong pane."
   full_ask: "What should happen with “%{name}”?"

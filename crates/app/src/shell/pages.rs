@@ -255,10 +255,7 @@ impl Locus {
             .map(|c| ConnInfo {
                 id: c.id.clone(),
                 name: c.name.clone(),
-                kind: c.kind,
-                maria: self
-                    .conn_version(&c.id)
-                    .is_some_and(|v| v.contains("MariaDB")),
+                badge: self.badge_of(c, cx),
                 env: c.env,
             })
             .collect();

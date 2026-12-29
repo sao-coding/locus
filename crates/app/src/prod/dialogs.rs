@@ -1,5 +1,6 @@
 use super::estimate::CountOn;
 use super::*;
+use crate::connections::meta::Badge;
 use crate::ui::input;
 
 impl Locus {
@@ -99,8 +100,8 @@ impl Locus {
                 .child(
                     v_flex()
                         .gap(px(S5))
-                        .child(warn_box("lock", body, t, cx))
-                        .child(sql_preview(&g.preview, t, cx))
+                        .child(warn_box("lock", body, &t, cx))
+                        .child(sql_preview(&g.preview, &t, cx))
                         .child(buttons),
                 )
         });
@@ -116,9 +117,7 @@ impl Locus {
     ) {
         let me = cx.entity().downgrade();
         let db = g.conn.database.clone().unwrap_or_else(|| "—".into());
-        let maria = self
-            .conn_version(&g.conn.id)
-            .is_some_and(|v| v.contains("MariaDB"));
+        let badge = self.badge_of(&g.conn, cx);
         let typed = type_keyword
             .as_ref()
             .map(|_| cx.new(|cx| InputState::new(window, cx)));
@@ -138,7 +137,7 @@ impl Locus {
                 "" => info.keyword().to_string(),
                 kw => kw.to_string(),
             };
-            let target = confirm_target(&g, maria, &db, cx);
+            let target = confirm_target(&g, &badge, &db, cx);
             let mut body = v_flex().gap_3().child(target);
             if info.count > 1 || info.keywords.len() > 1 {
                 body = body.child(
@@ -158,17 +157,17 @@ impl Locus {
                 body = body.child(warn_box(
                     "warn",
                     t!("prod.confirm_no_where").into_owned(),
-                    t,
+                    &t,
                     cx,
                 ));
             }
             if let Some(line) = estimate
                 .as_ref()
-                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), t))
+                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), &t))
             {
                 body = body.child(line);
             }
-            body = body.child(sql_preview(&g.preview, t, cx));
+            body = body.child(sql_preview(&g.preview, &t, cx));
             if prod {
                 body = body.child(
                     div()
@@ -250,9 +249,7 @@ impl Locus {
         let id = slot.borrow().id;
         self.prod.mcp_open = Some(id);
         let db = conn.database.clone().unwrap_or_else(|| "—".into());
-        let maria = self
-            .conn_version(&conn.id)
-            .is_some_and(|v| v.contains("MariaDB"));
+        let badge = self.badge_of(&conn, cx);
         let g = Gated {
             tab: None,
             conn,
@@ -271,7 +268,7 @@ impl Locus {
             };
             let mut body = v_flex()
                 .gap(px(S5))
-                .child(confirm_target(&g, maria, &db, cx))
+                .child(confirm_target(&g, &badge, &db, cx))
                 .child(warn_box(
                     "warn",
                     t!(
@@ -281,26 +278,26 @@ impl Locus {
                         kws = keywords_text(&info)
                     )
                     .into_owned(),
-                    t,
+                    &t,
                     cx,
                 ));
             if info.missing_where {
                 body = body.child(warn_box(
                     "warn",
                     t!("prod.confirm_no_where").into_owned(),
-                    t,
+                    &t,
                     cx,
                 ));
             }
             if let Some(line) = estimate
                 .as_ref()
-                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), t))
+                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), &t))
             {
                 body = body.child(line);
             }
             let (s1, s2) = (slot.clone(), slot.clone());
             body = body
-                .child(sql_preview(&g.preview, t, cx))
+                .child(sql_preview(&g.preview, &t, cx))
                 .child(
                     div()
                         .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
@@ -424,7 +421,7 @@ impl Locus {
                 .child(
                     v_flex()
                         .gap(px(S5))
-                        .child(warn_box("warn", warn, t, cx))
+                        .child(warn_box("warn", warn, &t, cx))
                         .child(field(t!("prod.unlock_for").into_owned(), seg))
                         .child(field(
                             t!("prod.reason").into_owned(),
@@ -435,7 +432,7 @@ impl Locus {
                         .child(
                             v_flex()
                                 .gap(px(S3))
-                                .child(name_to_type(&c.name, copied.clone(), t, cx))
+                                .child(name_to_type(&c.name, copied.clone(), &t, cx))
                                 .child(input::field(&name_in).id("unlock-name")),
                         )
                         .child(
@@ -500,7 +497,7 @@ fn warn_box(icon: &str, text: String, t: &crate::shell::theme::Tokens, _cx: &App
         .items_start()
         .px(px(S5))
         .py(px(S5))
-        .rounded(px(R_MD))
+        .rounded(px(R_SURFACE))
         .border_1()
         .border_color(alpha(t.red, 0.3))
         .bg(alpha(t.red, 0.1))
@@ -552,7 +549,7 @@ fn name_to_type(
                 .px(px(S3))
                 .gap(px(S3))
                 .items_center()
-                .rounded(px(R_SM))
+                .rounded(px(R_CONTROL))
                 .border_1()
                 .border_color(t.ln2)
                 .bg(t.hv)
@@ -599,7 +596,7 @@ fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> AnyEleme
         .overflow_y_scroll()
         .px(px(S5))
         .py(px(S4))
-        .rounded(px(R_MD))
+        .rounded(px(R_SURFACE))
         .border_1()
         .border_color(t.ln)
         .bg(t.hv)
@@ -614,19 +611,18 @@ fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> AnyEleme
         .into_any_element()
 }
 
-/// Engine badge (same look as the connection list's).
-fn engine_badge(kind: DbKind, maria: bool, cx: &App) -> AnyElement {
+/// The connection's badge (same look as the connection list's).
+fn target_badge(badge: &Badge, cx: &App) -> AnyElement {
     let size = crate::shell::theme::ChipSize {
         w: 20.,
         h: 18.,
-        r: 5.,
         text: 9.5,
     };
-    crate::shell::theme::engine_chip(kind, maria, size, cx)
+    badge.chip(size, cx)
 }
 
-/// "Target: engine badge, connection name, environment, database" row of the confirm dialog.
-fn confirm_target(g: &Gated, maria: bool, db: &str, cx: &App) -> Div {
+/// "Target: connection badge, connection name, environment, database" row of the confirm dialog.
+fn confirm_target(g: &Gated, badge: &Badge, db: &str, cx: &App) -> Div {
     let t = crate::shell::theme::tokens(cx);
     let (ebg, efg) = crate::shell::theme::env_colors(g.conn.env, cx);
     h_flex()
@@ -638,7 +634,7 @@ fn confirm_target(g: &Gated, maria: bool, db: &str, cx: &App) -> Div {
                 .text_color(t.tx3)
                 .child(t!("prod.confirm_target").into_owned()),
         )
-        .child(engine_badge(g.conn.kind, maria, cx))
+        .child(target_badge(badge, cx))
         .child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -648,7 +644,7 @@ fn confirm_target(g: &Gated, maria: bool, db: &str, cx: &App) -> Div {
             div()
                 .px(px(S3))
                 .py(px(1.))
-                .rounded(px(4.))
+                .rounded(px(R_TAG))
                 .bg(ebg)
                 .text_color(efg)
                 .text_size(text_rem(TX_XS))

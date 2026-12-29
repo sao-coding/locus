@@ -256,7 +256,7 @@ impl SettingsPage {
             .flex_none()
             .h(px(H_COMPACT))
             .items_center()
-            .rounded(px(R_SM))
+            .rounded(px(R_CONTROL))
             .bg(if on { t.on } else { t.hv })
             .child(
                 h_flex()
@@ -323,7 +323,7 @@ impl SettingsPage {
             .gap(px(S3))
             .items_center()
             .flex_wrap()
-            .rounded(px(R_SM))
+            .rounded(px(R_CONTROL))
             .border_1()
             .border_color(t.acc)
             .child(

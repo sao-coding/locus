@@ -1,5 +1,5 @@
 //! Segmented control (the mock's `.seg`): a `hv` track with radius 6 and 2 px padding,
-//! segments 24 px high with radius 4 (concentric with the track), the selected one on
+//! segments 24 px high with radius 4 (concentric with the track, [`inner`]), the selected one on
 //! `on` + `tx`. Used for every "pick one" choice instead of primary buttons. [`seg`] sizes
 //! segments by their labels (toolbars); [`seg_fill`] splits a row into equal segments.
 use crate::bartext::bar_text;
@@ -85,7 +85,7 @@ fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
     let mut row = h_flex()
         .gap(px(S1))
         .p(px(S1))
-        .rounded(px(R_SM))
+        .rounded(px(R_CONTROL))
         .bg(t.hv)
         .when(panel, |r| r.border_1().border_color(t.ln))
         .when(fill, |r| r.w_full())
@@ -112,7 +112,7 @@ fn build(items: Vec<SegItem>, fill: bool, panel: bool, cx: &App) -> AnyElement {
             .when(!fill, |d| d.flex_grow_1().px(px(S5)))
             .items_center()
             .justify_center()
-            .rounded(px(R_XS))
+            .rounded(px(inner(R_CONTROL, S1)))
             .cursor_pointer()
             .text_color(col)
             .when(sel, |d| {
