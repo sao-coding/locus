@@ -81,6 +81,9 @@ impl PlatformTextSystem for FallbackText {
             // Microsoft JhengHei-like: about 2 px lower at 13 px than a Latin line.
             l.ascent = font_size * 1.36;
             l.descent = font_size * 0.30;
+        } else {
+            // Above zero, as the real text systems give it.
+            l.descent = l.descent.abs();
         }
         l
     }
@@ -589,16 +592,57 @@ fn baselines(cx: &mut TestAppContext, plain: bool, scale: f32) -> Vec<f32> {
 
 #[test]
 fn bar_labels_share_one_baseline_with_cjk_metrics() {
-    for scale in [1.0, 1.5, 2.0] {
+    for zoom in [1.0, 1.5, 2.0] {
         with_fallback_text(|cx| {
-            let b = baselines(cx, false, scale);
+            let b = baselines(cx, false, zoom);
             assert!(
                 b.iter().all(|y| (y - b[0]).abs() < 0.01),
-                "scale {scale}: baselines {b:?} for {:?}",
+                "scale {zoom}: baselines {b:?} for {:?}",
                 BAR.map(|l| l.0)
             );
+            // The capitals of body text are centred in the row, as icons are.
+            let caps = cx.update(|cx| {
+                let ts = cx.text_system();
+                let id = ts.resolve_font(&font(cx.theme().font_family.clone()));
+                f32::from(ts.cap_height(id, cx.theme().font_size))
+            });
+            let middle = 10. + scale::H_CONTROL / 2.;
+            let off = b[0] - caps / 2. - middle;
+            assert!(off.abs() <= 0.5, "scale {zoom}: capitals off by {off}");
         });
     }
+}
+
+/// The number of changed settings stands on the baseline of the category's name.
+#[test]
+fn settings_counts_share_the_baseline_of_their_category() {
+    with_fallback_text(|cx| {
+        let (h, l) = prod_header(cx, 1300.);
+        in_window(cx, h, |window, cx| {
+            cx.set_global(crate::settings::AppSettings(Settings {
+                row_limit: Some(1000),
+                ..Default::default()
+            }));
+            l.update(cx, |l, cx| l.open_settings(window, cx));
+        });
+        frame(cx, h);
+        frame(cx, h);
+        in_window(cx, h, |window, cx| {
+            let row = window.find("cat-Queries").bounds();
+            let base = |text: &str, size: f32| {
+                let found = text_named(window, text);
+                let t = found
+                    .iter()
+                    .find(|t| row.contains(&t.bounds().center()))
+                    .unwrap_or_else(|| panic!("{text:?} is not in the row"));
+                painted_baseline(window, t, size, false, cx)
+            };
+            assert_eq!(
+                base("1", scale::TX_SM),
+                base(&t!("sp.cat_queries"), scale::TX_BASE)
+            );
+        });
+    });
 }
 
 #[test]

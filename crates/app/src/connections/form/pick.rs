@@ -4,6 +4,7 @@
 
 use super::render::{enter_presses, pressable};
 use super::*;
+use crate::shell::bar_text;
 use crate::ui::{btn, input};
 use gpui_kit::base::input::{MoveDown, MoveLeft, MoveRight, MoveUp, Paste};
 use gpui_kit::component::{h_flex, v_flex};
@@ -351,13 +352,11 @@ impl ConnForm {
                 .text_size(text_rem(TX_SM))
                 .when(on, |d| d.bg(t.on).text_color(t.tx1).font_semibold())
                 .when(!on, |d| d.text_color(t.tx2).hover(|s| s.bg(t.hv)))
-                .child(div().min_w_0().truncate().child(label))
+                .child(bar_text(label, TX_SM, cx).min_w_0().truncate())
                 .child(
-                    div()
-                        .text_size(text_rem(TX_XS))
+                    bar_text(count.to_string(), TX_XS, cx)
                         .font_weight(FontWeight::NORMAL)
-                        .text_color(t.tx4)
-                        .child(count.to_string()),
+                        .text_color(t.tx4),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.category = cat;
