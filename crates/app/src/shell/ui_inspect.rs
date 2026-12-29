@@ -826,7 +826,11 @@ mod tests {
                     for pair in tabs.windows(2) {
                         assert!(pair[0].1.right() <= pair[1].1.left(), "{win_w}: {tabs:?}");
                     }
-                    for t in texts(w).iter().filter(|t| t.visible()) {
+                    let strip = bounds(w, "result-tabs");
+                    let inside = |t: &&gpui_kit::base::test_support::TextSnapshot| {
+                        t.visible() && strip.contains(&t.bounds().center())
+                    };
+                    for t in texts(w).iter().filter(inside) {
                         if t.text() == "123,456" {
                             let tab = tabs
                                 .iter()

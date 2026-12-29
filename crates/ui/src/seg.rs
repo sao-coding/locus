@@ -15,7 +15,7 @@ use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Hsla, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, App, ClickEvent, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement as _, Styled, Window, px,
 };
 use std::rc::Rc;
@@ -95,7 +95,12 @@ fn build(items: Vec<SegItem>, fill: bool, _: &App) -> AnyElement {
 }
 
 /// The group itself, where it fits.
-pub(crate) fn group(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
+pub(crate) fn group(
+    items: Vec<SegItem>,
+    fill: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let t = crate::theme::tokens(cx);
     let mut row = h_flex()
         .gap(px(S1))
@@ -110,8 +115,19 @@ pub(crate) fn group(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
         .map(|i| format!("{}-group", i.id))
         .unwrap_or_default();
     let clicks: Rc<[SegClick]> = items.iter().map(|i| i.click.clone()).collect();
+    // Tab stops once per group, on the choice made; the arrows do the rest.
+    let count = items.len();
+    let stop = items.iter().position(|i| i.on).unwrap_or(0);
+    let focus_id = SharedString::from(format!("{group_id}-focus"));
+    let handles = window.use_keyed_state(focus_id, cx, |_, _| Vec::<FocusHandle>::new());
+    let handles: Rc<[FocusHandle]> = handles.update(cx, |all, cx| {
+        while all.len() < count {
+            all.push(cx.focus_handle());
+        }
+        all[..count].into()
+    });
     for (at, it) in items.into_iter().enumerate() {
-        let (click, all) = (it.click, clicks.clone());
+        let (click, all, focus) = (it.click, clicks.clone(), handles.clone());
         let sel = it.on;
         let (bg, text) = if it.danger {
             let tint = if t.dark { 0.18 } else { 0.13 };
@@ -132,6 +148,8 @@ pub(crate) fn group(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
             .text_size(text_rem(TX_SM));
         // The fill is added below, so it can fade with the selection.
         let segment = dress(segment, sel, t.tx2, None, cx)
+            .test_support()
+            .track_focus(&handles[at].clone().tab_index(0).tab_stop(at == stop))
             .when(sel, |d| d.text_color(text))
             .child(if fill {
                 label.min_w_0().truncate()
@@ -148,16 +166,10 @@ pub(crate) fn group(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
                     _ => return,
                 };
                 cx.stop_propagation();
-                for _ in to..at {
-                    w.focus_prev(cx);
-                }
-                for _ in at..to {
-                    w.focus_next(cx);
-                }
+                focus[to].focus(w, cx);
                 all[to](&ClickEvent::default(), w, cx);
             })
-            .aria_label(name)
-            .test_support();
+            .aria_label(name);
         row = row.child(motion::eased(fade, sel, motion::FAST, move |v| {
             segment.when(v > 0.0, |d| d.bg(bg.opacity(v)))
         }));

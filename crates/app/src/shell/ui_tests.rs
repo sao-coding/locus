@@ -417,7 +417,8 @@ fn seg_outline_and_items_keep_their_size(cx: &mut TestAppContext) {
     }
 }
 
-/// Arrows move the choice and the focus to the neighbour, round at the ends.
+/// Arrows move the choice and the focus to the neighbour, round at the ends. Tab stops at the
+/// choice made and nowhere else in the group.
 #[gpui_kit::test]
 fn seg_arrows_move_the_choice(cx: &mut TestAppContext) {
     let (h, choice) = seg_view(cx, false);
@@ -433,6 +434,13 @@ fn seg_arrows_move_the_choice(cx: &mut TestAppContext) {
         cx.simulate_keystrokes(h, key);
         frame(cx, h);
         assert_eq!(choice.get(), want, "{key}");
+    }
+    for _ in 0..2 {
+        in_window(cx, h, |w, cx| w.focus_next(cx));
+        frame(cx, h);
+        in_window(cx, h, |w, _| {
+            assert_eq!(w.find("seg-1").focused(), Some(true))
+        });
     }
 }
 

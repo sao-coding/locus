@@ -187,7 +187,7 @@ impl Element for Adaptive {
         // Half a pixel of rounding is not "too narrow".
         let fits = f32::from(bounds.size.width) + 0.5 >= self.widths.needs;
         let mut child = if fits {
-            group(std::mem::take(&mut self.items), self.fill, cx)
+            group(std::mem::take(&mut self.items), self.fill, window, cx)
         } else if self.fill {
             self.dropdown(bounds.size.width)
         } else {
