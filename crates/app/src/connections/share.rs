@@ -4,7 +4,7 @@ use crate::shell::*;
 use locus_core::connection::engine;
 use locus_core::connection::store::{Env, SavedConnection, to_url};
 
-/// Whether "with password" makes sense for `c`.
+/// Whether `c` signs in with a password that Locus can save.
 pub(crate) fn can_have_password(c: &SavedConnection) -> bool {
     engine::spec(c.kind).has_password && !c.uses_windows_auth()
 }
@@ -33,24 +33,15 @@ fn left_out(c: &SavedConnection) -> Vec<&'static str> {
 }
 
 impl Locus {
-    /// Puts the string on the clipboard. Nothing is copied when the password that was asked
-    /// for is not saved or cannot be read.
-    pub(crate) fn copy_connection_string(
-        &mut self,
-        id: &str,
-        with_password: bool,
-        cx: &mut Context<Self>,
-    ) {
+    /// Puts the string on the clipboard, with the saved password. Nothing is copied when the
+    /// password cannot be read.
+    pub(crate) fn copy_connection_string(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(c) = self.conns.iter().find(|c| c.id == id) else {
             return;
         };
-        let password = if with_password {
+        let password = if can_have_password(c) {
             match self.store.password(id) {
-                Ok(Some(p)) if !p.is_empty() => Some(p),
-                Ok(_) => {
-                    crate::shell::toast::show(t!("conn.share_no_password").into_owned(), cx);
-                    return;
-                }
+                Ok(p) => p.filter(|p| !p.is_empty()),
                 Err(e) => {
                     crate::shell::toast::show(crate::connections::credential_error(&e), cx);
                     return;
@@ -60,12 +51,11 @@ impl Locus {
             None
         };
         cx.write_to_clipboard(ClipboardItem::new_string(to_url(c, password.as_deref())));
-        let mut said = if with_password {
-            t!("conn.share_copied_password").into_owned()
-        } else {
-            t!("conn.share_copied").into_owned()
-        };
-        let missing = left_out(c);
+        let mut said = t!("conn.share_copied").into_owned();
+        let mut missing = left_out(c);
+        if can_have_password(c) && password.is_none() {
+            missing.insert(0, "conn.share_password");
+        }
         if !missing.is_empty() {
             let list = missing
                 .iter()

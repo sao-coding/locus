@@ -273,22 +273,19 @@ impl Locus {
             ));
             // Group 4: hand it to someone else.
             menu = menu.separator();
-            for (with_password, label) in [
-                (false, "conn.share_menu"),
-                (true, "conn.share_menu_password"),
-            ] {
-                if with_password && !can_have_password {
-                    continue;
-                }
-                let c = cid.clone();
-                menu = menu.item(item(
-                    t!(label).into_owned(),
-                    Some("copy"),
-                    act(Box::new(move |this, _, cx| {
-                        this.copy_connection_string(&c, with_password, cx)
-                    })),
-                ));
-            }
+            let c = cid.clone();
+            let label = if can_have_password {
+                t!("conn.share_menu_password")
+            } else {
+                t!("conn.share_menu")
+            };
+            menu = menu.item(item(
+                label.into_owned(),
+                Some("copy"),
+                act(Box::new(move |this, _, cx| {
+                    this.copy_connection_string(&c, cx)
+                })),
+            ));
             // Destructive last.
             let c = cid.clone();
             menu.separator().item(danger(

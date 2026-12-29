@@ -479,11 +479,11 @@ impl Dialog<'_> {
         d
     }
 
-    fn copy(&mut self, with_password: bool) -> String {
+    fn copy(&mut self) -> String {
         self.with(|l, _, cx| {
             l.update(cx, |l, cx| {
                 let id = l.conns[0].id.clone();
-                l.copy_connection_string(&id, with_password, cx)
+                l.copy_connection_string(&id, cx)
             })
         });
         self.settle();
@@ -545,19 +545,13 @@ fn pg(env: Env) -> SavedConnection {
 }
 
 #[gpui_kit::test]
-fn the_menu_copies_the_string_at_once_with_or_without_the_password(cx: &mut TestAppContext) {
+fn the_menu_copies_the_string_with_its_password_at_once(cx: &mut TestAppContext) {
     let mut d = Dialog::saved(cx, pg(Env::Dev), Some(SECRET));
-    d.choose("conn.share_menu");
-    assert_eq!(
-        d.clipboard(),
-        "postgresql://app@db.internal:5432/shop?sslmode=verify-full"
-    );
-    assert!(!d.open_dialog());
     d.choose("conn.share_menu_password");
     assert!(!d.open_dialog());
     let (c, password) = locus_core::connection::store::parse_url(&d.clipboard()).unwrap();
     assert_eq!((password.as_str(), c.tls), (SECRET, Tls::Required));
-    assert_eq!(d.said(), rust_i18n::t!("conn.share_copied_password"));
+    assert_eq!(d.said(), rust_i18n::t!("conn.share_copied"));
     assert!(!d.sees("p@ss"), "the password is never on screen");
 }
 
@@ -569,7 +563,7 @@ fn copying_says_what_the_string_does_not_carry(cx: &mut TestAppContext) {
         ..pg(Env::Prod)
     };
     let mut d = Dialog::saved(cx, c, None);
-    d.copy(false);
+    d.copy();
     let (env, ssh) = (
         rust_i18n::t!("conn.share_env"),
         rust_i18n::t!("conn.share_ssh"),
@@ -579,15 +573,17 @@ fn copying_says_what_the_string_does_not_carry(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn without_a_saved_password_nothing_is_copied(cx: &mut TestAppContext) {
+fn without_a_saved_password_the_rest_is_copied_and_it_is_said(cx: &mut TestAppContext) {
     let mut d = Dialog::saved(cx, pg(Env::Dev), None);
-    d.cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("mine".into())));
-    assert_eq!(d.copy(true), "mine");
-    assert_eq!(d.said(), rust_i18n::t!("conn.share_no_password"));
+    assert_eq!(
+        d.copy(),
+        "postgresql://app@db.internal:5432/shop?sslmode=verify-full"
+    );
+    assert!(d.said().contains(&*rust_i18n::t!("conn.share_password")));
 }
 
 #[gpui_kit::test]
-fn the_password_entry_is_only_where_there_can_be_one(cx: &mut TestAppContext) {
+fn the_menu_names_the_password_only_where_there_can_be_one(cx: &mut TestAppContext) {
     use crate::connections::share::can_have_password;
     let mut d = Dialog::saved(cx, sqlite("s1", "demo", Env::Dev), None);
     d.with(|_, w, cx| w.right_click(("conn", 0usize), cx));
@@ -624,7 +620,7 @@ fn a_copied_string_fills_a_new_connection_with_the_same_fields(cx: &mut TestAppC
             ..server("c1", kind)
         };
         let mut d = Dialog::saved(cx, c, Some(SECRET));
-        let url = d.copy(true);
+        let url = d.copy();
         d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
         d.settle();
         d.paste(&url);
@@ -647,7 +643,7 @@ fn a_copied_string_fills_a_new_connection_with_the_same_fields(cx: &mut TestAppC
         ..sqlite("s1", "demo", Env::Dev)
     };
     let mut d = Dialog::saved(cx, file, None);
-    let url = d.copy(false);
+    let url = d.copy();
     d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
     d.settle();
     d.paste(&url);
