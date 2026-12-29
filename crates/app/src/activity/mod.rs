@@ -365,6 +365,9 @@ impl ActivityPage {
         row = row.child(
             div()
                 .w(px(260.))
+                // Gives way before the choice beside it turns into a dropdown.
+                .min_w(px(96.))
+                .flex_shrink(1000.)
                 .child(input::search(&self.filter).cleanable(true)),
         );
         row = row.child(

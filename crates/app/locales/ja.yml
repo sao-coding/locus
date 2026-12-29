@@ -598,6 +598,7 @@ rt:
   view_messages: メッセージを表示
   messages_footer: "%{n} 件のメッセージ"
 filter:
+  rows: "行を絞り込む"
   placeholder: "行を絞り込み（例：status = 'paid'）"
   range: "%{total} 件中 %{a}–%{b}（全 %{all} 件から絞り込み）"
   scanning: " · 絞り込み中…"

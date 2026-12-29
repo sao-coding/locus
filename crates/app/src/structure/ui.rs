@@ -4,12 +4,12 @@ use super::columns_editor::{self, ActiveCellEdit, ColField, EditRow, RowMarker};
 use super::type_picker::{self, TypePickerIds, TypePickerState, render_type_picker};
 use super::*;
 use crate::shell::scale::*;
-use crate::shell::seg::{SegItem, seg};
-use crate::ui::{input, toggle};
+use crate::ui::{capsule, input, toggle};
 use gpui_kit::component::input::Editor;
 use locus_core::connection::db::{StructForeignKey, TableStructure};
 use locus_core::query::alter_columns::UnsupportedReason;
 use locus_core::util::copyfmt::Dialect;
+use locus_core::util::fmt;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -688,7 +688,6 @@ impl QueryTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let t = crate::shell::theme::tokens(cx);
         let Some(s) = self.structure.as_ref() else {
             return div().into_any_element();
         };
@@ -699,20 +698,25 @@ impl QueryTab {
         } else {
             None
         };
-        let items: Vec<SegItem> = SECTIONS
+        let tabs: Vec<AnyElement> = SECTIONS
             .iter()
             .map(|(sec, key)| {
-                let mut label = t!(*key).into_owned();
-                if let Some(n) = ready.as_ref().and_then(|d| count(d, *sec)) {
-                    label = format!("{label} {n}");
-                }
+                let label = t!(*key).into_owned();
+                let n = ready
+                    .as_ref()
+                    .and_then(|d| count(d, *sec))
+                    .map(|n| fmt::count(n as u64));
+                let name = match &n {
+                    Some(n) => format!("{label} {n}"),
+                    None => label.clone(),
+                };
                 let weak = weak.clone();
                 let sec = *sec;
-                SegItem::new(
-                    SharedString::from(format!("st-{key}")),
-                    label,
-                    sec == section,
-                    Rc::new(move |_, _, cx| {
+                let on = sec == section;
+                capsule::tab(SharedString::from(format!("st-{key}")), name, on, cx)
+                    .child(crate::shell::bar_text(label, TX_SM, cx))
+                    .children(n.map(|n| capsule::badge(n, on, cx)))
+                    .on_click(move |_, _, cx| {
                         let _ = weak.update(cx, |tab, cx| {
                             if let Some(s) = tab.structure.as_mut() {
                                 s.section = sec;
@@ -721,8 +725,9 @@ impl QueryTab {
                             }
                             cx.notify();
                         });
-                    }),
-                )
+                    })
+                    .test_support()
+                    .into_any_element()
             })
             .collect();
         let body = match (&s.data, section) {
@@ -745,13 +750,13 @@ impl QueryTab {
         v_flex()
             .size_full()
             .child(
-                h_flex()
-                    .flex_none()
+                capsule::strip(cx)
+                    .id("st-tabs")
+                    .flex_wrap()
                     .px(px(S5))
-                    .py(px(S3))
-                    .border_b_1()
-                    .border_color(t.ln)
-                    .child(seg(items, cx)),
+                    .py(px(S1))
+                    .children(tabs)
+                    .test_support(),
             )
             .child(
                 // Same left/right inset as the section switcher above, so the

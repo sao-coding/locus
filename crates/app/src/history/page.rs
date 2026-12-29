@@ -513,6 +513,9 @@ impl Render for HistoryPage {
             .child(
                 div()
                     .w(px(320.))
+                    // Gives way before the choice beside it turns into a dropdown.
+                    .min_w(px(96.))
+                    .flex_shrink(1000.)
                     .child(input::search(&self.search).cleanable(true)),
             )
             .child(picker)
