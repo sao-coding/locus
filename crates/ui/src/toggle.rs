@@ -8,7 +8,7 @@
 //! new value back in `on_change`. Click, Space / Enter, focus and the accessibility
 //! role and state come from `gpui_kit::base`; this file only draws them.
 use crate::bartext::bar_text;
-use crate::scale::{H_BADGE, R_XS, S1, S4, S5, TX_BASE, text_rem};
+use crate::scale::{H_BADGE, R_TAG, S1, S4, S5, TX_BASE, text_rem};
 use crate::theme;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -152,7 +152,7 @@ impl Toggle {
                 })
             });
         shape = match self.kind {
-            Kind::Checkbox => shape.justify_center().rounded(px(R_XS)).when(on, |d| {
+            Kind::Checkbox => shape.justify_center().rounded(px(R_TAG)).when(on, |d| {
                 d.child(
                     Icon::new(IconName::Check)
                         .size(px(BOX - 2.0))
@@ -196,7 +196,7 @@ impl Toggle {
                 .border(px(2.))
                 .border_color(t.focus);
             shape = shape.child(match self.kind {
-                Kind::Checkbox => ring.rounded(px(R_XS + 3.)),
+                Kind::Checkbox => ring.rounded(px(R_TAG + 3.)),
                 _ => ring.rounded_full(),
             });
         }

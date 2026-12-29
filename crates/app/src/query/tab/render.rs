@@ -180,7 +180,7 @@ impl QueryTab {
                     .items_start()
                     .px(px(sc::S4))
                     .py(px(sc::S2))
-                    .rounded_md()
+                    .rounded(px(sc::R_CONTROL))
                     .bg(theme.muted.opacity(0.4))
                     .text_size(sc::text_rem(sc::TX_BASE))
                     .child(
@@ -264,7 +264,7 @@ impl QueryTab {
                     .gap(px(sc::S1))
                     .px(px(sc::S4))
                     .py(px(sc::S2))
-                    .rounded_md()
+                    .rounded(px(sc::R_CONTROL))
                     .bg(theme.muted.opacity(0.4))
                     .child(
                         h_flex()

@@ -112,7 +112,7 @@ toolbar:
   pick_connection: 选择连接
   pick_connection_hint: 这个标签页使用的连接
   no_space_connections: 这个空间还没有连接
-  db_from_conn: 数据库在连接设置中指定
+  db_named: "数据库：%{name}"
 limit:
   rows: "上限 %{n} 行"
   unlimited: 不限行数

@@ -221,6 +221,7 @@ impl ImportWizard {
         rows = rows.child(
             h_flex()
                 .bg(t.hv)
+                .rounded_t(px(inner(R_SURFACE, 1.)))
                 .children(self.names.iter().map(|n| cell(n.clone(), true))),
         );
         for r in &pv.rows {
@@ -241,7 +242,7 @@ impl ImportWizard {
                     .id("imp-preview")
                     .h(px(220.))
                     .overflow_scroll()
-                    .rounded(px(R_SM))
+                    .rounded(px(R_SURFACE))
                     .border_1()
                     .border_color(t.hv)
                     .child(rows),
@@ -508,13 +509,18 @@ impl ImportWizard {
         );
         let w = (p.fraction.clamp(0.0, 1.0) as f32) * 100.0;
         b = b.child(
-            div().h(px(6.)).w_full().rounded_full().bg(t.hv).child(
-                div()
-                    .h_full()
-                    .w(relative(w / 100.0))
-                    .rounded_full()
-                    .bg(t.tx2),
-            ),
+            div()
+                .h(px(6.))
+                .w_full()
+                .rounded(px(pill(6.)))
+                .bg(t.hv)
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(w / 100.0))
+                        .rounded(px(pill(6.)))
+                        .bg(t.tx2),
+                ),
         );
         if let Some(r) = &self.report {
             let line = if let Some(e) = &r.fatal {

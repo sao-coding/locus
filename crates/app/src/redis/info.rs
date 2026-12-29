@@ -153,7 +153,7 @@ impl Render for InfoPage {
             let mut card = v_flex()
                 .gap(px(S1))
                 .p(px(S5))
-                .rounded(px(R_MD))
+                .rounded(px(R_SURFACE))
                 .border_1()
                 .border_color(t.ln)
                 .child(

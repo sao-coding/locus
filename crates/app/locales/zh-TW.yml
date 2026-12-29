@@ -112,7 +112,7 @@ toolbar:
   pick_connection: 選擇連線
   pick_connection_hint: 這個分頁使用的連線
   no_space_connections: 這個空間還沒有連線
-  db_from_conn: 資料庫在連線設定中指定
+  db_named: "資料庫：%{name}"
 limit:
   rows: "上限 %{n} 列"
   unlimited: 不限列數

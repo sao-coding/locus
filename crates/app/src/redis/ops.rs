@@ -339,7 +339,7 @@ impl Locus {
                             .h(px(16.))
                             .flex()
                             .items_center()
-                            .rounded(px(R_XS))
+                            .rounded(px(R_TAG))
                             .bg(bg)
                             .text_color(fg)
                             .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_TINY))

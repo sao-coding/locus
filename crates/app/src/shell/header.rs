@@ -1,13 +1,13 @@
 //! Header of the main card (48 px): breadcrumb (engine badge, connection
-//! picker, database, tab), connection state, Run split button, Save and the
+//! picker, tab), connection state, Run split button, Save and the
 //! right-panel toggle.
 use super::*;
 use crate::shell::tab_groups::conn_row;
 use crate::ui::menu::Tick;
 use locus_core::connection::store::Env;
 
-/// Below this header width the database picker and Explain show their icon
-/// only (the name and label move to the tooltip).
+/// Below this header width Explain shows its icon only (the label moves to the
+/// tooltip).
 const HEAD_TIGHT_W: f32 = 1040.0;
 /// Below this one the Run button drops its shortcut (the tooltip has it) and the breadcrumb
 /// the tab title (the sidebar has it), so the connection state keeps its full text.
@@ -56,12 +56,7 @@ impl Locus {
         let room = toolbar::room(self.card_head_w.get(), zoom, prod);
         let hint = self.card_head_w.get() >= no_hint_w;
         let tight = self.card_head_w.get() < tight_w;
-        let crumb = self.header_crumb(
-            conn.as_ref(),
-            (title, kind, col, modified),
-            (tight, hint),
-            cx,
-        );
+        let crumb = self.header_crumb(conn.as_ref(), (title, kind, col, modified), hint, cx);
 
         let chip = conn.as_ref().map(|c| self.render_mode_chip(c, cx));
         let tx_controls = conn.as_ref().map(|c| self.render_tx_controls(&tab, c, cx));
@@ -145,12 +140,12 @@ impl Locus {
             .into_any_element()
     }
 
-    /// Breadcrumb: engine badge, connection picker, database, tab title and the unsaved marker.
+    /// Breadcrumb: engine badge, connection picker, tab title and the unsaved marker.
     fn header_crumb(
         &self,
         conn: Option<&SavedConnection>,
         (title, kind, col, modified): (String, crate::shell::theme::TabKind, Hsla, bool),
-        (tight, show_title): (bool, bool),
+        show_title: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let t = crate::shell::theme::tokens(cx);
@@ -172,11 +167,25 @@ impl Locus {
             .map(|c| (c.id.clone(), c.name.clone(), c.env))
             .collect();
         let current = conn.as_ref().map(|c| c.id.clone());
+        // The database is a setting of the connection: the tooltip names it and the
+        // menu's last row edits it.
+        let hint = t!("toolbar.pick_connection_hint").into_owned();
+        let tooltip = match conn.as_ref() {
+            // The full name too: the button shortens it.
+            Some(c) => match c.database.as_deref() {
+                Some(db) => format!("{}\n{}", c.name, t!("toolbar.db_named", name = db)),
+                None => c.name.clone(),
+            },
+            None => hint,
+        };
+        let edit = conn.clone();
         // Connection picker: a full-height (28 px) target holding the engine
         // badge, the name and a caret, so the whole pill opens the menu.
         let picker = btn::ghost("conn-picker")
+            // Narrow: the name is cut with an ellipsis; the badge and caret stay.
             .min_w(px(112.))
-            .flex_none()
+            .flex_shrink(1.)
+            .overflow_hidden()
             .dropdown_caret(true)
             .children(conn.as_ref().map(|c| self.conn_badge(c, cx)))
             .child(
@@ -192,7 +201,7 @@ impl Locus {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(t.tx1),
             )
-            .tooltip(t!("toolbar.pick_connection_hint").to_string())
+            .tooltip(tooltip)
             .dropdown_menu(move |mut menu, _, cx| {
                 if items.is_empty() {
                     menu = menu.item(crate::ui::menu::head(
@@ -209,58 +218,33 @@ impl Locus {
                         },
                     ));
                 }
-                menu
-            });
-
-        // Database: same 28 px target. The database is a setting of the
-        // connection, so its menu says so and offers to edit the connection.
-        let database = conn
-            .as_ref()
-            .and_then(|c| c.database.clone())
-            .unwrap_or_else(|| "—".into());
-        let me_db = cx.entity().downgrade();
-        let conn_db = conn.clone();
-        let db_picker = btn::ghost("crumb-db")
-            .flex_none()
-            .dropdown_caret(true)
-            .disabled(conn.is_none())
-            .icon(crate::shell::icons::icon("db").text_color(t.tx3))
-            .when(!tight, |b| {
-                b.label(short_label(db_file_name(&database), 24))
-            })
-            .tooltip(database)
-            .dropdown_menu(move |menu, _, _| {
-                let me = me_db.clone();
-                let c = conn_db.clone();
-                menu.item(crate::ui::menu::head(
-                    t!("toolbar.db_from_conn").to_string(),
-                ))
-                .item(
-                    crate::ui::menu::new(t!("sidebar.edit").to_string()).on_click(
-                        move |_, window, cx| {
+                if let Some(c) = edit.clone() {
+                    let me = me.clone();
+                    menu = menu.separator().item(crate::ui::menu::item(
+                        t!("sidebar.edit").into_owned(),
+                        Some("pencil"),
+                        move |window, cx| {
                             let c = c.clone();
-                            let _ = me.update(cx, |this, cx| this.open_form(c, window, cx));
+                            let _ = me.update(cx, |this, cx| this.open_form(Some(c), window, cx));
                         },
-                    ),
-                )
+                    ));
+                }
+                menu
             });
 
         // Priority when the window is narrow: the tab title (already in the tab
         // strip) gives way first and can shrink to nothing; its chevron and the
         // unsaved dot live inside it, so nothing is left behind when it does.
-        // The connection and database keep their size (their labels are already
-        // shortened; below `HEAD_TIGHT_W` the database shows its icon only), and
-        // the crumb never gets narrower than 120 px, so the connection picker
-        // cannot disappear.
+        // The crumb never gets narrower than 120 px, and the connection picker
+        // fits in it, so it cannot be clipped or disappear.
         h_flex()
             .flex_1()
             .min_w(px(120.))
             .overflow_hidden()
             .gap(px(scale::S1))
             .items_center()
-            .child(picker)
-            .child(chevron())
-            .child(db_picker)
+            // The menu's wrappers do not shrink by themselves.
+            .child(div().min_w(px(112.)).overflow_hidden().child(picker))
             .when(show_title, |d| {
                 d.child(
                     h_flex()
@@ -408,7 +392,7 @@ impl Locus {
             .id("run-split")
             .flex_none()
             .h(px(scale::H_CONTROL))
-            .rounded(px(scale::R_SM))
+            .rounded(px(scale::R_CONTROL))
             .overflow_hidden()
             .when(!prod, |d| d.bg(t.acc))
             .when(prod, |d| d.border_1().border_color(t.red))
@@ -418,6 +402,10 @@ impl Locus {
                 h_flex()
                     .id("run")
                     .h_full()
+                    .rounded_l(px(scale::inner(
+                        scale::R_CONTROL,
+                        if prod { 1. } else { 0. },
+                    )))
                     .px(px(scale::S5))
                     .gap(px(scale::S3))
                     .items_center()
@@ -519,26 +507,14 @@ fn short_label(s: &str, max: usize) -> String {
     out
 }
 
-/// The file name of a path-like database (SQLite); other names unchanged.
-fn db_file_name(db: &str) -> &str {
-    db.rsplit(['/', '\\'])
-        .next()
-        .filter(|n| !n.is_empty())
-        .unwrap_or(db)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{db_file_name, short_label};
+    use super::short_label;
 
     #[test]
     fn labels_are_shortened() {
         assert_eq!(short_label("blog", 24), "blog");
         assert_eq!(short_label("abcdef", 4), "abc…");
         assert_eq!(short_label("連線名稱很長很長", 5), "連線名稱…");
-        assert_eq!(db_file_name("C:/data/demo.db"), "demo.db");
-        assert_eq!(db_file_name(r"C:\data\demo.db"), "demo.db");
-        assert_eq!(db_file_name("blog"), "blog");
-        assert_eq!(db_file_name("dir/"), "dir/");
     }
 }

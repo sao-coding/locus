@@ -329,7 +329,7 @@ fn plan_node_row(
                 .w(px(120.))
                 .h(px(4.))
                 .mx(px(12.))
-                .rounded(px(2.))
+                .rounded(px(pill(4.)))
                 .bg(t.on)
                 .overflow_hidden()
                 .when_some(share, |d, s| {

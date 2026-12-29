@@ -289,7 +289,6 @@ impl HistoryPage {
         let size = crate::shell::theme::ChipSize {
             w: 20.,
             h: 16.,
-            r: 4.,
             text: 9.,
         };
         crate::shell::theme::engine_chip(c.kind, c.maria, size, cx)
@@ -301,7 +300,7 @@ impl HistoryPage {
             .flex_none()
             .px(px(S3))
             .h(px(15.))
-            .rounded(px(4.))
+            .rounded(px(R_TAG))
             .flex()
             .items_center()
             .bg(bg)
@@ -379,7 +378,7 @@ impl HistoryPage {
                     .px(px(S6))
                     .gap(px(S5))
                     .items_center()
-                    .rounded(px(R_MD))
+                    .rounded(px(R_CONTROL))
                     .cursor_pointer()
                     .when(on, |r| r.bg(t.on))
                     .hover(|r| r.bg(t.hv))
@@ -400,7 +399,7 @@ impl HistoryPage {
                             .flex()
                             .items_center()
                             .px(px(S3))
-                            .rounded(px(4.))
+                            .rounded(px(R_TAG))
                             .bg(t.acc.opacity(0.14))
                             .text_color(t.acc_text)
                             .text_size(text_rem(TX_XS))

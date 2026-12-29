@@ -124,7 +124,7 @@ impl Locus {
             .flex_1()
             .min_w_0()
             .h_full()
-            .rounded(px(scale::R_LG))
+            .rounded(px(scale::R_SURFACE))
             .bg(crate::shell::style::card_bg(look, cx))
             .border_1()
             .border_color(t.ring)

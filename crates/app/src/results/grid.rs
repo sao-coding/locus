@@ -3,6 +3,7 @@
 //! a row-of-strings copy. Staged edits (feature 7) sit beside the result set
 //! and are drawn over it; the result set itself is never changed.
 
+use crate::shell::scale::R_TAG;
 use crate::ui::menu::PopupMenu;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::table::{Column, ColumnSort, TableDelegate, TableEvent, TableState};
@@ -773,7 +774,7 @@ fn null_badge(cx: &App) -> AnyElement {
     let theme = cx.theme();
     div()
         .px_1()
-        .rounded_sm()
+        .rounded(px(R_TAG))
         .bg(theme.muted)
         .text_size(px(small_text(cx)))
         .italic()

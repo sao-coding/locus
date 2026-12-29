@@ -30,7 +30,7 @@ const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
 /// Panel: inner space around the rows, corner radius, narrowest and widest.
 pub const PANEL_PAD: f32 = S2;
 /// Corner radius of the menu panel.
-pub const PANEL_RADIUS: f32 = R_LG;
+pub const PANEL_RADIUS: f32 = R_SURFACE;
 /// Narrowest menu.
 pub const MIN_W: f32 = 224.;
 /// Widest menu.

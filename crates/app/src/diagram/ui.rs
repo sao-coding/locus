@@ -534,6 +534,7 @@ impl Locus {
             .id("status-bar")
             .flex_none()
             .h(px(H_BAR))
+            .rounded_b(px(inner(R_SURFACE, 1.)))
             .px(px(S5))
             .gap(px(S6))
             .items_center()

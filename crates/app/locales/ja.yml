@@ -112,7 +112,7 @@ toolbar:
   pick_connection: 接続を選択
   pick_connection_hint: このタブが使う接続
   no_space_connections: このスペースにはまだ接続がありません
-  db_from_conn: データベースは接続で設定されています
+  db_named: "データベース: %{name}"
 limit:
   rows: "上限 %{n}"
   unlimited: 行数の上限なし

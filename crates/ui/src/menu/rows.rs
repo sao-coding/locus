@@ -3,12 +3,13 @@
 //! 13 px labels, a 16 px icon column (`tx3`) 8 px from the row edge and 8 px from the label in
 //! every row, the shortcut right-aligned in 12 px mono `tx4`, destructive rows in `red_text`
 //! with a red highlight, disabled rows in `tx5`, section titles in 12 px semibold `tx4` on the
-//! label's x, a 12 px panel radius with 4 px padding, 1 px separators and a 224 px minimum width.
+//! label's x, a 10 px panel radius with 4 px padding (so rows are concentric at 6), 1 px separators and a 224 px minimum width.
 //!
 //! Rules: group rows with `PopupMenu::separator()` (safe actions first, destructive last), put
 //! long lists into `PopupMenu::submenu_with_icon` (with a [`slot`] icon), never style a row
 //! at the call site.
 use super::{PopupMenu, PopupMenuItem};
+use crate::scale::R_TAG;
 use gpui_kit::component::Icon;
 use gpui_kit::{
     App, Div, Edges, Entity, FontWeight, Hsla, IntoElement, ParentElement as _, Pixels, Point,
@@ -28,7 +29,7 @@ pub fn tag(text: impl Into<SharedString>, bg: Hsla, fg: Hsla) -> Div {
     div()
         .flex_none()
         .px(px(crate::scale::S3))
-        .rounded(px(4.))
+        .rounded(px(R_TAG))
         .bg(bg)
         .text_color(fg)
         .text_size(crate::scale::text_rem(crate::scale::TX_TINY))

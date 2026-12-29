@@ -19,7 +19,7 @@
 //! `yel`, `red` stay for fills, strokes and icons.
 
 use crate::colors::{DARK as PD, LIGHT as PL, Pal};
-use crate::scale::{R_LG, R_SM};
+use crate::scale::{R_CONTROL, R_SURFACE};
 use gpui_kit::component::{ActiveTheme as _, Theme};
 use gpui_kit::*;
 use std::sync::LazyLock;
@@ -595,8 +595,8 @@ pub fn apply(choice: FontChoice<'_>, cx: &mut App) {
         ht.style.editor_active_line_number = Some(t.tx2);
         ht.style.editor_foreground = Some(t.tx);
         th.highlight_theme = std::sync::Arc::new(ht);
-        th.radius = px(R_SM);
-        th.radius_lg = px(R_LG);
+        th.radius = px(R_CONTROL);
+        th.radius_lg = px(R_SURFACE);
         if let Some(f) = ui {
             th.font_family = f;
         }

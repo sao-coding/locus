@@ -587,7 +587,7 @@ impl Locus {
                     .gap(px(scale::S2))
                     .px(px(scale::S5))
                     .py(px(scale::S4))
-                    .rounded(px(scale::R_MD))
+                    .rounded(px(scale::R_SURFACE))
                     .border_1()
                     .border_color(t.red)
                     .bg(t.red.opacity(0.08));
@@ -621,7 +621,7 @@ impl Locus {
                     .gap(px(scale::S2))
                     .px(px(scale::S5))
                     .py(px(scale::S4))
-                    .rounded(px(scale::R_MD))
+                    .rounded(px(scale::R_SURFACE))
                     .border_1()
                     .border_color(t.yel)
                     .bg(t.yel.opacity(0.08));
