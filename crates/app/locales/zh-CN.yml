@@ -413,6 +413,7 @@ actions:
   prev_pane: 上一个窗格
   toggle_sidebar: 显示或隐藏侧边栏
   icon_sidebar: 侧边栏仅显示图标
+  swap_sides: "左右互换"
   view_tabs: "侧边栏：连接与标签页"
   view_objects: "侧边栏：数据库对象"
   view_history: "侧边栏：查询历史"
@@ -517,7 +518,7 @@ shell:
   search: 搜索…
   search_tip: 搜索与命令
   toggle_sidebar: 显示 / 收起侧边栏
-  no_conns: 此空间没有连接 — 新建…
+  no_conns: "没有连接，点此新建…"
   new_query: 新建查询
   new_query_here: 在此连接新建查询
   conn_options: 连接选项
@@ -543,6 +544,8 @@ shell:
   run_all: 执行全部 / 选中内容
   save: 保存查询
   right_panel: 右侧面板
+  toggle_tabs: "显示或隐藏标签页"
+  side_panel: "侧面板"
   rail_schema: Schema
   rail_history: 查询历史
   settings: 设置
@@ -903,6 +906,11 @@ set:
   g_sources: "数据源与工具"
   s_tabs: "标签页"
   s_window: "侧边栏与标题栏"
+  s_layout: "布局"
+  sides: "左右位置"
+  d_sides: "哪一侧放连接和标签页，哪一侧放 Schema 和 Git 面板。"
+  tabs_left: "标签页在左，Schema 在右"
+  tabs_right: "Schema 在左，标签页在右"
   s_motion: "动态效果"
   s_grid: "结果表格"
   s_format: "格式化 SQL"

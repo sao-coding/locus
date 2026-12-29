@@ -299,12 +299,10 @@ pub fn prompt(
             (f.label, f.multiline, s)
         })
         .collect();
-    if let Some((_, _, first)) = states.first() {
-        match first {
-            Fld::One(s) => s.read(cx).focus_handle(cx).focus(window, cx),
-            Fld::Many(s) => s.read(cx).focus_handle(cx).focus(window, cx),
-        }
-    }
+    let first = states.first().map(|(_, _, fld)| match fld {
+        Fld::One(s) => s.read(cx).focus_handle(cx),
+        Fld::Many(s) => s.read(cx).focus_handle(cx),
+    });
     window.open_pop_dialog(cx, move |dialog, _, cx| {
         let t = crate::shell::theme::tokens(cx);
         let mut body = v_flex().gap(px(S5));
@@ -329,30 +327,43 @@ pub fn prompt(
             ok.clone(),
             states.iter().map(|s| s.2.clone()).collect::<Vec<_>>(),
         );
-        dialog.title(title.clone()).w(px(W_DLG_M)).child(
-            body.child(
-                h_flex()
-                    .items_center()
-                    .gap(px(S4))
-                    .child(div().flex_1())
-                    .child(
-                        btn::secondary("redis-prompt-cancel")
-                            .label(t!("common.cancel").to_string())
-                            .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
-                        btn::primary("redis-prompt-ok")
-                            .label(ok_label.clone())
-                            .on_click(move |_, window, cx| {
-                                let values: Vec<String> =
-                                    fields.iter().map(|f| f.value(cx)).collect();
-                                window.close_dialog(cx);
-                                ok(values, window, cx);
-                            }),
-                    ),
-            ),
-        )
+        let submit = move |window: &mut Window, cx: &mut App| {
+            let values: Vec<String> = fields.iter().map(|f| f.value(cx)).collect();
+            window.close_dialog(cx);
+            ok(values, window, cx);
+        };
+        let enter = submit.clone();
+        dialog
+            .title(title.clone())
+            .w(px(W_DLG_M))
+            // Enter in a one-line field; a text area keeps it for new lines.
+            .on_ok(move |_, window, cx| {
+                enter(window, cx);
+                false
+            })
+            .child(
+                body.child(
+                    h_flex()
+                        .items_center()
+                        .gap(px(S4))
+                        .child(div().flex_1())
+                        .child(
+                            btn::secondary("redis-prompt-cancel")
+                                .label(t!("common.cancel").to_string())
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(
+                            btn::primary("redis-prompt-ok")
+                                .label(ok_label.clone())
+                                .on_click(move |_, window, cx| submit(window, cx)),
+                        ),
+                ),
+            )
     });
+    // After the dialog, which takes the focus as it opens.
+    if let Some(first) = first {
+        first.focus(window, cx);
+    }
 }
 
 /// "Are you sure" dialog; `danger` paints the confirm button red.

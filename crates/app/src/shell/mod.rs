@@ -23,10 +23,13 @@ pub(crate) mod rail;
 mod render;
 pub(crate) mod shortcuts;
 pub(crate) mod sidebar;
+pub(crate) mod sides;
 pub(crate) mod space_ops;
 pub(crate) mod space_popover;
 pub(crate) mod statusbar;
 pub(crate) mod style;
+#[cfg(test)]
+mod swap_tests;
 pub(crate) mod tab_groups;
 pub(crate) mod tab_list;
 
@@ -207,9 +210,9 @@ pub struct Locus {
     pub spaces: Vec<Space>,
     pub active_space: usize,
     pub(crate) sidebar: SidebarMode,
+    /// Widths of the left and the right side area, whichever content each holds.
     pub(crate) sidebar_width: f32,
     pub(crate) right_width: f32,
-    pub(crate) resizing_right: bool,
     /// The root element's focus: key bindings in `Workspace` need a focused
     /// element inside it, so focus falls back here when the focused one goes away.
     pub(crate) focus: FocusHandle,
@@ -226,7 +229,12 @@ pub struct Locus {
     pub(crate) sidebar_shown: SidebarMode,
     pub(crate) right_shown: Option<RightPanel>,
     pub(crate) reduce_motion: bool,
-    pub(crate) resizing_sidebar: bool,
+    /// The side area whose edge is being dragged.
+    pub(crate) resizing: Option<sides::Side>,
+    /// The side the tabs are on: a change of the setting is followed once.
+    pub(crate) tabs_side_seen: sides::Side,
+    /// The window frame's width at the last render, which the side areas must fit in.
+    pub(crate) frame_w: f32,
     pub pool: Pool,
     pub(crate) close_requested: bool,
     /// One page and nothing else: no sidebar, rail or right panel, and `spaces.json` is the
@@ -272,6 +280,7 @@ pub struct Locus {
     pub(crate) tabs_on_top: bool,
     /// Scroll position of the sidebar's tab list, and whether to bring the tab in front into it.
     pub(crate) tab_scroll: ScrollHandle,
+    pub(crate) conn_scroll: ScrollHandle,
     pub(crate) reveal_tab: std::rc::Rc<std::cell::Cell<bool>>,
     /// Folded connection groups of the tab list (connection id, `""` = no connection).
     pub(crate) folded_tab_groups: std::collections::BTreeSet<String>,
@@ -466,8 +475,9 @@ impl Locus {
             sidebar: file.sidebar,
             sidebar_width: file.sidebar_width.clamp(180.0, 520.0),
             right_width: file.right_width.clamp(200.0, 640.0),
-            resizing_right: false,
-            resizing_sidebar: false,
+            resizing: None,
+            tabs_side_seen: Self::tabs_side(cx),
+            frame_w: 0.0,
             focus: cx.focus_handle(),
             drop_hint: None,
             row_drop: None,
@@ -506,6 +516,7 @@ impl Locus {
             // The saved order is already in the order of the setting.
             tabs_on_top: crate::settings::get(cx).new_tabs_on_top(),
             tab_scroll: ScrollHandle::new(),
+            conn_scroll: ScrollHandle::new(),
             reveal_tab: Default::default(),
             folded_tab_groups: file.folded_tab_groups.iter().cloned().collect(),
             conn_hues: file.conn_hues.clone(),

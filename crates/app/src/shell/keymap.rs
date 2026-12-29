@@ -108,6 +108,7 @@ commands!(
     FindSpace,
     ToggleSidebar,
     IconSidebar,
+    SwapSides,
     SplitRight,
     SplitLeft,
     SplitUp,

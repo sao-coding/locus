@@ -413,6 +413,7 @@ actions:
   prev_pane: Previous pane
   toggle_sidebar: Show or hide the sidebar
   icon_sidebar: Sidebar as icons
+  swap_sides: "Swap sides"
   view_tabs: "Sidebar: connections and tabs"
   view_objects: "Sidebar: database objects"
   view_history: "Sidebar: query history"
@@ -517,7 +518,7 @@ shell:
   search: Search…
   search_tip: Search and commands
   toggle_sidebar: Show / hide the sidebar
-  no_conns: No connections in this Space — add one…
+  no_conns: "No connections. Add one…"
   new_query: New query
   new_query_here: New query on this connection
   conn_options: Connection options
@@ -543,6 +544,8 @@ shell:
   run_all: Run all / selection
   save: Save query
   right_panel: Right panel
+  toggle_tabs: "Show or hide tabs"
+  side_panel: "Side panel"
   rail_schema: Schema
   rail_history: History
   settings: Settings
@@ -903,6 +906,11 @@ set:
   g_sources: "Sources and tools"
   s_tabs: "Tabs"
   s_window: "Sidebar and title bar"
+  s_layout: "Layout"
+  sides: "Sides"
+  d_sides: "Which side has connections and tabs, and which the Schema and Git panel."
+  tabs_left: "Tabs left, schema right"
+  tabs_right: "Schema left, tabs right"
   s_motion: "Motion"
   s_grid: "Result grid"
   s_format: "Format SQL"

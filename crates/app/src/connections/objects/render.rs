@@ -95,6 +95,11 @@ impl ObjectTree {
             Row::Schema { .. } => self.render_schema_row(ix, base, cx),
             Row::Object { .. } => self.render_object_row(ix, base, cx),
             Row::Column(c) => base
+                // The name may be cut short.
+                .tooltip(crate::shell::style::tip(format!(
+                    "{}\n{}",
+                    c.name, c.type_name
+                )))
                 .child(
                     div()
                         .w(px(12.))
@@ -205,6 +210,7 @@ impl ObjectTree {
                         ),
                 )
             })
+            .tooltip(crate::shell::style::tip(name.clone()))
             .on_click(cx.listener(move |t, _, _, cx| t.toggle(ix, cx)))
             .test_support()
             .context_menu({
@@ -288,6 +294,7 @@ impl ObjectTree {
                         }
                     })),
             )
+            .tooltip(crate::shell::style::tip(schema.clone()))
             .on_click(cx.listener(move |t, _, _, cx| t.toggle(ix, cx)))
             .test_support()
             .context_menu({
@@ -494,9 +501,11 @@ impl ObjectTree {
                 None => div().flex_1().min_w_0().truncate().child(obj.name.clone()),
             })
             .child(row_actions(ix, actions, cx))
-            .tooltip(crate::shell::style::tip(
-                t!("objects.open_hint").into_owned(),
-            ))
+            .tooltip(crate::shell::style::tip(format!(
+                "{}\n{}",
+                obj.name,
+                t!("objects.open_hint")
+            )))
             .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {
                 // A click selects the row and expands it to the next level; a double click opens
                 // the table. The double click's first click already toggled, so its second one

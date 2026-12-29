@@ -300,7 +300,7 @@ impl Locus {
             .unwrap_or_default();
         crate::shell::header::header_bar()
             .border_color(t.ln)
-            .children(self.sidebar_toggle(cx))
+            .children(self.start_toggle(cx))
             .child(
                 crate::shell::style::kind_icon(crate::shell::theme::TabKind::Table)
                     .size(px(14.))
@@ -345,6 +345,7 @@ impl Locus {
                     )
                 },
             )
+            .children(self.page_end_toggle(cx))
             .test_support()
             .into_any_element()
     }

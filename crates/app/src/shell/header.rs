@@ -338,7 +338,7 @@ impl Locus {
                 .absolute()
                 .size_full(),
             )
-            .children(self.sidebar_toggle(cx))
+            .children(self.start_toggle(cx))
             .child(picker)
             .children(title)
             .children(chip)
@@ -705,25 +705,7 @@ impl Locus {
             .children(tools)
             .child(div().flex_none().w(px(1.)).h(px(16.)).mx(px(2.)).bg(t.ln2))
             .children(self.window_button(tab, cx))
-            .when(!self.page_window, |h| {
-                h.child(
-                    btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
-                        .selected(self.right_panel.is_some())
-                        .tooltip(keymap::with_key(
-                            t!("shell.right_panel"),
-                            Shortcut::ToggleSchema,
-                            cx,
-                        ))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let p = if this.right_panel.is_some() {
-                                None
-                            } else {
-                                Some(RightPanel::Schema)
-                            };
-                            this.set_right_panel(p, cx);
-                        })),
-                )
-            })
+            .children(self.end_toggle(cx))
             .context_menu(menu)
     }
 }

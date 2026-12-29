@@ -25,9 +25,10 @@ impl Locus {
         let id = c.id.clone();
         let id_q = c.id.clone();
         let place = format!("{} · {}", self.engine_name(c), c.subtitle());
+        // The name first: the row may have to cut it short.
         let tooltip = match tls_warning(c.tls, c.kind) {
-            Some(w) => format!("{place}\n{state_label}\n{w}"),
-            None => format!("{place}\n{state_label}"),
+            Some(w) => format!("{}\n{place}\n{state_label}\n{w}", c.name),
+            None => format!("{}\n{place}\n{state_label}", c.name),
         };
         let me = cx.entity().downgrade();
         let menu = self.conn_menu(c.id.clone(), me.clone(), cx);
@@ -35,6 +36,8 @@ impl Locus {
         h_flex()
             .id(("conn", i))
             .group(group.clone())
+            // Past its height the list scrolls; the rows must not be squeezed to fit.
+            .flex_none()
             .h(px(H_ROW))
             .mx(px(S4))
             .mb(px(S1))

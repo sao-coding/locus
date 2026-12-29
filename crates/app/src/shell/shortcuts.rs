@@ -33,6 +33,8 @@ pub(crate) enum Shortcut {
     PrevSpace,
     ToggleSidebar,
     IconSidebar,
+    /// Palette: the tabs and the side panel change places.
+    SwapSides,
     SplitRight,
     SplitLeft,
     SplitUp,
@@ -247,6 +249,7 @@ impl Locus {
                 };
                 self.set_sidebar_mode(m, cx);
             }
+            Shortcut::SwapSides => crate::settings::update(cx, |s| s.tabs_right = !s.tabs_right),
             Shortcut::SplitRight => self.split(None, SplitAxis::Row, false, window, cx),
             Shortcut::SplitDown => self.split(None, SplitAxis::Column, false, window, cx),
             Shortcut::SplitLeft => self.split(None, SplitAxis::Row, true, window, cx),
@@ -325,7 +328,7 @@ impl Shortcut {
             | Export | ImportData | OpenSaved | History => "set.k_files",
             Palette | Settings | SplitRight | SplitLeft | SplitUp | SplitDown | ClosePane
             | NextPane | PrevPane | ToggleZoom | NewSplit | Unsplit | ToggleSidebar
-            | IconSidebar | ToggleSchema | OpenDiagram => "set.k_view",
+            | IconSidebar | SwapSides | ToggleSchema | OpenDiagram => "set.k_view",
             Space(_) | NextSpace | PrevSpace | FindSpace | BindFolder | UnbindFolder
             | ImportDbeaver | LockAllProd | RenameObject => "set.k_spaces",
             ToggleGit | GitCommit | GitPull | GitPush | GitFetch | GitSwitchBranch | GitRefresh => {

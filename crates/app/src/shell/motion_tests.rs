@@ -336,3 +336,38 @@ fn a_folded_row_of_the_form_opens_by_height(cx: &mut TestAppContext) {
     app.click("conn-fold-look");
     assert!(panel(&mut app).is_none() && !closing(&mut app), "at once");
 }
+
+#[gpui_kit::test]
+fn swapped_areas_slide_out_through_their_own_edges(cx: &mut TestAppContext) {
+    let mut app = Harness::open(cx);
+    app.cx
+        .update(|cx| crate::settings::update(cx, |s| s.tabs_right = true));
+    // Saving a setting reads "reduce motion" from the settings and the system again.
+    app.cx
+        .update(|cx| crate::ui::theme::set_reduce_motion(false, cx));
+    app.act(|l, _, cx| l.set_right_panel(Some(super::RightPanel::Schema), cx));
+    app.settle();
+    let left = |b: Bounds<Pixels>| f32::from(b.left());
+
+    // The panel on the left: it leaves through the window's edge, the card following.
+    let (panel, card) = (app.bounds("right-panel"), app.bounds("card-header"));
+    app.click("panel-toggle");
+    assert_eq!(app.bounds("right-panel"), panel, "no step aside first");
+    assert_eq!(app.bounds("card-header"), card, "no step aside first");
+    app.tick(60);
+    let (mid, mid_card) = (app.bounds("right-panel"), app.bounds("card-header"));
+    assert_eq!(mid.size.width, panel.size.width, "not squeezed");
+    between(left(mid), -f32::from(panel.size.width), 0., "the panel");
+    assert!(left(mid_card) < left(card));
+    assert!(mid.right() <= mid_card.left(), "never under the card");
+    app.assert_still("the left area closed");
+
+    // The tabs inside the card: they leave to the right, under the card's edge.
+    let area = app.bounds("right-area");
+    app.click("toggle-sidebar");
+    app.tick(60);
+    let mid = app.bounds("right-area");
+    assert_eq!(mid.size.width, area.size.width, "not squeezed");
+    between(left(mid), left(area), f32::from(area.right()), "the tabs");
+    app.assert_still("the right area closed");
+}

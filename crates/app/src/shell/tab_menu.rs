@@ -192,7 +192,13 @@ impl Locus {
             .collect()
     }
 
-    fn run_tab_cmd(&mut self, id: &str, cmd: &Cmd, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn run_tab_cmd(
+        &mut self,
+        id: &str,
+        cmd: &Cmd,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match cmd {
             Cmd::Close(scope) => {
                 let order = self.close_order(cx);

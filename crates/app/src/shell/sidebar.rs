@@ -1,13 +1,14 @@
 //! Sidebar frame (v3): Connections section, pinned tiles, New query,
 //! Tabs section with search, footer with Space dots; icon mode.
 use super::*;
+use crate::shell::sides::Side;
 use crate::shell::tab_groups::conn_row;
 use crate::shell::tab_motion::{Item, Nest, TabList};
 use crate::ui::{input, motion};
 use locus_core::connection::store::Env;
 
 /// Tallest the connection list gets before it scrolls.
-const CONNS_MAX_H: f32 = 200.0;
+const CONNS_MAX_H: f32 = 6.5 * (scale::H_ROW + scale::S1);
 
 impl Locus {
     pub(crate) fn render_sidebar(&self, mode: SidebarMode, cx: &mut Context<Self>) -> AnyElement {
@@ -39,7 +40,7 @@ impl Locus {
                     .my(px(scale::S4)),
             )
             .children(pins)
-            .child(new_query)
+            .child(new_query.test_support())
             .child(tabs_head)
             .child(self.sidebar_tab_search(cx))
             .child(list);
@@ -47,11 +48,12 @@ impl Locus {
         v_flex()
             .id("sidebar")
             .flex_none()
-            .w(px(self.sidebar_width))
+            .w(px(self.tabs_width(mode, cx)))
             .h_full()
             .text_size(scale::text_rem(scale::TX_BASE))
-            .child(self.animate_content(body))
+            .child(self.animate_content(body, cx))
             .child(self.render_sidebar_footer(cx))
+            .test_support()
             .into_any_element()
     }
 
@@ -197,7 +199,10 @@ impl Locus {
             )
             .child(div().flex_1())
             .child(add_conn);
-        let mut conns = v_flex().id("conn-list").flex_none().overflow_y_scroll();
+        let mut conns = v_flex()
+            .id("conn-list")
+            .overflow_y_scroll()
+            .track_scroll(&self.conn_scroll);
         if members.is_empty() {
             conns = conns.child(
                 h_flex()
@@ -210,7 +215,12 @@ impl Locus {
                     .text_color(t.tx3)
                     .cursor_pointer()
                     .hover(|st| st.bg(t.hv))
-                    .child(t!("shell.no_conns").into_owned())
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(t!("shell.no_conns").into_owned()),
+                    )
                     .on_click(cx.listener(|this, _, window, cx| this.open_form(None, window, cx))),
             );
         }
@@ -220,9 +230,14 @@ impl Locus {
         // Opens and shuts by about the height of its rows; fully open has only the limit, and
         // fully shut draws nothing.
         let rows = (members.len().max(1) as f32 * scale::H_ROW).min(CONNS_MAX_H);
+        let scroll = self.conn_scroll.clone();
         let conns = motion::eased("conns-open", self.conns_open, motion::NORMAL, move |v| {
             let max = if v < 1.0 { rows * v } else { CONNS_MAX_H };
-            div().children((v > 0.0).then(|| conns.max_h(px(max)).opacity(v)))
+            div()
+                .flex_none()
+                .relative()
+                .children((v > 0.0).then(|| conns.max_h(px(max)).opacity(v)))
+                .vertical_scrollbar(&scroll)
         });
         (conn_head, conns)
     }
@@ -233,7 +248,7 @@ impl Locus {
         let s = self.space();
         let col = s.accent(cx);
         let focused = s.focused_tab_id();
-        let tile_w = ((self.sidebar_width - 28.0) / 2.0).max(60.0);
+        let tile_w = ((self.tabs_width(SidebarMode::Full, cx) - 28.0) / 2.0).max(60.0);
         let mut pins = h_flex()
             .flex_none()
             .flex_wrap()
@@ -257,6 +272,7 @@ impl Locus {
             pins = pins.child(
                 h_flex()
                     .id(("pin", i))
+                    .test_support()
                     .w(px(tile_w))
                     .h(px(scale::H_ROW))
                     .px(px(scale::S4))
@@ -306,7 +322,13 @@ impl Locus {
             .cursor_pointer()
             .hover(|st| st.bg(t.on))
             .child(crate::shell::icons::icon("plus").size(px(14.)))
-            .child(div().flex_1().child(t!("shell.new_query").into_owned()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(t!("shell.new_query").into_owned()),
+            )
             .children(keymap::menu_key(Shortcut::NewTab, cx).map(|k| kbd(k.replace('+', " "), cx)))
             .on_click(cx.listener(|this, _, window, cx| this.new_tab(window, cx)))
     }
@@ -437,9 +459,12 @@ impl Locus {
                         cx.listener(|this, _, window, cx| this.toggle_tab_search(window, cx)),
                     ),
             );
-        // Fade the bottom of the list into the window background. Over glass that would paint
-        // a solid band.
-        let fade = window_at(look, 0.95, cx);
+        // Fade the bottom of the list into what it stands on. Over glass that would paint a
+        // solid band.
+        let fade = match Self::tabs_side(cx) {
+            Side::Left => window_at(look, 0.95, cx),
+            Side::Right => crate::shell::style::panel_bg(look, cx),
+        };
         let mut fade0 = fade;
         fade0.a = 0.0;
         let list = div()
@@ -586,8 +611,9 @@ impl Locus {
             .items_center()
             .border_t_1()
             .border_color(t.ln)
-            // Mirrors the 24 px `+` on the right so the dots sit at the true centre.
-            .child(div().flex_none().w(px(scale::H_COMPACT)))
+            // Mirrors the 24 px `+` on the right so the dots sit at the true centre; it gives
+            // way where the narrowest area has no room for both.
+            .child(div().min_w_0().w(px(scale::H_COMPACT)))
             .child(
                 div()
                     .flex_1()
@@ -623,6 +649,8 @@ impl Locus {
             col = col.child(
                 div()
                     .id(("conn-icon", i))
+                    // The column scrolls; many connections must not be squeezed into it.
+                    .flex_none()
                     .size(px(scale::H_ROW))
                     .rounded(px(scale::R_CONTROL))
                     .flex()
@@ -634,7 +662,8 @@ impl Locus {
                     .child(self.conn_badge(c, cx))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.use_connection(id.clone(), window, cx)
-                    })),
+                    }))
+                    .test_support(),
             );
         }
         col = col.child(
@@ -667,10 +696,11 @@ impl Locus {
         v_flex()
             .id("sidebar")
             .flex_none()
-            .w(px(56.))
+            .w(px(self.tabs_width(SidebarMode::Icons, cx)))
             .h_full()
-            .child(self.animate_content(col))
+            .child(self.animate_content(col, cx))
             .child(self.render_sidebar_footer(cx))
+            .test_support()
             .into_any_element()
     }
 

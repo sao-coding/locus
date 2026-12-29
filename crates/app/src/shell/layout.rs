@@ -386,8 +386,14 @@ impl Locus {
             page: self.is_page(tab_id, cx),
             grab: Default::default(),
         };
+        // The title and the connection may both be cut short.
+        let full = match &conn {
+            Some(c) => format!("{title}\n{}", c.name),
+            None => title.clone(),
+        };
         h_flex()
             .id(("pane-head", ix))
+            .tooltip(tip(full))
             .group(SharedString::from(format!("pane-head-{ix}")))
             .cursor_grab()
             .on_drag(drag, TabDrag::ghost)
@@ -419,14 +425,33 @@ impl Locus {
                     .child(title),
             )
             .children(conn.as_ref().map(|c| {
-                div()
+                // With no room for a few letters the name wraps out of sight, after an empty
+                // first item, instead of being cut down to a lone dot of its ellipsis.
+                h_flex()
+                    .flex_wrap()
+                    .items_start()
+                    .overflow_hidden()
+                    .h(px(scale::S7))
                     .min_w_0()
                     .flex_shrink(4.)
                     .max_w(px(120.))
-                    .truncate()
-                    .text_size(scale::text_rem(scale::TX_XS))
-                    .text_color(t.tx4)
-                    .child(c.name.clone())
+                    .child(div().w_0().h(px(scale::S7)))
+                    .child(
+                        h_flex()
+                            .h(px(scale::S7))
+                            .min_w(px(scale::S8))
+                            .max_w_full()
+                            .child(
+                                div()
+                                    .id(("pane-conn", ix))
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(scale::text_rem(scale::TX_XS))
+                                    .text_color(t.tx4)
+                                    .child(c.name.clone())
+                                    .test_support(),
+                            ),
+                    )
             }))
             .child(div().flex_1())
             .child(
@@ -471,6 +496,7 @@ impl Locus {
                             })),
                     ),
             )
+            .test_support()
             .context_menu(self.tab_context_menu(tab_id, me, cx))
             .into_any_element()
     }

@@ -413,6 +413,7 @@ actions:
   prev_pane: 上一個窗格
   toggle_sidebar: 顯示或隱藏側邊欄
   icon_sidebar: 側邊欄只顯示圖示
+  swap_sides: "左右對調"
   view_tabs: "側邊欄：連線與分頁"
   view_objects: "側邊欄：資料庫物件"
   view_history: "側邊欄：查詢紀錄"
@@ -517,7 +518,7 @@ shell:
   search: 搜尋…
   search_tip: 搜尋與指令
   toggle_sidebar: 顯示 / 收合側欄
-  no_conns: 此 Space 沒有連線 — 新增…
+  no_conns: "沒有連線，按此新增…"
   new_query: 新增查詢
   new_query_here: 在此連線新增查詢
   conn_options: 連線選項
@@ -543,6 +544,8 @@ shell:
   run_all: 執行全部 / 選取
   save: 儲存查詢
   right_panel: 右側面板
+  toggle_tabs: "顯示或隱藏分頁"
+  side_panel: "側面板"
   rail_schema: Schema
   rail_history: 查詢紀錄
   settings: 設定
@@ -903,6 +906,11 @@ set:
   g_sources: "資料來源與工具"
   s_tabs: "分頁"
   s_window: "側邊欄與標題列"
+  s_layout: "版面配置"
+  sides: "左右位置"
+  d_sides: "哪一側放連線和分頁，哪一側放 Schema 和 Git 面板。"
+  tabs_left: "分頁在左，Schema 在右"
+  tabs_right: "Schema 在左，分頁在右"
   s_motion: "動態效果"
   s_grid: "結果表格"
   s_format: "格式化 SQL"

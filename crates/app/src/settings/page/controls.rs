@@ -77,6 +77,23 @@ impl SettingsPage {
                 s.editor_ligatures = Some(on)
             }),
             Ctl::Motion => Self::on_off("motion", !s.reduce_motion, |s, on| s.reduce_motion = !on),
+            Ctl::TabsSide => {
+                let right = s.tabs_right;
+                vec![
+                    c!(
+                        "side-left".into(),
+                        t!("set.tabs_left").into_owned(),
+                        !right,
+                        |s: &mut Settings| s.tabs_right = false
+                    ),
+                    c!(
+                        "side-right".into(),
+                        t!("set.tabs_right").into_owned(),
+                        right,
+                        |s: &mut Settings| s.tabs_right = true
+                    ),
+                ]
+            }
             Ctl::NewTabPos => {
                 let top = s.new_tabs_on_top();
                 vec![

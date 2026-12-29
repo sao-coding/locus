@@ -413,6 +413,7 @@ actions:
   prev_pane: 前のペイン
   toggle_sidebar: サイドバーを表示または非表示
   icon_sidebar: サイドバーをアイコン表示
+  swap_sides: "左右を入れ替える"
   view_tabs: "サイドバー：接続とタブ"
   view_objects: "サイドバー：データベースオブジェクト"
   view_history: "サイドバー：クエリ履歴"
@@ -517,7 +518,7 @@ shell:
   search: 検索…
   search_tip: 検索とコマンド
   toggle_sidebar: サイドバーの表示 / 非表示
-  no_conns: このスペースに接続がありません — 追加…
+  no_conns: "接続なし：追加…"
   new_query: 新しいクエリ
   new_query_here: この接続で新しいクエリ
   conn_options: 接続のオプション
@@ -543,6 +544,8 @@ shell:
   run_all: すべて / 選択範囲を実行
   save: クエリを保存
   right_panel: 右パネル
+  toggle_tabs: "タブを表示または非表示"
+  side_panel: "サイドパネル"
   rail_schema: スキーマ
   rail_history: 履歴
   settings: 設定
@@ -903,6 +906,11 @@ set:
   g_sources: "データソースとツール"
   s_tabs: "タブ"
   s_window: "サイドバーとタイトルバー"
+  s_layout: "レイアウト"
+  sides: "左右の配置"
+  d_sides: "接続とタブをどちら側に置くか、Schema と Git のパネルをどちら側に置くかを選びます。"
+  tabs_left: "左にタブ、右にスキーマ"
+  tabs_right: "左にスキーマ、右にタブ"
   s_motion: "動き"
   s_grid: "結果グリッド"
   s_format: "SQL の整形"

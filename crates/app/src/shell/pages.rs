@@ -390,7 +390,7 @@ impl Locus {
         };
         crate::shell::header::header_bar()
             .border_color(t.ln)
-            .children(self.sidebar_toggle(cx))
+            .children(self.start_toggle(cx))
             .child(kind_icon(kind).size(px(14.)).text_color(t.tx2))
             .child(
                 div()
@@ -419,6 +419,7 @@ impl Locus {
                     .then(|| self.window_button(&self.active_tab(cx), cx))
                     .flatten(),
             )
+            .children(self.page_end_toggle(cx))
             .test_support()
             .into_any_element()
     }

@@ -10,6 +10,9 @@ use gpui_kit::{
     ParentElement as _, Render, SharedString, Styled as _, WeakEntity, Window, div, px,
 };
 
+/// The widest a tooltip's text gets before it wraps.
+const W_TIP: f32 = 420.0;
+
 /// The menus made so far that still exist; see [`watch_menus`].
 #[derive(Default)]
 struct Menus {
@@ -77,7 +80,14 @@ pub fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static 
 /// surface.
 fn tooltip(text: SharedString) -> Tooltip {
     let lines = text.contains('\n');
-    let tip = Tooltip::new(text);
+    // Bounded, so that a long name or path wraps instead of running out of the window.
+    let tip = Tooltip::element(move |_, _| {
+        div()
+            .id("tip-text")
+            .max_w(px(W_TIP))
+            .child(text.clone())
+            .test_support()
+    });
     if lines {
         tip.rounded(px(R_SURFACE))
     } else {

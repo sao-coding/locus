@@ -5,7 +5,7 @@ use crate::shell::ui_inspect::{
     assert_clean, assert_left_aligned, assert_right_aligned, bounds, dump_to_file,
 };
 use crate::shell::ui_tests::{frame, in_window, locus, open, sqlite};
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use locus_core::connection::db::{
     Catalog, CatalogFuture, DbError, Driver, ErrorKind, ForeignKey, ObjectPage, Outcome,
@@ -874,4 +874,37 @@ fn new_object_opens_a_draft_that_is_not_run(cx: &mut TestAppContext) {
         );
         assert!(!t.has_run);
     });
+}
+
+/// The tree cuts long names short, so each row's tooltip has the whole one.
+#[gpui_kit::test]
+fn a_tree_row_names_itself_in_its_tooltip(cx: &mut TestAppContext) {
+    let server = server();
+    let long = "customer_order_line_item_price_adjustment_history_archive_2026";
+    server.lock().unwrap().objects = vec![entry(DbObjectKind::Table, long, None)];
+    let f = fixture(cx, 240., DbKind::Postgres, server);
+    f.browse(cx, &[DbObjectKind::Table]);
+    for label in ["main", "app", long] {
+        let ix = f.ix(cx, label);
+        // Away first, so that the next row's tooltip starts over.
+        in_window(cx, f.h, |w, cx| {
+            w.pointer_move(gpui_kit::point(px(230.), px(590.)), None, cx)
+        });
+        frame(cx, f.h);
+        in_window(cx, f.h, |w, cx| {
+            let row = w.find(("obj", ix)).bounds();
+            w.pointer_move(
+                gpui_kit::point(row.left() + px(60.), row.center().y),
+                None,
+                cx,
+            )
+        });
+        frame(cx, f.h);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(600));
+        frame(cx, f.h);
+        in_window(cx, f.h, |w, _| {
+            assert!(w.try_find("tip-text").is_some(), "{label}: no tooltip")
+        });
+    }
 }

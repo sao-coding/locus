@@ -1,20 +1,12 @@
 //! Shell motion: the side areas slide open and shut, their content slides or fades.
 use super::*;
+use crate::shell::sides::Side;
 use crate::ui::motion;
 
 /// Space switches: short, ease-out, and finished animations cost nothing.
 pub(crate) const SIDEBAR_ANIM: Duration = motion::NORMAL;
 
 impl Locus {
-    /// Width of the sidebar in `mode` when it is fully open.
-    pub(crate) fn sidebar_px(&self, mode: SidebarMode) -> f32 {
-        match mode {
-            SidebarMode::Full => self.sidebar_width,
-            SidebarMode::Icons => 56.0,
-            SidebarMode::Hidden => 0.0,
-        }
-    }
-
     /// Restarts the content animation: `dir` slides it (+1 from the right, -1 from the left),
     /// 0 fades it.
     pub(crate) fn bump_anim(&mut self, dir: f32) {
@@ -34,8 +26,8 @@ impl Locus {
 
     /// Space switch: the content slides in from the side of the new dot; a
     /// view switch or mode change fades it.
-    pub(crate) fn animate_content(&self, el: Stateful<Div>) -> AnyElement {
-        if self.reduce_motion || self.anim_seq == 0 || self.resizing_sidebar {
+    pub(crate) fn animate_content(&self, el: Stateful<Div>, cx: &App) -> AnyElement {
+        if self.reduce_motion || self.anim_seq == 0 || self.resizing == Some(Self::tabs_side(cx)) {
             return el.into_any_element();
         }
         let dir = self.slide_dir;
@@ -63,8 +55,8 @@ impl Locus {
         motion::appear(id, 0.0, work, cx)
     }
 
-    /// The sidebar, sliding to its new width when the mode changes: a hidden one leaves
-    /// through the left edge and stays drawn until it is gone.
+    /// The tabs' area, sliding to its new width when the mode changes: a hidden one leaves
+    /// through its own edge and stays drawn until it is gone.
     pub(crate) fn sliding_sidebar(
         &mut self,
         window: &mut Window,
@@ -73,45 +65,64 @@ impl Locus {
         if self.sidebar != SidebarMode::Hidden {
             self.sidebar_shown = self.sidebar;
         }
+        let side = Self::tabs_side(cx);
         // A dragged edge follows the pointer.
-        let time = if self.resizing_sidebar {
+        let time = if self.resizing == Some(side) {
             Duration::ZERO
         } else {
             motion::NORMAL
         };
-        let target = self.sidebar_px(self.sidebar);
-        let now = motion::glide("sidebar-width", target, time, window, cx);
+        let target = self.sidebar_px(self.sidebar, cx);
+        // One memory for each side: after a swap the areas are simply at their widths.
+        let id = match side {
+            Side::Left => "sidebar-width",
+            Side::Right => "sidebar-width-right",
+        };
+        let now = motion::glide(id, target, time, window, cx);
         if now < 0.5 && target == 0.0 {
             return None;
         }
-        let sidebar = self.render_sidebar(self.sidebar_shown, cx);
-        let full = self.sidebar_px(self.sidebar_shown);
-        Some(slide(sidebar, full, now, true))
+        let full = self.sidebar_px(self.sidebar_shown, cx);
+        let mut sidebar = self.render_sidebar(self.sidebar_shown, cx);
+        if side == Side::Right {
+            sidebar = self
+                .right_area("right-area", full, cx)
+                .child(sidebar)
+                .test_support()
+                .into_any_element();
+        }
+        Some(slide(sidebar, full, now, side == Side::Left))
     }
 
-    /// The right panel; it leaves towards the rail, like the sidebar.
+    /// The side panel's area, which slides like the tabs'.
     pub(crate) fn sliding_right_panel(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        let side = Self::panel_side(cx);
+        let full = self.panel_width(cx);
         let target = if self.right_panel.is_some() {
             self.right_shown = self.right_panel;
-            self.right_width
+            full
         } else {
             0.0
         };
-        let time = if self.resizing_right {
+        let time = if self.resizing == Some(side) {
             Duration::ZERO
         } else {
             motion::NORMAL
         };
-        let now = motion::glide("right-panel-width", target, time, window, cx);
+        let id = match side {
+            Side::Right => "right-panel-width",
+            Side::Left => "right-panel-width-left",
+        };
+        let now = motion::glide(id, target, time, window, cx);
         if now < 0.5 && target == 0.0 {
             return None;
         }
         let panel = self.render_right_panel(self.right_shown?, cx)?;
-        Some(slide(panel, self.right_width, now, false))
+        Some(slide(panel, full, now, side == Side::Left))
     }
 }
 

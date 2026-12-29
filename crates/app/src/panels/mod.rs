@@ -6,6 +6,7 @@
 //!    `spaces.json`, an unknown name loads as `RightPanel::Unknown`),
 //! 2. add a `PanelSpec` to `PANELS` (rail button and title),
 //! 3. add its content to `Locus::panel_content`.
+use crate::shell::sides::Side;
 use crate::shell::{scale, *};
 use crate::ui::input;
 
@@ -52,7 +53,7 @@ struct PanelContent {
 }
 
 impl Locus {
-    /// The right panel `panel` (W_RIGHT_PANEL), or `None` when this build lacks it.
+    /// The side panel `panel` in its area, or `None` when this build lacks it.
     pub(crate) fn render_right_panel(
         &self,
         panel: RightPanel,
@@ -61,6 +62,11 @@ impl Locus {
         let spec = PANELS.iter().find(|s| s.panel == panel)?;
         let content = self.panel_content(spec.panel, cx)?;
         let t = crate::shell::theme::tokens(cx);
+        let width = self.panel_width(cx);
+        let left = Self::panel_side(cx) == Side::Left;
+        // On the left the lit button above says which panel this is: a title row only for a
+        // panel with more buttons than fit beside its search.
+        let titled = !left || !content.actions.is_empty();
         let header = h_flex()
             .flex_none()
             .h(px(scale::H_TAB))
@@ -73,36 +79,21 @@ impl Locus {
             .text_color(t.tx3)
             .child(div().flex_1().child(t!(spec.title).to_uppercase()))
             .children(content.actions);
-        Some(
+        // On the left it stands on the window as the tabs do, under the rail's buttons;
+        // on the right it is a surface of the card, beside the rail.
+        let frame = if left {
             v_flex()
                 .id("right-panel")
-                .bg(crate::shell::style::panel_bg(self.space().look(), cx))
                 .flex_none()
-                .relative()
-                .w(px(self.right_width))
+                .w(px(width))
                 .h_full()
-                .border_l_1()
-                .border_color(t.ln)
-                .child(
-                    div()
-                        .id("right-edge")
-                        .absolute()
-                        .left(px(-3.))
-                        .top_0()
-                        .bottom_0()
-                        .w(px(6.))
-                        .cursor(CursorStyle::ResizeLeftRight)
-                        .hover(|s| s.bg(t.ln2))
-                        .when(self.resizing_right, |d| d.bg(t.ln2))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                this.resizing_right = true;
-                                cx.notify();
-                            }),
-                        ),
-                )
-                .child(header)
+                .child(self.render_rail_row(cx))
+        } else {
+            self.right_area("right-panel", width, cx)
+        };
+        Some(
+            frame
+                .when(titled, |d| d.child(header))
                 .children(content.rows)
                 .test_support()
                 .into_any_element(),
@@ -134,11 +125,25 @@ impl Locus {
             .tooltip(t!("objects.refresh").into_owned())
             .on_click(cx.listener(|this, _, _, cx| this.objects.update(cx, |o, cx| o.refresh(cx))))
             .into_any_element();
-        let search = div()
+        // Without a title row, refresh stands beside the search. There the field starts
+        // where the tree's rows do.
+        let (actions, beside, inset) = match Self::panel_side(cx) {
+            Side::Left => (Vec::new(), Some(refresh), scale::S4),
+            Side::Right => (vec![refresh], None, scale::S5),
+        };
+        let search = h_flex()
             .flex_none()
-            .px(px(scale::S5))
+            .px(px(inset))
             .pb(px(scale::S4))
-            .child(input::search(&self.schema_search))
+            .gap(px(scale::S2))
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(input::search(&self.schema_search)),
+            )
+            .children(beside)
             .into_any_element();
         let tree = div()
             .flex_1()
@@ -148,7 +153,7 @@ impl Locus {
             .child(self.objects.clone())
             .into_any_element();
         PanelContent {
-            actions: vec![refresh],
+            actions,
             rows: vec![search, tree],
         }
     }

@@ -362,7 +362,8 @@ impl Locus {
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD),
             )
-            .tooltip(t!("space.menu").to_string())
+            // The name too: a long one is cut short in the chip.
+            .tooltip(format!("{}\n{}", self.space().name, t!("space.menu")))
             .dropdown_menu(move |mut menu, _, cx| {
                 use crate::ui::menu::Lead;
                 let t = crate::shell::theme::tokens(cx);
@@ -419,34 +420,6 @@ impl Locus {
             .overflow_hidden()
             .occlude()
             .child(button)
-    }
-}
-
-impl Locus {
-    /// Show / hide the sidebar (Ctrl+B). Lives in each page header and stays put, so the
-    /// same button that hides the sidebar brings it back.
-    pub(crate) fn sidebar_toggle(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.page_window {
-            // A page window has no sidebar to bring back.
-            return None;
-        }
-        let on = self.sidebar != SidebarMode::Hidden;
-        let button = btn::icon("toggle-sidebar", crate::shell::icons::icon("sidebar"))
-            .selected(on)
-            .tooltip(keymap::with_key(
-                t!("shell.toggle_sidebar"),
-                Shortcut::ToggleSidebar,
-                cx,
-            ))
-            .on_click(cx.listener(|this, _, _, cx| {
-                let m = if this.sidebar == SidebarMode::Hidden {
-                    SidebarMode::Full
-                } else {
-                    SidebarMode::Hidden
-                };
-                this.set_sidebar_mode(m, cx);
-            }));
-        Some(button.into_any_element())
     }
 }
 
