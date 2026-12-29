@@ -491,7 +491,6 @@ fn header_controls_share_one_28_px_row(cx: &mut TestAppContext) {
     in_window(cx, h, |window, _| {
         let ids = [
             "conn-picker",
-            "crumb-db",
             "mode-chip",
             "tx-mode",
             "conn-state",
@@ -519,7 +518,6 @@ fn header_labels_share_one_baseline_with_cjk_metrics() {
             let chip = t!("prod.chip_ro").into_owned();
             let labels = [
                 ("示範 · blog", scale::TX_BASE, false),
-                ("demo.db", scale::TX_BASE, false),
                 ("SELECT 1;", scale::TX_BASE, false),
                 (chip.as_str(), scale::TX_SM, false),
                 (t!("txn.mode_auto").as_ref(), scale::TX_BASE, false),
@@ -620,32 +618,94 @@ fn tab_title_keeps_no_slot_for_the_unsaved_dot(cx: &mut TestAppContext) {
     assert_close(modified - saved, px(7. + scale::S3), "dot slot");
 }
 
+/// The database is a setting of the connection: no picker of its own, and the
+/// connection menu ends with "Edit connection" for the current one.
 #[gpui_kit::test]
-fn database_picker_drops_its_label_without_leaving_a_gap(cx: &mut TestAppContext) {
-    let (h, _) = prod_header(cx, 1500.);
-    let (wide, label) = in_window(cx, h, |w, _| {
-        let label = text_named(w, "demo.db");
-        assert_eq!(label.len(), 1, "the database name shows when there is room");
-        (
-            w.find("crumb-db").bounds().size.width,
-            label[0].bounds().size.width,
-        )
-    });
-    // Below HEAD_TIGHT_W: icon and caret only.
-    cx.simulate_window_resize(h, size(px(1000.), px(800.)));
-    frame(cx, h);
-    frame(cx, h);
-    let tight = in_window(cx, h, |w, _| {
-        assert!(
-            text_named(w, "demo.db").is_empty(),
-            "no database name when tight"
+fn connection_menu_ends_with_editing_the_current_connection(cx: &mut TestAppContext) {
+    for active in [Some("p1"), None] {
+        let (h, l) = locus(
+            cx,
+            1300.,
+            vec![
+                sqlite("p1", "blog", Env::Prod),
+                sqlite("d1", "demo", Env::Dev),
+            ],
+            &["p1", "d1"],
+            active,
         );
-        let b = w.find("crumb-db").bounds();
-        assert_close(b.size.height, px(scale::H_CONTROL), "tight height");
-        b.size.width
-    });
-    // Exactly the label and its 6 px default button gap went away: no empty slot is kept.
-    assert_within(wide - tight, label + px(scale::S3), 1.0, "removed width");
+        in_window(cx, h, |w, cx| {
+            assert!(w.try_find("crumb-db").is_none(), "no database button");
+            w.click("conn-picker", cx);
+        });
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+        let edit = t!("sidebar.edit").into_owned();
+        in_window(cx, h, |w, _| {
+            let rows = text_named(w, &edit).len();
+            assert_eq!(rows, usize::from(active.is_some()), "active: {active:?}");
+            crate::shell::ui_inspect::assert_clean(w, "connection menu");
+        });
+        if active.is_some() {
+            // Up from nothing is the last row.
+            cx.simulate_keystrokes(h, "up enter");
+            frame(cx, h);
+            assert!(
+                cx.update(|cx| l
+                    .read(cx)
+                    .form
+                    .as_ref()
+                    .is_some_and(|f| f.read(cx).is_edit())),
+                "the connection form opens to edit"
+            );
+        }
+    }
+}
+
+/// Without the database button the breadcrumb is the connection picker and the tab
+/// title: the picker keeps its whole size and the name in it at every window width.
+#[gpui_kit::test]
+fn connection_picker_is_never_squeezed(cx: &mut TestAppContext) {
+    for env in [Env::Dev, Env::Prod] {
+        for active in [Some("c1"), None] {
+            for width in [800., 1000., 1300., 1600.] {
+                let case = format!("{env:?} {active:?} {width}");
+                // A name too long for a narrow header.
+                let long = "orders production replica";
+                let (h, _) = locus(cx, width, vec![sqlite("c1", long, env)], &["c1"], active);
+                for _ in 0..3 {
+                    frame(cx, h);
+                }
+                in_window(cx, h, |w, _| {
+                    let name = match active {
+                        Some(_) => long.to_string(),
+                        None => t!("toolbar.pick_connection").into_owned(),
+                    };
+                    let picker = w.find("conn-picker").bounds();
+                    assert!(picker.size.width >= px(112.), "{case}: {picker:?}");
+                    let label = text_named(w, &name)
+                        .into_iter()
+                        .map(|t| t.bounds())
+                        .find(|b| picker.contains(&b.center()))
+                        .unwrap_or_else(|| panic!("{case}: no name in the picker"));
+                    assert!(
+                        label.right() < picker.right() && label.left() > picker.left(),
+                        "{case}: {label:?} in {picker:?}"
+                    );
+                    // Whole: the header's gap stays between it and what follows.
+                    let next = match active {
+                        Some(_) => w.find("mode-chip").bounds(),
+                        None => w.find("run-split").bounds(),
+                    };
+                    assert!(
+                        next.left() - picker.right() >= px(scale::S5 - 0.5),
+                        "{case}: clipped, {picker:?} before {next:?}"
+                    );
+                    crate::shell::ui_inspect::assert_clean(w, &case);
+                });
+            }
+        }
+    }
 }
 
 #[gpui_kit::test]
