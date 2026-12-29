@@ -693,8 +693,9 @@ mod tests {
                     let l = f32::from(label.left() - tab.left());
                     let r = f32::from(tab.right() - n.right()) - 4.;
                     assert!(near(l, r, 1.5) && l + 0.5 >= 10., "left {l} right {r}");
-                    // The sweep holds the exact centring; bar text is nudged to its baseline.
-                    assert_v_centers_aligned(&[("tab", tab), ("label", label), ("n", n)], 2.0);
+                    // The sweep holds the exact centring; bar text is nudged to its baseline,
+                    // the wide label up and the small number down.
+                    assert_v_centers_aligned(&[("tab", tab), ("label", label), ("n", n)], 3.0);
                 }
                 tabs
             });

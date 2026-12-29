@@ -5,8 +5,12 @@
 //! with CJK characters ("手動") therefore sits about 2 px off a Latin one, and a
 //! 13 px label off a 14 px one, even when both are centred in the same row.
 //!
+//! Such a line also stands about 1 px low beside an icon: the ascent leaves room above the
+//! capitals.
+//!
 //! [`bar_text`] gives every label the same even line box ([`line_height`]) and moves it by
-//! whole pixels so its baseline lands on the pixel row of a body-size Latin label's. The app's root render
+//! whole pixels so its baseline lands on one shared pixel row: the one that centres the
+//! capitals and digits of a body-size label, as icons are centred. The app's root render
 //! (which has the window) calls [`measure`] each frame to record the metrics;
 //! `bar_text` only reads them, so it works in any render function.
 use crate::scale::{H_BADGE, TX_BASE, TX_MD, TX_MONO, TX_SM, TX_TINY, TX_XS, text_rem};
@@ -68,6 +72,8 @@ fn is_wide(c: char) -> bool {
 #[derive(Default, PartialEq)]
 struct BarMetrics {
     half: HashMap<(u32, bool, Mix), f32>,
+    /// The shared baseline, measured the same way: half the capital height of body text.
+    base: f32,
     /// Window scale factor: glyphs snap to device pixels.
     scale: f32,
 }
@@ -86,6 +92,9 @@ pub fn measure(window: &mut Window, cx: &mut App) {
         (true, crate::theme::ui_mono(cx)),
     ];
     let zoom = zoom(cx);
+    let ts = window.text_system();
+    let ui = ts.resolve_font(&font(families[0].1.clone()));
+    let base = f32::from(ts.cap_height(ui, px(TX_BASE * zoom))) / 2.0;
     let mut m = HashMap::new();
     for (mono, family) in families {
         for size in SIZES {
@@ -102,15 +111,17 @@ pub fn measure(window: &mut Window, cx: &mut App) {
                 let l = window
                     .text_system()
                     .layout_line(s, px(size * zoom), &[run], None);
+                // GPUI's test text system gives the descent below zero, the real ones above.
                 m.insert(
                     (key(size), mono, mix),
-                    f32::from(l.ascent - l.descent) / 2.0,
+                    f32::from(l.ascent - l.descent.abs()) / 2.0,
                 );
             }
         }
     }
     let m = BarMetrics {
         half: m,
+        base,
         scale: window.scale_factor(),
     };
     if cx.try_global::<BarMetrics>() != Some(&m) {
@@ -120,7 +131,12 @@ pub fn measure(window: &mut Window, cx: &mut App) {
 
 /// How far to move a label down so its baseline meets the shared one.
 fn nudge(text: &str, size: f32, mono: bool, cx: &App) -> f32 {
-    let Some(BarMetrics { half: m, scale }) = cx.try_global::<BarMetrics>() else {
+    let Some(BarMetrics {
+        half: m,
+        base,
+        scale,
+    }) = cx.try_global::<BarMetrics>()
+    else {
         return 0.0;
     };
     let size = SIZES
@@ -128,17 +144,16 @@ fn nudge(text: &str, size: f32, mono: bool, cx: &App) -> f32 {
         .copied()
         .min_by(|a, b| (a - size).abs().total_cmp(&(b - size).abs()))
         .unwrap_or(TX_BASE);
-    let base = m.get(&(key(TX_BASE), false, Mix::Latin)).copied();
     let own = m.get(&(key(size), mono, Mix::of(text))).copied();
-    match (base, own) {
+    match own {
         // The box starts on a whole pixel and GPUI rounds the glyph baseline to
         // the nearest device pixel, so compare the rounded baselines: a
         // fractional nudge would be rounded away by layout.
-        (Some(b), Some(o)) => {
+        Some(o) => {
             let s = *scale;
             let mid = f32::from(line_height(cx)) / 2.0;
             let snap = |half: f32| ((mid + half) * s - 0.5).ceil();
-            (snap(b) - snap(o)) / s
+            (snap(*base) - snap(o)) / s
         }
         _ => 0.0,
     }

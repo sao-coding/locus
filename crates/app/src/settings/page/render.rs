@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell::bar_text;
 use crate::ui::input;
 use crate::ui::menu::{DropdownMenu as _, new as menu_item};
 
@@ -363,18 +364,15 @@ impl SettingsPage {
                             .text_color(t.tx3),
                     )
                     .child(
-                        div()
+                        bar_text(t!(*key).into_owned(), TX_BASE, cx)
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .child(t!(*key).into_owned()),
+                            .truncate(),
                     )
                     .children((changed > 0).then(|| {
-                        div()
+                        bar_text(changed.to_string(), TX_SM, cx)
                             .flex_none()
-                            .text_size(text_rem(TX_SM))
                             .text_color(t.acc_text)
-                            .child(changed.to_string())
                     }))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.show_cat(cat, window, cx);
