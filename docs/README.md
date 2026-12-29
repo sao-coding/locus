@@ -60,6 +60,7 @@ SQLite / Redis drivers, a Go sidecar for Oracle and SQL Server. This is a map of
 | `icons.rs`, `bartext.rs` | App glyphs and their asset source, labels on one shared baseline |
 | `motion.rs` | The transitions everything uses (`progress`, `glide`, `eased`, `appear`); off with "reduce motion" |
 | `btn.rs`, `input.rs`, `toggle.rs`, `seg.rs` | Buttons, text fields and text areas (`field`, `search`, `bare`, `area`), checkbox / radio / switch (drawn on `gpui_kit::base`), segmented control |
+| `capsule.rs` | The capsule look shared by view tabs (`strip`, `tab`, `badge`) and the choice groups of `seg.rs` |
 | `toast.rs`, `tooltip.rs`, `spinner.rs`, `kbd.rs` | Toasts, menu-aware tooltips, spinner, keyboard hint |
 | `menu/` | `popup_menu.rs`, `menu_item.rs`, `context_menu.rs`, `dropdown_menu.rs`: popup / right-click / dropdown menus adapted from gpui-component (Apache-2.0); `rows.rs`: the row helpers every menu builds its rows with |
 

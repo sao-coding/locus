@@ -55,6 +55,8 @@ pub const H_COMPACT: f32 = 24.0;
 pub const H_CONTROL: f32 = 28.0;
 /// Height of a sidebar, nav or history row.
 pub const H_ROW: f32 = 32.0;
+/// Height of a bar of view tabs.
+pub const H_STRIP: f32 = 36.0;
 /// Height of the title bar.
 pub const H_TITLEBAR: f32 = 36.0;
 /// Height of the status and Production bars.

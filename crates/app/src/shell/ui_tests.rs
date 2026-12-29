@@ -318,7 +318,7 @@ fn seg_fill_splits_the_row_into_equal_segments(cx: &mut TestAppContext) {
         // Equal widths whatever the label length (zero flex basis).
         assert_within(b[0].size.width, b[1].size.width, 1.0, "segment 0 vs 1");
         assert_within(b[1].size.width, b[2].size.width, 1.0, "segment 1 vs 2");
-        // Together they fill the 600 px field: 2 px track padding each side, 2 px gaps.
+        // Together they fill the 600 px field: outline and padding (2 px) each side, 2 px gaps.
         let total: f32 = b.iter().map(|b| f32::from(b.size.width)).sum();
         assert!((total - (600. - 4. - 4.)).abs() < 1.0, "total {total}");
         // Side by side, never overlapping.
@@ -364,6 +364,55 @@ fn toolbar_seg_stays_sized_by_its_labels(cx: &mut TestAppContext) {
             assert_close(b[i].right() - label.right(), px(12.), "right padding");
         }
     });
+}
+
+/// The group is 28 px like the controls beside it; its items are 24 px, and picking one
+/// changes no size.
+#[gpui_kit::test]
+fn seg_outline_and_items_keep_their_size(cx: &mut TestAppContext) {
+    for fill in [true, false] {
+        let (h, _) = seg_view(cx, fill);
+        let sizes = |w: &Window| -> Vec<_> {
+            (0..3)
+                .map(|i| w.find(format!("seg-{i}")).bounds())
+                .collect()
+        };
+        let before = in_window(cx, h, |w, _| {
+            let group = w.find("seg-0-group").bounds();
+            assert_eq!(group.size.height, px(28.), "fill {fill}");
+            for b in sizes(w) {
+                assert_eq!(b.size.height, px(24.));
+                assert_eq!(b.top() - group.top(), px(2.));
+            }
+            // The outline hugs a toolbar group, and runs across a filled one.
+            let inset = group.right() - sizes(w)[2].right();
+            assert_close(inset, px(2.), "right inset");
+            assert_eq!(group.size.width == px(600.), fill);
+            sizes(w)
+        });
+        in_window(cx, h, |w, cx| w.click("seg-1", cx));
+        frame(cx, h);
+        in_window(cx, h, |w, _| assert_eq!(sizes(w), before, "fill {fill}"));
+    }
+}
+
+/// Arrows move the choice and the focus to the neighbour, round at the ends.
+#[gpui_kit::test]
+fn seg_arrows_move_the_choice(cx: &mut TestAppContext) {
+    let (h, choice) = seg_view(cx, false);
+    in_window(cx, h, |w, cx| w.focus_next(cx));
+    frame(cx, h);
+    for (key, want) in [
+        ("right", 1),
+        ("right", 2),
+        ("right", 0),
+        ("left", 2),
+        ("left", 1),
+    ] {
+        cx.simulate_keystrokes(h, key);
+        frame(cx, h);
+        assert_eq!(choice.get(), want, "{key}");
+    }
 }
 
 // ---- bar_text: one baseline ----------------------------------------------------

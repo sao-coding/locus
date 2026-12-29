@@ -9,6 +9,7 @@
 mod accent;
 pub mod bartext;
 pub mod btn;
+pub mod capsule;
 mod colors;
 pub mod icons;
 pub mod input;

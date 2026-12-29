@@ -653,35 +653,130 @@ mod tests {
         let mut v: Vec<_> = w
             .elements()
             .iter()
-            .filter(|e| e.path().iter().any(|id| id.to_string().starts_with("rtab")))
+            .filter(|e| {
+                e.path()
+                    .last()
+                    .is_some_and(|id| id.to_string().starts_with("rtab-"))
+            })
             .map(|e| (path_str(e.path()), e.bounds()))
             .collect();
         v.sort_by(|a, b| a.1.left().partial_cmp(&b.1.left()).unwrap());
         v
     }
 
-    /// A result tab shows its name alone, centered both ways: no row count beside it.
+    /// A result tab is a 28 px capsule in a 36 px strip: its name, the row count in a badge,
+    /// centred together, and no close button. Selecting one changes no size.
     #[test]
-    fn result_tab_shows_only_its_centered_label() {
+    fn result_tab_shows_its_name_and_row_count() {
         crate::shell::ui_tests::with_fallback_text(|cx| {
-            let h = with_results(cx, 1300., &[("資料", 17), ("資料表", 3)]);
-            in_window(cx, h, |w, _| {
+            let h = with_results(cx, 1600., &[("資料", 1204), ("資料表", 0)]);
+            let before = in_window(cx, h, |w, _| {
                 dump_to_file(w, "result-tab");
-                let tab = result_tabs(w).remove(0).1;
-                let label = text_bounds(w, "資料");
-                assert!(
-                    texts(w)
-                        .iter()
-                        .all(|t| !tab.contains(&t.bounds().center()) || t.text() == "資料")
-                );
-                let (l, r) = (label.left() - tab.left(), tab.right() - label.right());
-                assert!(
-                    near(f32::from(l), f32::from(r), 1.5),
-                    "left {l:?} right {r:?}"
-                );
-                assert_v_centers_aligned(&[("tab", tab), ("label", label)], 1.0);
+                assert_clean(w, "result-tab");
+                assert_eq!(bounds(w, "result-tabs").size.height, px(36.));
+                let tabs = result_tabs(w);
+                assert!(tabs.iter().all(|t| t.1.size.height == px(28.)), "{tabs:?}");
+                for (at, name, count) in [(0, "資料", "1,204"), (1, "資料表", "0")] {
+                    let tab = tabs[at].1;
+                    let (label, n) = (text_bounds(w, name), text_bounds(w, count));
+                    assert!(tab.contains(&label.center()) && tab.contains(&n.center()));
+                    assert!(label.right() < n.left(), "{label:?} {n:?}");
+                    // The badge has 4 px of its own around the number.
+                    let l = f32::from(label.left() - tab.left());
+                    let r = f32::from(tab.right() - n.right()) - 4.;
+                    assert!(near(l, r, 1.5) && l + 0.5 >= 10., "left {l} right {r}");
+                    // The sweep holds the exact centring; bar text is nudged to its baseline.
+                    assert_v_centers_aligned(&[("tab", tab), ("label", label), ("n", n)], 2.0);
+                }
+                tabs
+            });
+            in_window(cx, h, |w, cx| w.click(("rtab", 1usize), cx));
+            crate::shell::ui_tests::frame(cx, h);
+            in_window(cx, h, |w, _| {
+                assert_eq!(w.find(("rtab", 1usize)).selected(), Some(true));
+                assert_eq!(result_tabs(w), before, "selection moved or resized a tab");
             });
         });
+    }
+
+    /// The count waits for a result's last row, and says when there are more.
+    #[gpui_kit::test]
+    fn result_count_follows_the_run(cx: &mut TestAppContext) {
+        use locus_core::query::status::Phase;
+        let (h, l) = locus(
+            cx,
+            1600.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        let tab = in_window(cx, h, |window, cx| {
+            let tab = l.read(cx).active_tab(cx);
+            tab.update(cx, |t, cx| {
+                t.test_push_results(&[("a", 7), ("b", 500)], window, cx)
+            });
+            tab
+        });
+        for (phase, count) in [
+            (Phase::Running, None),
+            (Phase::Paused, Some("500+")),
+            (Phase::Done, Some("500")),
+        ] {
+            in_window(cx, h, |_, cx| {
+                tab.update(cx, |t, cx| {
+                    t.status.update(cx, |s, _| s.phase = phase);
+                    cx.notify();
+                })
+            });
+            for _ in 0..3 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+            in_window(cx, h, |w, _| {
+                let last = result_tabs(w)[1].1;
+                let seen: Vec<String> = texts(w)
+                    .iter()
+                    .filter(|t| t.visible() && last.contains(&t.bounds().center()))
+                    .map(|t| t.text().to_string())
+                    .collect();
+                let mut want = vec!["b".to_string()];
+                want.extend(count.map(str::to_string));
+                assert_eq!(seen, want, "{phase:?}");
+                // The finished result before it keeps its count.
+                text_bounds(w, "7");
+            });
+        }
+    }
+
+    /// A tight strip drops the counts before it cuts the names, and nothing overlaps.
+    #[test]
+    fn tight_result_tabs_drop_the_count_first() {
+        // The window is at least 800 px wide.
+        for win_w in [800., 1000., 1300.] {
+            crate::shell::ui_tests::with_fallback_text(|cx| {
+                let names = [
+                    "orders_a", "stock_b", "users_c", "logs_d", "items_e", "parts_f",
+                ];
+                let results: Vec<(&str, u64)> = names.iter().map(|n| (*n, 123456)).collect();
+                let h = with_results(cx, win_w, &results);
+                in_window(cx, h, |w, _| {
+                    assert_clean(w, "result-tabs-tight");
+                    let tabs = result_tabs(w);
+                    for pair in tabs.windows(2) {
+                        assert!(pair[0].1.right() <= pair[1].1.left(), "{win_w}: {tabs:?}");
+                    }
+                    for t in texts(w).iter().filter(|t| t.visible()) {
+                        if t.text() == "123,456" {
+                            let tab = tabs
+                                .iter()
+                                .find(|x| x.1.contains(&t.bounds().center()))
+                                .expect("a count inside its tab");
+                            assert!(t.bounds().right() <= tab.1.right() - px(10.));
+                        }
+                        assert!(!t.text().contains('…') || win_w < 1300., "{}", t.text());
+                    }
+                });
+            });
+        }
     }
 
     /// Many result tabs: each keeps its side padding around its text.
@@ -705,7 +800,7 @@ mod tests {
                     dump_to_file(w, "result-tabs-many");
                     let tabs = result_tabs(w);
                     assert!(tabs.len() >= 3, "window {win_w}: tabs: {tabs:?}");
-                    let pad = crate::shell::scale::S5;
+                    let pad = crate::ui::capsule::TAB_PAD;
                     let all = texts(w);
                     let mut checked = 0;
                     for (path, tab) in &tabs {
@@ -1513,10 +1608,8 @@ mod tests {
                 &[("env", bounds(w, "conn-env-4")), ("windows", windows)],
                 0.5,
             );
-            // The picked segment is wider by its own border.
-            let wider = f32::from(sql.size.width - windows.size.width);
-            assert!((0.0..=2.5).contains(&wider), "{sql:?} {windows:?}");
-            assert_eq!(sql.size.height, windows.size.height);
+            // Picked or not, the same size.
+            assert_eq!(sql.size, windows.size);
             assert!(sql.top() >= bounds(w, "conn-host").bottom());
             assert!(sql.bottom() <= bounds(w, "conn-user").top());
             assert!(shown(w, "conn-password") && !shown(w, "conn-auth-note"));
@@ -2000,7 +2093,8 @@ mod tests {
                     }
                     let data = rust_i18n::t!("rt.data").to_string();
                     let got = f32::from(text_bounds(w, &data).size.width);
-                    let want = natural_width(w, cx, &data, ui, true);
+                    let size = ui * crate::shell::scale::TX_SM / crate::shell::scale::TX_BASE;
+                    let want = natural_width(w, cx, &data, size, false);
                     assert!(got + 0.5 >= want, "{ui} {data}: {got} of {want}");
                     // The Run button gives its shortcut's room to the connection state.
                     let hint = texts(w)
@@ -2308,6 +2402,15 @@ mod tests {
         in_window(cx, h, |w, _| {
             dump_to_file(w, "sweep-structure-columns-grid");
             assert_clean(w, "sweep-structure-columns-grid");
+
+            // The section switcher: capsule view tabs in a 36 px strip.
+            assert_eq!(bounds(w, "st-tabs").size.height, px(36.));
+            let tabs: Vec<_> = ["st-structure.columns", "st-structure.ddl"]
+                .into_iter()
+                .map(|id| (id, bounds(w, id)))
+                .collect();
+            assert!(tabs.iter().all(|t| t.1.size.height == px(28.)), "{tabs:?}");
+            assert_v_centers_aligned(&tabs, 0.5);
 
             let bar = bounds(w, "st-pending-bar");
             let discard = bounds(w, "st-discard");

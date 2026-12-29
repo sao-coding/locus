@@ -1,12 +1,15 @@
 use super::*;
-use crate::ui::input;
+use crate::ui::{capsule, input};
+use locus_core::query::status::Phase;
 
+/// A view tab of the strip: a name (or an icon) and, after a result's name, its row count.
+/// No close button: results belong to the run.
 fn strip_tab(
     id: impl Into<ElementId>,
     label: String,
+    count: Option<String>,
     tip: Option<String>,
     width: Option<f32>,
-    pad: f32,
     icon: Option<&'static str>,
     on: bool,
     cx: &App,
@@ -17,59 +20,37 @@ fn strip_tab(
     } else {
         tip
     };
-    let t = crate::shell::theme::tokens(cx);
-    h_flex()
-        .id(id)
-        .flex_none()
-        .when_some(width, |d, w| d.w(px(w)).min_w(px(2.0 * pad + 24.)))
-        .h(px(H_ROW + S2))
-        .px(px(pad))
-        .gap(px(S3))
-        .items_center()
-        .whitespace_nowrap()
-        .text_size(text_rem(TX_BASE))
-        .font_weight(if on {
-            FontWeight::SEMIBOLD
-        } else {
-            FontWeight::MEDIUM
+    let name = match &count {
+        Some(n) => format!("{label} {n}"),
+        None => label.clone(),
+    };
+    capsule::tab(id, name, on, cx)
+        .when_some(width, |d, w| {
+            d.w(px(w)).min_w(px(2.0 * capsule::TAB_PAD + 24.))
         })
-        .text_color(if on { t.tx1 } else { t.tx3 })
-        .cursor_pointer()
-        .when(!on, |d| d.hover(|s| s.text_color(t.tx2)))
-        .border_b_2()
-        .border_color(if on { t.acc } else { transparent_black() })
         .when_some(tip, |d, tip| {
             d.tooltip(move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx))
         })
-        // The label sits on the shared bar baseline (CJK and Latin line up). No count beside it:
-        // "Result 1 2" reads as two numbers. The tooltip, the pager and the footer have it.
-        .child(
-            h_flex()
-                .min_w_0()
-                .overflow_hidden()
-                .when(width.is_some(), |d| d.flex_1())
-                .items_center()
-                .justify_center()
-                .when_some(icon, |d, name| {
-                    d.child(crate::shell::icons::icon(name).size(px(14.)).flex_none())
-                })
-                .when(icon.is_none(), |d| {
-                    d.child(
-                        crate::shell::bar_text(label.clone(), TX_BASE, cx)
-                            .flex_shrink(1.)
-                            .min_w_0()
-                            .truncate(),
-                    )
-                }),
-        )
+        .when_some(icon, |d, name| {
+            d.child(crate::shell::icons::icon(name).size(px(14.)).flex_none())
+        })
+        .when(icon.is_none(), |d| {
+            d.child(
+                crate::shell::bar_text(label, TX_SM, cx)
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate(),
+            )
+        })
+        .children(count.map(|n| capsule::badge(n, on, cx)))
 }
 
-/// Width of a tab label in the interface font. A character the font lacks (CJK) is one em wide.
-fn label_w(s: &str, cx: &App) -> f32 {
+/// Width of `s` at `size` in the interface font. A character the font lacks (CJK) is one em wide.
+fn label_w(s: &str, size: f32, weight: FontWeight, cx: &App) -> f32 {
     use gpui_kit::component::ActiveTheme as _;
     let mut font = font(cx.theme().font_family.clone());
-    font.weight = FontWeight::SEMIBOLD;
-    let size = cx.theme().font_size;
+    font.weight = weight;
+    let size = px(size * f32::from(cx.theme().font_size) / TX_BASE);
     let text = cx.text_system();
     let id = text.resolve_font(&font);
     let w: f32 = s
@@ -109,6 +90,31 @@ fn overflow_row(label: String, count: Option<String>, on: bool) -> PopupMenuItem
     crate::ui::menu::meta_row(label, count, on, |_, _| {})
 }
 impl QueryTab {
+    /// The count after result `i`'s name. None while its rows are still coming in (it would
+    /// jump with every batch) and in a table view (the pager has the table's total); `+` when
+    /// there are more rows than were loaded.
+    fn result_count(&self, i: usize, cx: &App) -> Option<String> {
+        if self.table_mode.is_some() {
+            return None;
+        }
+        let r = &self.out.results[i];
+        let paused = self.status.read(cx).phase == Phase::Paused;
+        let open = self.trace.open_stmt == Some(i);
+        let loading = matches!(
+            self.status.read(cx).phase,
+            Phase::Connecting | Phase::Running | Phase::Cancelling
+        );
+        if open && loading {
+            return None;
+        }
+        let more = if r.note.is_some() || (open && paused) {
+            "+"
+        } else {
+            ""
+        };
+        Some(format!("{}{more}", fmt::count(r.rows)))
+    }
+
     fn do_strip_act(&mut self, act: StripAct, cx: &mut Context<Self>) {
         match act {
             StripAct::Data => self.show_special(Special::Data, cx),
@@ -143,10 +149,10 @@ impl QueryTab {
             .id("result-tabs")
             .relative()
             .flex_none()
-            .h(px(H_ROW + S2))
+            .h(px(H_STRIP))
             .pl(px(S4))
             .pr(px(if menu { S3 } else { S5 }))
-            .gap_0()
+            .gap(px(S1))
             .items_center()
             .border_b_1()
             .border_color(t.ln)
@@ -175,7 +181,7 @@ impl QueryTab {
             );
         strip = self.strip_tabs(strip, pane, icon_tabs, cx);
         strip = self.strip_tools(strip, pane, compact, menu, query_tables, cx);
-        strip.into_any_element()
+        strip.test_support().into_any_element()
     }
 
     /// Left: the result tabs (each shrinks evenly down to 96 px, the rest sit behind a "+n"
@@ -223,7 +229,7 @@ impl QueryTab {
             tabs.push((
                 StripAct::Result(i),
                 label,
-                Some(fmt::count(r.rows)),
+                self.result_count(i, cx),
                 matches!(pane, Pane::Data(x) if x == i),
             ));
         }
@@ -252,15 +258,14 @@ impl QueryTab {
         ));
         tips.resize(tabs.len(), None);
         let n_left = tabs.len() - 3;
-        let rpad = if icon_tabs { S4 } else { S5 };
         let right_tabs = tabs.split_off(n_left);
         let right_tips = tips.split_off(n_left);
         let make_tab = |idx: usize,
                         act: StripAct,
                         label: String,
+                        count: Option<String>,
                         tip: Option<String>,
                         width: Option<f32>,
-                        pad: f32,
                         on: bool,
                         cx: &mut Context<Self>| {
             let icon = (idx >= n_left && icon_tabs).then_some(match act {
@@ -268,42 +273,58 @@ impl QueryTab {
                 StripAct::Messages => "message",
                 _ => "bar-chart",
             });
-            let mut el = strip_tab(("rtab", idx), label, tip, width, pad, icon, on, cx);
+            let mut el = strip_tab(("rtab", idx), label, count, tip, width, icon, on, cx);
             if matches!(act, StripAct::Messages) && errors {
-                el = el.child(div().size(px(S3)).rounded_full().bg(t.red));
+                el = el.child(div().size(px(S3)).flex_none().rounded_full().bg(t.red));
             }
             el.on_click(cx.listener(move |this, _, _, cx| this.do_strip_act(act, cx)))
                 .test_support()
         };
-        // Natural width of a tab: padding and label, which follows the interface font size.
+        // Natural width of a tab, which follows the interface font size: padding and label,
+        // and the badge. The gap after it is counted with it.
         let zoom = f32::from(gpui_kit::component::ActiveTheme::theme(&**cx).font_size) / TX_BASE;
-        let text_w = |s: &str| label_w(s, cx);
+        let text_w = |s: &str| label_w(s, TX_SM, FontWeight::MEDIUM, cx);
+        let pad = 2.0 * capsule::TAB_PAD + S1;
+        let bare: Vec<f32> = tabs
+            .iter()
+            .map(|(_, label, ..)| pad + text_w(label))
+            .collect();
         let natural: Vec<f32> = tabs
             .iter()
-            .map(|(_, label, ..)| 2.0 * S5 + text_w(label))
+            .zip(&bare)
+            .map(|((_, _, count, _), w)| {
+                w + count.as_ref().map_or(0.0, |n| {
+                    S3 + 2.0 * S2 + label_w(n, TX_TINY, FontWeight::SEMIBOLD, cx)
+                })
+            })
             .collect();
         let active_left = tabs.iter().position(|x| x.3);
         // The active tab never gets less than its first dozen characters.
         let min_of = |i: usize| {
             let head: String = tabs[i].1.chars().take(12).collect();
-            2.0 * S5 + text_w(&head)
+            pad + text_w(&head)
         };
         let active_min = active_left.map_or(0.0, min_of).min(220.0);
         let fit =
             locus_core::util::tabfit::fit(&natural, active_left, active_min, self.ui.tabs_w.get());
         let me = cx.entity().downgrade();
         let list = tabs.clone();
+        let more = if n_left > 1 {
+            locus_core::util::tabfit::OVERFLOW_W
+        } else {
+            0.0
+        };
+        // Asking for the active tab with its count, the filter shrinks before the count goes.
+        let want = active_left.map_or(0.0, |i| natural[i].min(220.0)) + more;
         let mut left = h_flex()
             .id("rtabs")
             .relative()
-            .flex_1()
-            .min_w(px(active_min
-                + if n_left > 1 {
-                    locus_core::util::tabfit::OVERFLOW_W
-                } else {
-                    0.0
-                }))
-            .h(px(H_ROW + S2))
+            .flex_grow_1()
+            .flex_shrink(1.)
+            .flex_basis(px(want))
+            .min_w(px(active_min + more))
+            .h(px(H_CONTROL))
+            .gap(px(S1))
             .items_center()
             .overflow_hidden()
             .child({
@@ -323,19 +344,22 @@ impl QueryTab {
                 .size_full()
             });
         for (idx, w) in fit.visible.iter().copied() {
-            let (act, label, _, on) = tabs[idx].clone();
+            let (act, label, count, on) = tabs[idx].clone();
             let tip = tips[idx].clone();
-            // Names with a common start are cut in the middle so they stay apart.
-            let label = if tabs
-                .iter()
-                .enumerate()
-                .any(|(j, o)| j != idx && locus_core::util::tabfit::shares_prefix(&label, &o.1))
-            {
-                locus_core::util::tabfit::elide_middle(&label, (w - 2.0 * S5) / zoom)
+            // A tight tab drops its count before it cuts its name.
+            let count = count.filter(|_| w + 0.5 >= natural[idx]);
+            let w = if count.is_some() { w } else { w.min(bare[idx]) };
+            // Cut names with a common start are cut in the middle so they stay apart.
+            let cut = w + 0.5 < bare[idx]
+                && tabs.iter().enumerate().any(|(j, o)| {
+                    j != idx && locus_core::util::tabfit::shares_prefix(&label, &o.1)
+                });
+            let label = if cut {
+                locus_core::util::tabfit::elide_middle(&label, (w - pad) / zoom)
             } else {
                 label
             };
-            left = left.child(make_tab(idx, act, label, tip, Some(w), S5, on, cx));
+            left = left.child(make_tab(idx, act, label, count, tip, Some(w - S1), on, cx));
         }
         if fit.hidden > 0 {
             left = left.child(
@@ -360,7 +384,7 @@ impl QueryTab {
         }
         strip = strip.child(left);
         for (i, ((act, label, _, on), tip)) in right_tabs.into_iter().zip(right_tips).enumerate() {
-            strip = strip.child(make_tab(n_left + i, act, label, tip, None, rpad, on, cx));
+            strip = strip.child(make_tab(n_left + i, act, label, None, tip, None, on, cx));
         }
         strip
     }
@@ -602,7 +626,7 @@ impl QueryTab {
         strip = strip.child(
             h_flex()
                 .id("row-filter")
-                .flex_shrink(1.)
+                .flex_shrink(1000.)
                 .h(px(H_COMPACT))
                 .w(px(230.))
                 .min_w(px(FILTER_MIN_W))
