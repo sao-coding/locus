@@ -304,14 +304,14 @@ fn reopen_main(
     main_window(cx)
 }
 
-/// Opens a window holding a `Locus`.
+/// Opens a window holding a `Locus`; `false` (and a toast) when it could not be opened.
 fn open_locus(
     store: Store,
     rt: tokio::runtime::Handle,
     start: Start,
     bounds: Bounds<Pixels>,
     cx: &mut App,
-) {
+) -> bool {
     let mut opts = window_options();
     opts.window_bounds = Some(WindowBounds::Windowed(bounds));
     opts.window_min_size = Some(size(px(720.), px(480.)));
@@ -328,7 +328,9 @@ fn open_locus(
             t!("shell.window_failed", msg = e.to_string()).to_string(),
             cx,
         );
+        return false;
     }
+    true
 }
 
 /// Commands about what a page window does not have: Spaces, sidebar, panels, splits and a
@@ -405,7 +407,7 @@ impl Locus {
     }
 
     /// Opens a page window on `tab`, a little down and to the right of this one.
-    fn open_page_window(&self, tab: TabData, window: &Window, cx: &mut App) {
+    fn open_page_window(&self, tab: TabData, window: &Window, cx: &mut App) -> bool {
         let file = self.window_file(tab, cx);
         // Maximised: the size it would have restored to.
         let mut b = match window.window_bounds() {
@@ -415,7 +417,7 @@ impl Locus {
         };
         b.origin += point(px(28.), px(28.));
         let start = Start::Page(Box::new(file), self.conns.clone());
-        open_locus(self.store.clone(), self.pool.rt().clone(), start, b, cx);
+        open_locus(self.store.clone(), self.pool.rt().clone(), start, b, cx)
     }
 
     /// In a page window, runs `then` in the main window instead: in the Space that has `conn`
@@ -661,8 +663,10 @@ impl Locus {
         };
         let mut data = tab.read(cx).data(cx);
         data.pinned = false;
-        self.open_page_window(data, window, cx);
-        self.close_tab_now(id, window, cx);
+        // No window, no move: the tab stays here with its text.
+        if self.open_page_window(data, window, cx) {
+            self.close_tab_now(id, window, cx);
+        }
     }
 
     /// The command and the header button: the tab in front moves to a page window.
@@ -692,7 +696,16 @@ impl Locus {
         self.keep_page_text(cx);
         self.left = true;
         self.send_home(data, true, cx);
-        window.remove_window();
+        // Closed after the main window has opened: with no window left Locus quits.
+        let (me, handle) = (cx.entity(), window.window_handle());
+        cx.defer(move |cx| {
+            if main_window(cx).is_none() {
+                // It could not be opened: the page stays here.
+                me.update(cx, |l, _| l.left = false);
+                return;
+            }
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        });
     }
 
     /// "Open in new window" on a table in the schema tree: its table view alone in a viewer
@@ -1039,6 +1052,30 @@ mod tests {
         assert!(m.read_with(cx, |l, _| !l.page_window));
         assert!(texts(cx, &m).contains(&"SELECT 2".to_string()));
         assert_eq!(texts(cx, &b), ["SELECT 42;"]);
+    }
+
+    /// With the main window closed, the page window is the last one: moving its page back must
+    /// open the main window before it goes, since Locus quits when no window is left.
+    #[gpui_kit::test]
+    fn moving_back_to_a_closed_main_window_never_leaves_no_window(cx: &mut TestAppContext) {
+        let (h, a) = demo(cx);
+        act(cx, h, &a, |l, window, cx| l.pop_out_active(window, cx));
+        let (b, bh) = other_of(cx, &a);
+        in_window(cx, h, |window, _| window.remove_window());
+        drop(a);
+        cx.run_until_parked();
+        let none_left = std::rc::Rc::new(std::cell::Cell::new(false));
+        let seen = none_left.clone();
+        cx.update(|cx| {
+            cx.on_window_closed(move |cx, _| seen.set(seen.get() || cx.windows().is_empty()))
+                .detach()
+        });
+        act(cx, bh, &b, |l, window, cx| l.move_back(window, cx));
+        drop(b);
+        cx.run_until_parked();
+        assert!(!none_left.get(), "Locus would have quit");
+        assert_eq!(window_count(cx), 1);
+        main_of(cx);
     }
 
     #[gpui_kit::test]
