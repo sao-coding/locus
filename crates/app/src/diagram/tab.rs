@@ -58,8 +58,8 @@ pub struct DiagramState {
     /// Cards whose chevron flipped them (table keys).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub collapsed: Vec<String>,
-    /// Curves (default) or rounded orthogonal lines.
-    #[serde(default, skip_serializing_if = "is_curved")]
+    /// Rounded orthogonal lines (default) or curves.
+    #[serde(default, skip_serializing_if = "is_default_line")]
     pub edge_style: EdgeStyle,
     /// Dashed relations guessed from column names are hidden.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -73,8 +73,8 @@ fn is_full(d: &Density) -> bool {
     *d == Density::Full
 }
 
-fn is_curved(s: &EdgeStyle) -> bool {
-    *s == EdgeStyle::Bezier
+fn is_default_line(s: &EdgeStyle) -> bool {
+    *s == EdgeStyle::default()
 }
 
 impl DiagramState {
@@ -273,7 +273,7 @@ mod tests {
             hidden: vec!["db.y".into()],
             density: Density::Keys,
             collapsed: vec!["db.x".into()],
-            edge_style: EdgeStyle::Smooth,
+            edge_style: EdgeStyle::Bezier,
             hide_inferred: true,
             color_groups: true,
         };
@@ -288,12 +288,12 @@ mod tests {
             serde_json::from_str::<DiagramState>("{}").unwrap(),
             DiagramState::default()
         );
-        // ... and so draws curves
+        // ... and so draws the default, rounded orthogonal lines
         assert_eq!(
             serde_json::from_str::<DiagramState>("{}")
                 .unwrap()
                 .edge_style,
-            EdgeStyle::Bezier
+            EdgeStyle::Smooth
         );
     }
 

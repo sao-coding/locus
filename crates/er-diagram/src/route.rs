@@ -19,10 +19,10 @@ const SLOT_GAP: f32 = 10.0;
 /// How relation lines are drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EdgeStyle {
-    /// Orthogonal with rounded corners.
-    Smooth,
-    /// Cubic bezier (default).
+    /// Orthogonal with rounded corners (default).
     #[default]
+    Smooth,
+    /// Cubic bezier.
     Bezier,
 }
 
