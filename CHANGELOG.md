@@ -1,4 +1,26 @@
 # Changelog
+## 0.9.0-rc.1 (2026-12-29)
+
+### Features
+
+- The pictures for choosing the window background now show a calm wallpaper instead of rainbow stripes.
+- View tabs and choices are now capsules with a clear outline, result tabs show how many rows they hold, and choices can be switched with the arrow keys and turn into a dropdown when there is no room
+- The icon you choose for a connection now replaces the database logo on its badge everywhere.
+- Corners now look the same across the app, in three sizes for tags, controls and surfaces, and diagram tables no longer show square corners or a doubled outline.
+- The database button above the editor is gone; "Edit connection" is now at the end of the connection menu.
+- Long table names no longer run under the arrow on a card in a relationship diagram, and the table panel now has a scrollbar and keeps long names, types and comments inside it.
+- Relationship diagrams now draw their lines as right angles with rounded corners by default. The View menu still switches to curves.
+- Tabs, choices, the tab list, dialogs and folded sections now move smoothly, and everything stays instant with reduce motion on
+- Adding a connection now starts by searching for the database type or pasting its URL, then shows a shorter form with the less common settings folded away.
+- Tabs in the sidebar all have the same height, so the list no longer jumps when you select one. Drag a tab onto the middle of another to show the two side by side, or onto its edge to move it. A connection's colour is now a dot, the same one its group of tabs has, instead of a bar on the left.
+- The accent colour (Run button, selections, focus and links) now follows the colour of the Space you are in.
+- The search button sits in the middle of the title bar, the window buttons have rounded hover areas, and the headers fold to fit narrow windows
+- Tooltips show again after a right-click menu has been closed.
+
+### Fixes
+
+- A transaction whose connection was lost no longer stops you from closing a tab or the app: Rollback always ends it, and PostgreSQL connections closed by the server are recognised as lost.
+
 ## 0.9.0-rc.0 (2026-12-29)
 
 ### Features
