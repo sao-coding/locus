@@ -128,7 +128,7 @@ impl GitPanel {
                             .font_family(crate::shell::theme::ui_mono(cx))
                             .text_size(text_rem(TX_XS))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(letter_color(f.letter, t))
+                            .text_color(letter_color(f.letter, &t))
                             .child(f.letter.to_string()),
                     )
                     .child(

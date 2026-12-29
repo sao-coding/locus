@@ -169,7 +169,7 @@ impl GitPanel {
                     })),
                 )
             });
-        let col = letter_color(letter, t);
+        let col = letter_color(letter, &t);
         base.group(gname)
             .cursor_pointer()
             .hover(|s| s.bg(t.hv))

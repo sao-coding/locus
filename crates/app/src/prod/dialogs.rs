@@ -99,8 +99,8 @@ impl Locus {
                 .child(
                     v_flex()
                         .gap(px(S5))
-                        .child(warn_box("lock", body, t, cx))
-                        .child(sql_preview(&g.preview, t, cx))
+                        .child(warn_box("lock", body, &t, cx))
+                        .child(sql_preview(&g.preview, &t, cx))
                         .child(buttons),
                 )
         });
@@ -158,17 +158,17 @@ impl Locus {
                 body = body.child(warn_box(
                     "warn",
                     t!("prod.confirm_no_where").into_owned(),
-                    t,
+                    &t,
                     cx,
                 ));
             }
             if let Some(line) = estimate
                 .as_ref()
-                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), t))
+                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), &t))
             {
                 body = body.child(line);
             }
-            body = body.child(sql_preview(&g.preview, t, cx));
+            body = body.child(sql_preview(&g.preview, &t, cx));
             if prod {
                 body = body.child(
                     div()
@@ -281,26 +281,26 @@ impl Locus {
                         kws = keywords_text(&info)
                     )
                     .into_owned(),
-                    t,
+                    &t,
                     cx,
                 ));
             if info.missing_where {
                 body = body.child(warn_box(
                     "warn",
                     t!("prod.confirm_no_where").into_owned(),
-                    t,
+                    &t,
                     cx,
                 ));
             }
             if let Some(line) = estimate
                 .as_ref()
-                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), t))
+                .and_then(|e| super::estimate::estimate_line(*e.cell.borrow(), &t))
             {
                 body = body.child(line);
             }
             let (s1, s2) = (slot.clone(), slot.clone());
             body = body
-                .child(sql_preview(&g.preview, t, cx))
+                .child(sql_preview(&g.preview, &t, cx))
                 .child(
                     div()
                         .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_XS))
@@ -424,7 +424,7 @@ impl Locus {
                 .child(
                     v_flex()
                         .gap(px(S5))
-                        .child(warn_box("warn", warn, t, cx))
+                        .child(warn_box("warn", warn, &t, cx))
                         .child(field(t!("prod.unlock_for").into_owned(), seg))
                         .child(field(
                             t!("prod.reason").into_owned(),
@@ -435,7 +435,7 @@ impl Locus {
                         .child(
                             v_flex()
                                 .gap(px(S3))
-                                .child(name_to_type(&c.name, copied.clone(), t, cx))
+                                .child(name_to_type(&c.name, copied.clone(), &t, cx))
                                 .child(input::field(&name_in).id("unlock-name")),
                         )
                         .child(

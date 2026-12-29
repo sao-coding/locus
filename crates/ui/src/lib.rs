@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+mod accent;
 pub mod bartext;
 pub mod btn;
 mod colors;

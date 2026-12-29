@@ -433,11 +433,12 @@ impl Locus {
                     })
                     .test_support(),
             )
-            .child(div().h_full().w(px(1.)).bg(if prod {
-                t.red
-            } else {
-                hsla(0.07, 0.24, 0.08, 0.25)
-            }))
+            .child(
+                div()
+                    .h_full()
+                    .w(px(1.))
+                    .bg(if prod { t.red } else { t.acc_fg.opacity(0.25) }),
+            )
             .child(
                 div()
                     .w(px(scale::H_CONTROL))

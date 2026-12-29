@@ -308,7 +308,7 @@ impl QueryTab {
             );
         if let Some(st) = src.status.get(&src.part) {
             let bad = st != "VALID";
-            let (bg, fg) = badge_colors(t, bad);
+            let (bg, fg) = badge_colors(&t, bad);
             let label = if bad {
                 t!("routines.invalid")
             } else {

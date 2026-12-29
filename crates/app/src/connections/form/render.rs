@@ -83,7 +83,12 @@ impl ConnForm {
                     .text_color(t.tx4)
                     .child(t!("conn.kind").to_string()),
             );
-        let badge_fg = if t.dark { t.acc_fg } else { gpui_kit::white() };
+        // Dark ink on the engine colours, not `acc_fg`: that follows the Space.
+        let badge_fg = if t.dark {
+            gpui_kit::rgb(0x1a1410).into()
+        } else {
+            gpui_kit::white()
+        };
         for (i, spec) in engine::specs().iter().enumerate() {
             let selected = self.kind == spec.kind;
             let k = spec.kind;

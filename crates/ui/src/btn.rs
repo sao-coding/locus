@@ -459,7 +459,7 @@ fn variant_colors(variant: Variant, t: &theme::Tokens) -> Colors {
 impl RenderOnce for Btn {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = theme::tokens(cx);
-        let c = variant_colors(self.variant, t);
+        let c = variant_colors(self.variant, &t);
         let h = self.size.height();
         let pad_x = self.size.pad_x();
         let text_size = self.size.text_size();

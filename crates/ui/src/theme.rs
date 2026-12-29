@@ -17,10 +17,14 @@
 //! the `colors` module); `tx5` is decoration only. Use `acc_text`,
 //! `grn_text`, `yel_text`, `red_text` when the colour is *text*; `acc`, `grn`,
 //! `yel`, `red` stay for fills, strokes and icons.
+//!
+//! The accent follows the active Space: [`set_accent`] derives all of its tokens (see
+//! `accent.rs`) and the kit theme's; the other colours are fixed.
 
+pub use crate::accent::{DEFAULT_SEED, contrast};
 use crate::colors::{DARK as PD, LIGHT as PL, Pal};
 use crate::scale::{R_CONTROL, R_SURFACE};
-use gpui_kit::component::{ActiveTheme as _, Theme};
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeColor};
 use gpui_kit::*;
 use std::sync::LazyLock;
 
@@ -41,6 +45,7 @@ pub(crate) const POP_ALPHA_DARK: f32 = 1.0;
 pub(crate) const POP_ALPHA_LIGHT: f32 = 1.0;
 
 /// One theme's tokens (`--tx`…`--sx` in the mockup).
+#[derive(Clone, Copy)]
 pub struct Tokens {
     /// Text levels: body, strongest, then four steps down (`tx5` = decoration only).
     pub tx: Hsla,
@@ -144,7 +149,6 @@ fn palette(
     Hsla,
     Hsla,
     Hsla,
-    Hsla,
 ) {
     (
         hex(p.tx),
@@ -153,7 +157,6 @@ fn palette(
         hex(p.tx3),
         hex(p.tx4),
         hex(p.tx5),
-        hex(p.acc_text),
         hex(p.grn_text),
         hex(p.yel_text),
         hex(p.red_text),
@@ -167,25 +170,9 @@ fn palette(
 
 /// The dark tokens.
 pub(crate) static DARK: LazyLock<Tokens> = LazyLock::new(|| {
-    let (
-        tx,
-        tx1,
-        tx2,
-        tx3,
-        tx4,
-        tx5,
-        acc_text,
-        grn_text,
-        yel_text,
-        red_text,
-        side,
-        main,
-        ed,
-        panel,
-        pop,
-    ) = palette(&PD);
-    let acc = hex(0xe8803a);
-    Tokens {
+    let (tx, tx1, tx2, tx3, tx4, tx5, grn_text, yel_text, red_text, side, main, ed, panel, pop) =
+        palette(&PD);
+    with_default_accent(Tokens {
         tx,
         tx1,
         tx2,
@@ -198,14 +185,15 @@ pub(crate) static DARK: LazyLock<Tokens> = LazyLock::new(|| {
         on: hexa(0xfff4e6, 0.10),
         tile: hexa(0xfff4e6, 0.045),
         tile_on: hexa(0xfff4e6, 0.11),
-        acc,
-        acc_hover: hex(0xef8f4d),
-        acc_active: hex(0xd6722f),
-        acc_text,
-        acc_fg: hex(0x1a1410),
-        sel: acc.opacity(0.16),
-        sel_ring: acc.opacity(0.70),
-        focus: acc.opacity(0.55),
+        // Filled in from the accent's seed.
+        acc: Hsla::default(),
+        acc_hover: Hsla::default(),
+        acc_active: Hsla::default(),
+        acc_text: Hsla::default(),
+        acc_fg: Hsla::default(),
+        sel: Hsla::default(),
+        sel_ring: Hsla::default(),
+        focus: Hsla::default(),
         red: hex(0xc9503a),
         red_hover: hex(0xd55f49),
         red_active: hex(0xb84733),
@@ -227,31 +215,15 @@ pub(crate) static DARK: LazyLock<Tokens> = LazyLock::new(|| {
         shadow: hsla(0., 0., 0., 0.25),
         idle: hex(0x6b645a),
         dark: true,
-    }
+    })
 });
 
 /// Light counterpart: warm paper, ink text. `tx`..`tx4` keep at least 4.5:1 on
 /// every surface; `tx5` is decoration only.
 pub(crate) static LIGHT: LazyLock<Tokens> = LazyLock::new(|| {
-    let (
-        tx,
-        tx1,
-        tx2,
-        tx3,
-        tx4,
-        tx5,
-        acc_text,
-        grn_text,
-        yel_text,
-        red_text,
-        side,
-        main,
-        ed,
-        panel,
-        pop,
-    ) = palette(&PL);
-    let acc = hex(0xd46f28);
-    Tokens {
+    let (tx, tx1, tx2, tx3, tx4, tx5, grn_text, yel_text, red_text, side, main, ed, panel, pop) =
+        palette(&PL);
+    with_default_accent(Tokens {
         tx,
         tx1,
         tx2,
@@ -264,14 +236,15 @@ pub(crate) static LIGHT: LazyLock<Tokens> = LazyLock::new(|| {
         on: hexa(0x3c2814, 0.09),
         tile: hexa(0x3c2814, 0.05),
         tile_on: hexa(0x3c2814, 0.11),
-        acc,
-        acc_hover: hex(0xde7c36),
-        acc_active: hex(0xc1631f),
-        acc_text,
-        acc_fg: hex(0x1a1410),
-        sel: acc.opacity(0.14),
-        sel_ring: acc.opacity(0.70),
-        focus: acc.opacity(0.55),
+        // Filled in from the accent's seed.
+        acc: Hsla::default(),
+        acc_hover: Hsla::default(),
+        acc_active: Hsla::default(),
+        acc_text: Hsla::default(),
+        acc_fg: Hsla::default(),
+        sel: Hsla::default(),
+        sel_ring: Hsla::default(),
+        focus: Hsla::default(),
         red: hex(0xc4513c),
         red_hover: hex(0xcf5f4a),
         red_active: hex(0xb34734),
@@ -293,17 +266,82 @@ pub(crate) static LIGHT: LazyLock<Tokens> = LazyLock::new(|| {
         shadow: hsla(0., 0., 0., 0.10),
         idle: hex(0xa39b8f),
         dark: false,
-    }
+    })
 });
 
-/// The tokens of the theme in use.
-pub fn tokens(cx: &App) -> &'static Tokens {
-    tokens_of(cx.theme().is_dark())
+fn with_default_accent(mut t: Tokens) -> Tokens {
+    crate::accent::paint(&mut t, DEFAULT_SEED);
+    t
 }
 
-/// The tokens of the dark or the light theme, for a picture of the one not in use.
+/// Both themes with the accent in use, derived once per change.
+struct Accented {
+    seed: (f32, f32),
+    dark: Tokens,
+    light: Tokens,
+}
+
+impl Global for Accented {}
+
+/// The tokens of the theme in use.
+pub fn tokens(cx: &App) -> Tokens {
+    let dark = cx.theme().is_dark();
+    match cx.try_global::<Accented>() {
+        Some(a) if dark => a.dark,
+        Some(a) => a.light,
+        None => *tokens_of(dark),
+    }
+}
+
+/// The tokens of the dark or the light theme with the default accent.
 pub fn tokens_of(dark: bool) -> &'static Tokens {
     if dark { &DARK } else { &LIGHT }
+}
+
+/// The tokens of the dark or the light theme with the accent of `seed` (hue and
+/// saturation), for a picture of a look that may not be the one in use.
+pub fn tokens_for(dark: bool, seed: (f32, f32)) -> Tokens {
+    let mut t = *tokens_of(dark);
+    crate::accent::paint(&mut t, seed);
+    t
+}
+
+/// Makes `seed` (hue and saturation) the accent of every window: our tokens and the
+/// component theme. Cheap when nothing changed, so it can be called every frame.
+pub fn set_accent(seed: (f32, f32), cx: &mut App) {
+    if cx.try_global::<Accented>().is_some_and(|a| a.seed == seed) {
+        return;
+    }
+    cx.set_global(Accented {
+        seed,
+        dark: tokens_for(true, seed),
+        light: tokens_for(false, seed),
+    });
+    let t = tokens(cx);
+    Theme::update(cx, |th| paint_kit_accent(&mut th.colors, &t));
+    cx.refresh_windows();
+}
+
+/// The component theme's colours that are the accent.
+fn paint_kit_accent(c: &mut ThemeColor, t: &Tokens) {
+    c.ring = t.focus;
+    c.caret = t.acc;
+    c.selection = t.acc.opacity(0.28);
+    c.primary = t.acc;
+    c.primary_hover = t.acc_hover;
+    c.primary_active = t.acc_active;
+    c.primary_foreground = t.acc_fg;
+    c.button_primary = t.acc;
+    c.button_primary_hover = t.acc_hover;
+    c.button_primary_active = t.acc_active;
+    c.button_primary_foreground = t.acc_fg;
+    c.list_active = t.sel;
+    c.list_active_border = t.sel_ring;
+    c.table_active = t.sel;
+    c.table_active_border = t.sel_ring;
+    c.link = t.acc_text;
+    c.drag_border = t.acc;
+    c.drop_target = t.acc.opacity(0.12);
 }
 
 // ---- fonts ------------------------------------------------------------------------
@@ -506,23 +544,13 @@ pub fn apply(choice: FontChoice<'_>, cx: &mut App) {
         th.scrollbar_mode = gpui_kit::component::scroll::ScrollbarMode::Always;
         th.focus_ring = false; // 1 px tinted border instead of the thick outer ring
         let c = &mut th.colors;
+        paint_kit_accent(c, &t);
         c.background = t.main;
         c.foreground = t.tx;
         c.muted = t.panel;
         c.muted_foreground = t.tx3;
         c.border = t.ln2;
         c.input = t.ln2;
-        c.ring = t.focus;
-        c.caret = t.acc;
-        c.selection = t.acc.opacity(0.28);
-        c.primary = t.acc;
-        c.primary_hover = t.acc_hover;
-        c.primary_active = t.acc_active;
-        c.primary_foreground = t.acc_fg;
-        c.button_primary = t.acc;
-        c.button_primary_hover = t.acc_hover;
-        c.button_primary_active = t.acc_active;
-        c.button_primary_foreground = t.acc_fg;
         c.secondary = t.on;
         c.secondary_hover = t.ln2;
         c.secondary_active = t.ln2;
@@ -539,16 +567,12 @@ pub fn apply(choice: FontChoice<'_>, cx: &mut App) {
         // Lists and tables inherit the card; only the head strip is a touch lighter.
         c.list = none;
         c.list_hover = t.hv;
-        c.list_active = t.sel;
-        c.list_active_border = t.sel_ring;
         c.list_even = none;
         c.list_head = t.ed;
         c.table = t.grid;
         c.table_head = t.ed;
         c.table_head_foreground = t.tx2;
         c.table_hover = t.hv;
-        c.table_active = t.sel;
-        c.table_active_border = t.sel_ring;
         c.table_even = t.grid_alt;
         c.table_row_border = t.ln;
         c.tab_bar = none;
@@ -575,12 +599,9 @@ pub fn apply(choice: FontChoice<'_>, cx: &mut App) {
         c.button_danger_foreground = gpui_kit::white();
         c.success = t.grn;
         c.warning = t.yel;
-        c.link = t.acc_text;
         c.scrollbar_thumb = t.ln2.opacity(1.3);
         c.overlay = hsla(0.0, 0.0, 0.0, if t.dark { 0.28 } else { 0.14 }); // D6
         c.window_border = t.ln;
-        c.drag_border = t.acc;
-        c.drop_target = t.acc.opacity(0.12);
         // Editor: no fill (the card shows), a faint current line, the mockup gutter colours.
         // The app gives the gutter the card's own colour (`style::set_space_look`).
         let mut ht = (*th.highlight_theme).clone();

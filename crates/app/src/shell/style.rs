@@ -158,7 +158,7 @@ pub(crate) fn window_bg(look: Look, cx: &App) -> Vec<Background> {
 
 /// Colours of a small picture of the window.
 pub(crate) struct Sketch {
-    pub tokens: &'static crate::shell::theme::Tokens,
+    pub tokens: crate::shell::theme::Tokens,
     /// The window gradient, opaque.
     pub top: Hsla,
     pub bottom: Hsla,
@@ -167,7 +167,8 @@ pub(crate) struct Sketch {
 
 /// The window as it looks in the dark or light theme with the Space tint setting at `tint`.
 pub(crate) fn sketch(look: Look, dark: bool, tint: f32) -> Sketch {
-    let t = crate::shell::theme::tokens_of(dark);
+    let p = look.primary();
+    let t = crate::shell::theme::tokens_for(dark, (p.h, p.s));
     let k = tint * look.strength * if dark { 1.0 } else { 0.6 };
     let (top, bottom) = window_weights(look.n, dark);
     let tinted = |base, c, w: f32| {
@@ -442,5 +443,31 @@ pub(crate) fn set_space_look(look: Look, cx: &mut App) {
                 .style
                 .editor_gutter_background = card;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::shell::theme::{contrast, tokens_for};
+    use locus_core::workspace::space_theme::{LEGACY_SAT, PRESETS, SpaceColor};
+    use locus_core::workspace::spaces::SPACE_HUES;
+
+    /// The Run label and accent text read for every colour a Space comes with.
+    #[test]
+    fn every_space_colour_makes_a_readable_accent() {
+        let old = SPACE_HUES.iter().map(|&h| SpaceColor::new(h, LEGACY_SAT));
+        for c in PRESETS.into_iter().chain(old) {
+            for dark in [true, false] {
+                let t = tokens_for(dark, (c.h, c.s));
+                for fill in [t.acc, t.acc_hover, t.acc_active] {
+                    let r = contrast(t.acc_fg, fill);
+                    assert!(r >= 4.5, "{c:?} dark={dark}: Run label {r:.2}");
+                }
+                for bg in [t.main, t.panel, t.pop, t.win] {
+                    let r = contrast(t.acc_text, bg);
+                    assert!(r >= 4.5, "{c:?} dark={dark}: accent text {r:.2}");
+                }
+            }
+        }
     }
 }

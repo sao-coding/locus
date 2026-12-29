@@ -131,7 +131,7 @@ impl QueryTab {
                         .child(sql.split_whitespace().collect::<Vec<_>>().join(" ")),
                 );
                 for (i, n) in plan.nodes.iter().enumerate() {
-                    list = list.child(plan_node_row(i, n, &mono, t));
+                    list = list.child(plan_node_row(i, n, &mono, &t));
                 }
                 let parts = plan_footer_parts(plan, *elapsed);
                 (list.into_any_element(), parts.join(" · "))
