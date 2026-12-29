@@ -275,6 +275,18 @@ conn:
   test_ok: "接続しました：サーバー %{version}、%{time}。"
   delete: 削除
   delete_confirm: 接続を削除
+  share_menu: "接続文字列をコピー"
+  share_menu_password: "接続文字列をコピー（パスワード付き）"
+  share_copied: "接続文字列をコピーしました。"
+  share_password: "パスワード（未保存）"
+  share_left_out: "含まれない項目: %{list}。"
+  share_file: "ファイル本体"
+  share_separator: "、"
+  share_env: "本番環境の設定"
+  share_ssh: "SSH トンネル"
+  share_legacy_certs: "古い証明書の許可"
+  share_program: "プログラム名"
+  share_read_only: "読み取り専用"
   delete_menu: 接続を削除…
   delete_title: "「%{name}」を削除しますか？"
   delete_body: この接続と保存済みのパスワードはすべてのスペースから削除されます。この接続を使っていたタブは SQL を保持しますが、接続はなくなります。

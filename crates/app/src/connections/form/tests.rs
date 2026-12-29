@@ -457,3 +457,196 @@ fn both_steps_are_the_same_size_also_in_a_small_window(cx: &mut TestAppContext) 
         assert!(second.right() <= px(w) && second.bottom() <= px(h));
     }
 }
+
+// "Copy connection string": what the menu copies, and the string pasted back into the form.
+
+const SECRET: &str = "p@ss:w/r?d#1% ü";
+
+impl Dialog<'_> {
+    /// The app with `c` saved in the Space, and `pw` as its password.
+    fn saved<'a>(cx: &'a mut TestAppContext, c: SavedConnection, pw: Option<&str>) -> Dialog<'a> {
+        let id = c.id.clone();
+        let (h, l) = locus(cx, 1300., vec![c], &[&id], None);
+        let mut d = Dialog { cx, h, l };
+        d.with(|l, _, cx| {
+            l.update(cx, |l, _| {
+                if let Some(pw) = pw {
+                    l.store.set_password(&l.conns[0], Some(pw)).unwrap();
+                }
+            });
+        });
+        d.settle();
+        d
+    }
+
+    fn copy(&mut self) -> String {
+        self.with(|l, _, cx| {
+            l.update(cx, |l, cx| {
+                let id = l.conns[0].id.clone();
+                l.copy_connection_string(&id, cx)
+            })
+        });
+        self.settle();
+        self.clipboard()
+    }
+
+    fn clipboard(&mut self) -> String {
+        self.cx
+            .read_from_clipboard()
+            .and_then(|c| c.text())
+            .unwrap_or_default()
+    }
+
+    fn sees(&mut self, text: &str) -> bool {
+        use gpui_kit::base::test_support::texts;
+        self.with(|_, w, _| texts(w).iter().any(|t| t.text().contains(text)))
+    }
+
+    /// The newest toast.
+    fn said(&mut self) -> String {
+        self.with(|l, _, cx| {
+            l.read(cx)
+                .toasts
+                .read(cx)
+                .newest()
+                .unwrap_or("")
+                .to_string()
+        })
+    }
+
+    /// Opens the row's menu and presses the entry called `key`.
+    fn choose(&mut self, key: &str) {
+        use gpui_kit::{MouseButton, test::TestEventExt as _};
+        self.with(|_, w, cx| w.right_click(("conn", 0usize), cx));
+        self.settle();
+        let label = rust_i18n::t!(key).into_owned();
+        self.with(|_, w, cx| {
+            use gpui_kit::base::test_support::texts;
+            let at = texts(w)
+                .iter()
+                .find(|t| t.text() == label)
+                .unwrap_or_else(|| panic!("no {label}"))
+                .bounds()
+                .center();
+            w.pointer_move(at, None, cx);
+            w.pointer_down(at, MouseButton::Left, cx);
+            w.pointer_up(at, MouseButton::Left, cx);
+        });
+        self.settle();
+    }
+}
+
+fn pg(env: Env) -> SavedConnection {
+    SavedConnection {
+        env,
+        tls: Tls::Required,
+        ..server("c1", DbKind::Postgres)
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_copies_the_string_with_its_password_at_once(cx: &mut TestAppContext) {
+    let mut d = Dialog::saved(cx, pg(Env::Dev), Some(SECRET));
+    d.choose("conn.share_menu_password");
+    assert!(!d.open_dialog());
+    let (c, password) = locus_core::connection::store::parse_url(&d.clipboard()).unwrap();
+    assert_eq!((password.as_str(), c.tls), (SECRET, Tls::Required));
+    assert_eq!(d.said(), rust_i18n::t!("conn.share_copied"));
+    assert!(!d.sees("p@ss"), "the password is never on screen");
+}
+
+/// Pasted it becomes a Development connection: the one who hands it on is told.
+#[gpui_kit::test]
+fn copying_says_what_the_string_does_not_carry(cx: &mut TestAppContext) {
+    let c = SavedConnection {
+        ssh: Some(SshConfig::new()),
+        ..pg(Env::Prod)
+    };
+    let mut d = Dialog::saved(cx, c, None);
+    d.copy();
+    let (env, ssh) = (
+        rust_i18n::t!("conn.share_env"),
+        rust_i18n::t!("conn.share_ssh"),
+    );
+    let said = d.said();
+    assert!(said.contains(&*env) && said.contains(&*ssh), "{said}");
+}
+
+#[gpui_kit::test]
+fn without_a_saved_password_the_rest_is_copied_and_it_is_said(cx: &mut TestAppContext) {
+    let mut d = Dialog::saved(cx, pg(Env::Dev), None);
+    assert_eq!(
+        d.copy(),
+        "postgresql://app@db.internal:5432/shop?sslmode=verify-full"
+    );
+    assert!(d.said().contains(&*rust_i18n::t!("conn.share_password")));
+}
+
+#[gpui_kit::test]
+fn the_menu_names_the_password_only_where_there_can_be_one(cx: &mut TestAppContext) {
+    use crate::connections::share::can_have_password;
+    let mut d = Dialog::saved(cx, sqlite("s1", "demo", Env::Dev), None);
+    d.with(|_, w, cx| w.right_click(("conn", 0usize), cx));
+    d.settle();
+    assert!(d.sees(&rust_i18n::t!("conn.share_menu")));
+    assert!(!d.sees(&rust_i18n::t!("conn.share_menu_password")));
+    let windows = SavedConnection {
+        windows_auth: true,
+        ..server("c1", DbKind::SqlServer)
+    };
+    assert!(!can_have_password(&windows));
+}
+
+#[gpui_kit::test]
+fn a_copied_string_fills_a_new_connection_with_the_same_fields(cx: &mut TestAppContext) {
+    let saved = [
+        (DbKind::Mysql, Tls::Disabled, "db.internal", "shop"),
+        (DbKind::Mysql, Tls::Required, "db.internal", "shop"),
+        (DbKind::Postgres, Tls::Unverified, "::1", "my db/1"),
+        (DbKind::Oracle, Tls::Required, "db.internal", "ORCL"),
+        (DbKind::Oracle, Tls::Disabled, "db.internal", "ORCL"),
+        (DbKind::SqlServer, Tls::Unverified, "db.internal", "shop"),
+        (DbKind::SqlServer, Tls::Disabled, "db.internal", "shop"),
+        (DbKind::Redis, Tls::Unverified, "cache.internal", "3"),
+        (DbKind::Redis, Tls::Disabled, "cache.internal", "3"),
+    ];
+    for (kind, tls, host, database) in saved {
+        let c = SavedConnection {
+            tls,
+            host: host.into(),
+            port: 7001,
+            user: "a@b:c".into(),
+            database: Some(database.into()),
+            ..server("c1", kind)
+        };
+        let mut d = Dialog::saved(cx, c, Some(SECRET));
+        let url = d.copy();
+        d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
+        d.settle();
+        d.paste(&url);
+        assert_eq!(d.kind(), kind, "{url}");
+        assert_eq!(d.form(|f, _, _| f.tls), tls, "{url}");
+        assert_eq!(d.text(|f| &f.host), host, "{url}");
+        assert_eq!(d.text(|f| &f.port), "7001", "{url}");
+        assert_eq!(d.text(|f| &f.user), "a@b:c", "{url}");
+        assert_eq!(d.text(|f| &f.password), SECRET, "{url}");
+        let field = if kind == DbKind::Redis {
+            d.text(|f| &f.redis_index)
+        } else {
+            d.text(|f| &f.database)
+        };
+        assert_eq!(field, database, "{url}");
+    }
+
+    let file = SavedConnection {
+        database: Some(r"C:\data\my app #1.db".into()),
+        ..sqlite("s1", "demo", Env::Dev)
+    };
+    let mut d = Dialog::saved(cx, file, None);
+    let url = d.copy();
+    d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
+    d.settle();
+    d.paste(&url);
+    assert_eq!(d.kind(), DbKind::Sqlite);
+    assert_eq!(d.text(|f| &f.path), "C:/data/my app #1.db");
+}

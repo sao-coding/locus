@@ -8,6 +8,7 @@ pub mod meta;
 pub mod objects;
 pub mod ops;
 pub mod rename;
+mod share;
 pub mod ssh;
 pub mod transfer;
 mod tree_hooks;

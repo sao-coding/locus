@@ -283,6 +283,18 @@ conn:
   test_ok: "Connected: server %{version}, %{time}."
   delete: Delete
   delete_confirm: Delete connection
+  share_menu: "Copy connection string"
+  share_menu_password: "Copy connection string with password"
+  share_copied: "Connection string copied."
+  share_password: "the password (not saved)"
+  share_left_out: " Not included: %{list}."
+  share_file: "the file itself"
+  share_separator: ", "
+  share_env: "the Production environment"
+  share_ssh: "SSH tunnel"
+  share_legacy_certs: "accepting old certificates"
+  share_program: "program name"
+  share_read_only: "read-only"
   delete_menu: Delete connection…
   delete_title: "Delete “%{name}”?"
   delete_body: The connection and its saved password are removed from every Space. Tabs that used it keep their SQL and have no connection.
