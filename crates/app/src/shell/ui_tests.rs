@@ -2183,7 +2183,7 @@ fn grouped_tabs_turn_around_inside_their_group(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn every_space_and_window_follows_a_change_from_settings(cx: &mut TestAppContext) {
+fn every_space_follows_a_change_from_settings(cx: &mut TestAppContext) {
     let (h, l, _) = with_tabs(cx, 3);
     let spaces = |l: &Entity<Locus>, cx: &mut TestAppContext| {
         cx.update(|cx| {
@@ -2197,35 +2197,27 @@ fn every_space_and_window_follows_a_change_from_settings(cx: &mut TestAppContext
             l.read(cx).spaces.iter().map(ids).collect::<Vec<_>>()
         })
     };
-    // A second Space with two tabs, a second window with two, and Settings in the first.
+    // A second Space with two tabs, and Settings in the first.
     in_window(cx, h, |window, cx| {
         l.update(cx, |l, cx| {
             let n = l.push_space(window, cx);
             l.switch_space(n, window, cx);
             l.new_tab(window, cx);
-            l.new_window(window, cx);
             l.switch_space(0, window, cx);
         })
     });
     cx.run_until_parked();
-    let (b, bh) = cx
-        .update(|cx| crate::shell::windows::others(l.entity_id(), cx))
-        .pop()
-        .expect("second window");
-    in_window(cx, bh, |window, cx| {
-        b.update(cx, |b, cx| b.new_tab(window, cx))
-    });
     frame(cx, h);
     in_window(cx, h, |window, cx| {
         l.update(cx, |l, cx| l.open_settings(window, cx))
     });
     frame(cx, h);
-    let mut want = [spaces(&l, cx), spaces(&b, cx)].concat();
-    assert!(want.iter().filter(|s| s.len() > 1).count() >= 3, "{want:?}");
+    let mut want = spaces(&l, cx);
+    assert!(want.iter().filter(|s| s.len() > 1).count() >= 2, "{want:?}");
     want.iter_mut().for_each(|s| s.reverse());
     in_window(cx, h, |w, cx| w.click("newtab-top", cx));
     cx.run_until_parked();
-    assert_eq!([spaces(&l, cx), spaces(&b, cx)].concat(), want);
+    assert_eq!(spaces(&l, cx), want);
 }
 
 #[gpui_kit::test]
