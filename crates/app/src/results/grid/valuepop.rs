@@ -421,7 +421,7 @@ impl ResultGrid {
                 .max_h(px(POP_MAX_H))
                 .overflow_hidden()
                 .mt(px(sc::S1))
-                .rounded(px(sc::R_MD))
+                .rounded(px(sc::R_SURFACE))
                 .bg(theme.popover)
                 .border_1()
                 .border_color(theme.border)

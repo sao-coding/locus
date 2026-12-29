@@ -321,7 +321,7 @@ impl QueryTab {
                     .items_center()
                     .px(px(S3))
                     .py(px(S1))
-                    .rounded(px(R_XS))
+                    .rounded(px(R_TAG))
                     .font_weight(FontWeight::SEMIBOLD)
                     .bg(bg)
                     .text_color(fg)

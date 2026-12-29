@@ -167,7 +167,7 @@ fn open_report(heads: [String; 2], lines: Vec<Line>, window: &mut Window, cx: &m
             .overflow_y_scroll()
             .px(px(S5))
             .py(px(S4))
-            .rounded(px(R_MD))
+            .rounded(px(R_SURFACE))
             .border_1()
             .border_color(t.ln)
             .bg(t.hv)

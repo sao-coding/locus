@@ -134,7 +134,7 @@ impl QueryTab {
                 .flex_none()
                 .px(px(sc::S3))
                 .py(px(1.))
-                .rounded(px(sc::R_SM))
+                .rounded(px(sc::R_TAG))
                 .bg(tone.opacity(0.16))
                 .text_color(tone)
                 .text_size(sc::text_rem(sc::TX_SM))

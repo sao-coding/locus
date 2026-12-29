@@ -121,7 +121,7 @@ impl Palette {
                     .px(px(S4))
                     .gap(px(S2))
                     .items_center()
-                    .rounded_full()
+                    .rounded(px(R_CONTROL))
                     .cursor_pointer()
                     .text_size(text_rem(TX_SM))
                     .text_color(if on { t.acc } else { t.tx3 })
@@ -228,7 +228,6 @@ impl Palette {
                 let size = crate::shell::theme::ChipSize {
                     w: 20.,
                     h: 16.,
-                    r: 4.,
                     text: 9.,
                 };
                 crate::shell::theme::engine_chip(kind, maria, size, cx)
@@ -246,7 +245,7 @@ impl Palette {
             .px(px(S4))
             .gap(px(S4))
             .items_center()
-            .rounded(px(R_MD))
+            .rounded(px(R_CONTROL))
             .cursor_pointer()
             .text_size(text_rem(TX_BASE))
             .text_color(t.tx)
@@ -272,7 +271,7 @@ impl Palette {
                     .flex_none()
                     .px(px(5.))
                     .h(px(15.))
-                    .rounded(px(4.))
+                    .rounded(px(R_TAG))
                     .flex()
                     .items_center()
                     .bg(bg)

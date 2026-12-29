@@ -175,7 +175,7 @@ impl ExportForm {
                     .px(px(S4))
                     .py(px(S3))
                     .gap(px(2.))
-                    .rounded(px(6.))
+                    .rounded(px(R_CONTROL))
                     .border_1()
                     .border_color(if on { theme.primary } else { theme.border })
                     .when(on, |d| d.bg(theme.muted))
@@ -594,13 +594,13 @@ impl QueryTab {
                     div()
                         .flex_1()
                         .h(px(4.))
-                        .rounded_full()
+                        .rounded(px(pill(4.)))
                         .bg(theme.muted)
                         .when(j.server.is_none(), |d| {
                             d.child(
                                 div()
                                     .h_full()
-                                    .rounded_full()
+                                    .rounded(px(pill(4.)))
                                     .bg(theme.primary)
                                     .w(relative(pct)),
                             )

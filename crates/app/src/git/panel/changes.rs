@@ -16,7 +16,7 @@ impl GitPanel {
             .gap(px(S2))
             .items_center()
             .text_size(text_rem(TX_BASE))
-            .rounded(px(R_MD));
+            .rounded(px(R_CONTROL));
         match row {
             Row::Empty => base
                 .text_color(t.tx3)

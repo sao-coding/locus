@@ -112,7 +112,7 @@ toolbar:
   pick_connection: 选择连接
   pick_connection_hint: 这个标签页使用的连接
   no_space_connections: 这个空间还没有连接
-  db_from_conn: 数据库在连接设置中指定
+  db_named: "数据库：%{name}"
 limit:
   rows: "上限 %{n} 行"
   unlimited: 不限行数
@@ -485,7 +485,6 @@ shell:
   no_tab_found: "没有匹配的标签页"
   search_tabs: 搜索标签页
   search_tabs_ph: 搜索标签页或连接名称…
-  split_group: "拆分 · %{n} 格"
   unsaved: 未保存
   state_ok: 已连接
   state_ok_ms: "已连接 · %{ms} ms"
@@ -988,6 +987,7 @@ split2:
   close_group: 关闭整组标签页
   remove: 移出拆分
   drag_out: 拖出此行即可移出拆分
+  drop_here: 拆分
   full_title: "已达 %{n} 格上限"
   full_body: "一组拆分最多 %{n} 格，再多每格的编辑器和结果都会太小，也容易在错的格子按下执行。"
   full_ask: "“%{name}”要怎么放？"
