@@ -8,8 +8,7 @@
 //! with the choices in a menu (`adaptive.rs`).
 use crate::adaptive::Adaptive;
 use crate::bartext::bar_text;
-use crate::capsule::{RING, dress};
-use crate::motion;
+use crate::capsule::{Glide, RING, dress};
 use crate::scale::*;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::h_flex;
@@ -117,6 +116,7 @@ pub(crate) fn group(
         }
         all[..count].into()
     });
+    let glide = Glide::new(format!("{group_id}-on"), inner(R_CONTROL, S1));
     for (at, it) in items.into_iter().enumerate() {
         let (click, all, focus) = (it.click, clicks.clone(), handles.clone());
         let sel = it.on;
@@ -128,7 +128,7 @@ pub(crate) fn group(
         };
         let name = SharedString::from(it.label.clone());
         let label = bar_text(it.label, TX_SM, cx);
-        let fade = SharedString::from(format!("{}-on", it.id));
+        let key = it.id.clone();
         let segment = h_flex()
             .id(it.id)
             .h(px(H_COMPACT))
@@ -137,11 +137,9 @@ pub(crate) fn group(
             .when(!fill, |d| d.flex_none().px(px(S5 - RING)))
             .rounded(px(inner(R_CONTROL, S1)))
             .text_size(text_rem(TX_SM));
-        // The fill is added below, so it can fade with the selection.
-        let segment = dress(segment, sel, t.tx2, None, cx)
+        let segment = dress(segment, sel, t.tx2, cx)
             .test_support()
             .track_focus(&handles[at].clone().tab_index(0).tab_stop(at == stop))
-            .when(sel, |d| d.text_color(text))
             .child(if fill {
                 label.min_w_0().truncate()
             } else {
@@ -161,12 +159,8 @@ pub(crate) fn group(
                 all[to](&ClickEvent::default(), w, cx);
             })
             .aria_label(name);
-        row = row.child(motion::eased(fade, sel, motion::FAST, move |v| {
-            segment.when(v > 0.0, |d| d.bg(bg.opacity(v)))
-        }));
+        row = row.child(glide.item(key, sel, (t.tx2, bg, text), segment));
     }
     // Measured by the UI tests.
-    row.id(SharedString::from(group_id))
-        .test_support()
-        .into_any_element()
+    glide.row(row.id(SharedString::from(group_id)).test_support())
 }

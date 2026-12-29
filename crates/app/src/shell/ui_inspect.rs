@@ -254,6 +254,11 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
             if a.text || b.text || parents[i].is_none() || parents[i] != parents[j] {
                 continue;
             }
+            // The selected fill of a row of capsules lies under the row, on purpose.
+            let fill = |n: &Node| n.path.last().is_some_and(|id| id.ends_with("-on-fill"));
+            if fill(a) || fill(b) {
+                continue;
+            }
             let w = f(a.b.right().min(b.b.right()) - a.b.left().max(b.b.left()));
             let h = f(a.b.bottom().min(b.b.bottom()) - a.b.top().max(b.b.top()));
             if w > tol && h > tol {

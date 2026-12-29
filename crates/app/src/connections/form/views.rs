@@ -4,7 +4,7 @@ use super::pick::engine_chip;
 use super::render::{enter_presses, pressable};
 use super::*;
 use crate::shell::seg::{SegItem, seg_fill};
-use crate::ui::{btn, input, toggle};
+use crate::ui::{btn, input, motion, toggle};
 use gpui_kit::component::color_picker::ColorPicker;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -234,26 +234,53 @@ impl ConnForm {
         } else {
             body = body.children(self.render_server(cx));
         }
-        body = body.child(self.render_folds(window, cx));
-        if let Some(fold) = self.fold {
+        // How far each row is open: the one just shut closes while the new one opens.
+        let folds = [Fold::Ssh, Fold::Tls, Fold::Mcp, Fold::Look];
+        let shown = folds.map(|fold| {
+            let supported = match fold {
+                Fold::Ssh => spec.supports_ssh,
+                Fold::Tls => spec.supports_tls,
+                Fold::Mcp => spec.supports_mcp,
+                Fold::Look => true,
+            };
+            let id = ("conn-fold-open", fold as usize);
+            let v = motion::progress(id, self.fold == Some(fold), motion::NORMAL, window, cx);
+            if supported { v } else { 0.0 }
+        });
+        body = body.child(self.render_folds(shown, window, cx));
+        for (fold, v) in folds.into_iter().zip(shown) {
+            if v <= 0.0 {
+                continue;
+            }
+            let open = self.fold == Some(fold);
             let panel = match fold {
                 Fold::Ssh => self.ssh.render(self.problem(Bad::Ssh), cx),
                 Fold::Tls => self.render_tls(cx),
                 Fold::Mcp => self.render_mcp(cx),
                 Fold::Look => self.render_look(cx),
             };
-            body = body.child(
-                v_flex()
-                    .id("conn-panel")
-                    .flex_none()
-                    .ml(px(LABEL_W + LABEL_GAP))
-                    .p(px(S5))
-                    .gap(px(S4))
-                    .rounded(px(R_SURFACE))
-                    .bg(t.hv)
-                    .child(panel)
-                    .test_support(),
-            );
+            let panel = v_flex()
+                .id(if open {
+                    "conn-panel"
+                } else {
+                    "conn-panel-closing"
+                })
+                .flex_none()
+                .ml(px(LABEL_W + LABEL_GAP))
+                .p(px(S5))
+                .gap(px(S4))
+                .rounded(px(R_SURFACE))
+                .bg(t.hv)
+                .child(panel)
+                .test_support();
+            // The gap above the panel folds away with it.
+            let height = self.fold_heights[fold as usize].clone();
+            let panel = motion::unfold(v, height, div().pt(px(S4)).child(panel));
+            body = body.child(div().flex_none().mt(px(-S4)).child(panel));
+            // The panel is the last thing in the body: follow its end as it opens.
+            if open && v < 1.0 {
+                self.body_scroll.scroll_to_bottom();
+            }
         }
         body.test_support().into_any_element()
     }
@@ -571,7 +598,7 @@ impl ConnForm {
     }
 
     /// The folded rows, two to a line, each with its current value.
-    fn render_folds(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn render_folds(&self, shown: [f32; 4], window: &mut Window, cx: &mut Context<Self>) -> Div {
         let t = crate::shell::theme::tokens(cx);
         let spec = engine::spec(self.kind);
         let mut folds = Vec::new();
@@ -615,12 +642,13 @@ impl ConnForm {
                     .when(open, |d| d.bg(t.on))
                     .when(!open, |d| d.hover(|s| s.bg(t.hv)))
                     .child(
-                        Icon::new(if open {
-                            IconName::ChevronDown
-                        } else {
-                            IconName::ChevronRight
-                        })
-                        .small()
+                        motion::turning_chevron(
+                            shown[fold as usize],
+                            Icon::new(IconName::ChevronRight),
+                            Icon::new(IconName::ChevronDown),
+                            // The size of `.small()`.
+                            px(14.),
+                        )
                         .text_color(t.tx3),
                     )
                     .child(div().flex_none().child(label.into_owned()))

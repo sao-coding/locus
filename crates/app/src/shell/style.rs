@@ -368,6 +368,9 @@ pub(crate) fn root_backdrop(glass: bool, cx: &mut App) {
     th.tokens.switch = ThemeToken::from(off_track);
 }
 
+/// How far below its place a dialog starts.
+const DIALOG_RISE: f32 = 8.0;
+
 /// `open_dialog` with the popup surface (`pop` at the popup alpha) as the dialog body.
 pub(crate) trait PopDialog {
     fn open_pop_dialog<F>(&mut self, cx: &mut App, build: F)
@@ -391,9 +394,26 @@ impl PopDialog for Window {
             + 'static,
     {
         use gpui_kit::component::WindowExt as _;
+        use gpui_kit::component::dialog::DialogEntrance;
+        // When it opened: the dialog rises into place from a little below.
+        let opened = std::rc::Rc::new(std::cell::Cell::new(None));
         self.open_dialog(cx, move |d, w, cx| {
             let bg = popup_bg(cx);
-            build(d, w, cx).bg(bg)
+            let at = opened.get().unwrap_or_else(|| crate::ui::motion::now(cx));
+            opened.set(Some(at));
+            let below = 1.0 - crate::ui::motion::since(at, crate::ui::motion::SOFT, w, cx);
+            // Enter in a dialog without an answer of its own closes it at once, so that the
+            // focus is back at once too (`build` may set its own answer).
+            let d = d.on_ok(|_, w, cx| {
+                w.close_dialog(cx);
+                false
+            });
+            let d = build(d, w, cx).bg(bg).entrance(DialogEntrance::Fade);
+            if below > 0.0 {
+                d.relative().top(px(DIALOG_RISE * below))
+            } else {
+                d
+            }
         });
     }
 }

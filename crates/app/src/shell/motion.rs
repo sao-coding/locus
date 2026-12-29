@@ -3,7 +3,7 @@ use super::*;
 use crate::ui::motion;
 
 /// Space switches: short, ease-out, and finished animations cost nothing.
-pub(crate) const SIDEBAR_ANIM: Duration = Duration::from_millis(180);
+pub(crate) const SIDEBAR_ANIM: Duration = motion::NORMAL;
 
 impl Locus {
     /// Width of the sidebar in `mode` when it is fully open.

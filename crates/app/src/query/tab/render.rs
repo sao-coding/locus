@@ -68,7 +68,11 @@ impl QueryTab {
             .size_full()
             .child(strip)
             .children(bar)
-            .child(div().flex_1().min_h_0().child(body))
+            .child(crate::ui::motion::fade_on_change(
+                "result-body",
+                self.ui.switches,
+                div().flex_1().min_h_0().child(body),
+            ))
             .into_any_element()
     }
 

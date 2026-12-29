@@ -698,6 +698,7 @@ impl QueryTab {
         } else {
             None
         };
+        let glide = capsule::Glide::new("st-on", R_CONTROL);
         let tabs: Vec<AnyElement> = SECTIONS
             .iter()
             .map(|(sec, key)| {
@@ -713,7 +714,7 @@ impl QueryTab {
                 let weak = weak.clone();
                 let sec = *sec;
                 let on = sec == section;
-                capsule::tab(SharedString::from(format!("st-{key}")), name, on, cx)
+                let tab = capsule::tab(SharedString::from(format!("st-{key}")), name, on, cx)
                     .child(crate::shell::bar_text(label, TX_SM, cx))
                     .children(n.map(|n| capsule::badge(n, on, cx)))
                     .on_click(move |_, _, cx| {
@@ -726,10 +727,11 @@ impl QueryTab {
                             cx.notify();
                         });
                     })
-                    .test_support()
-                    .into_any_element()
+                    .test_support();
+                glide.tab(format!("st-{key}"), on, tab, cx)
             })
             .collect();
+        let shown = SECTIONS.iter().position(|(s, _)| *s == section);
         let body = match (&s.data, section) {
             (Load::Loading, _) => self.structure_empty(t!("structure.loading").into_owned(), cx),
             (Load::Failed(e), _) => {
@@ -750,19 +752,23 @@ impl QueryTab {
         v_flex()
             .size_full()
             .child(
-                capsule::strip(cx)
-                    .id("st-tabs")
-                    .flex_wrap()
-                    .px(px(S5))
-                    .py(px(S1))
-                    .children(tabs)
-                    .test_support(),
+                glide.row(
+                    capsule::strip(cx)
+                        .id("st-tabs")
+                        .flex_wrap()
+                        .px(px(S5))
+                        .py(px(S1))
+                        .children(tabs)
+                        .test_support(),
+                ),
             )
-            .child(
+            .child(crate::ui::motion::fade_on_change(
+                "st-body",
+                shown.unwrap_or_default() as u64,
                 // Same left/right inset as the section switcher above, so the
                 // table lines up with the tabs instead of running past them.
                 div().flex_1().min_h_0().px(px(S5)).py(px(S3)).child(body),
-            )
+            ))
             .into_any_element()
     }
 

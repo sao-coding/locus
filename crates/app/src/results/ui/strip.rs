@@ -152,6 +152,9 @@ impl QueryTab {
             StripAct::Plan => self.show_special(Special::Plan, cx),
             StripAct::Stats => self.show_special(Special::Stats, cx),
             StripAct::Messages => {
+                if !matches!(self.pane(), Pane::Messages) {
+                    self.ui.switches += 1;
+                }
                 self.ui.special = None;
                 self.out.active = self.out.results.len();
                 cx.notify();
@@ -215,7 +218,9 @@ impl QueryTab {
                 .absolute()
                 .size_full(),
             );
-        strip = self.strip_tabs(strip, pane, width, cx);
+        // One fill for all the tabs of the strip, the ones on the right included.
+        let glide = capsule::Glide::new("result-on", R_CONTROL);
+        strip = self.strip_tabs(strip, &glide, pane, width, cx);
         strip = self.strip_tools(strip, pane, compact, menu, query_tables, cx);
         // Folded away, the filter has a row under the strip while asked for or in use.
         let row = (width < STRIP_NOFILTER_W
@@ -237,7 +242,7 @@ impl QueryTab {
             .flex_none()
             .w_full()
             .min_w_0()
-            .child(strip.test_support())
+            .child(glide.row(strip.test_support()))
             .children(row)
             .into_any_element()
     }
@@ -247,6 +252,7 @@ impl QueryTab {
     fn strip_tabs(
         &self,
         mut strip: Stateful<Div>,
+        glide: &capsule::Glide,
         pane: Pane,
         width: f32,
         cx: &mut Context<Self>,
@@ -324,8 +330,10 @@ impl QueryTab {
             if matches!(act, StripAct::Messages) && errors {
                 el = el.child(div().size(px(S3)).flex_none().rounded_full().bg(t.red));
             }
-            el.on_click(cx.listener(move |this, _, _, cx| this.do_strip_act(act, cx)))
-                .test_support()
+            let el = el
+                .on_click(cx.listener(move |this, _, _, cx| this.do_strip_act(act, cx)))
+                .test_support();
+            glide.tab(format!("rtab-{idx}"), on, el, cx)
         };
         // Natural width of a tab, which follows the interface font size: padding and label,
         // and the badge. The gap after it is counted with it.
