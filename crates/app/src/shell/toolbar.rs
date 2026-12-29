@@ -57,15 +57,6 @@ pub(crate) const TOOLS: &[Tool] = &[
 const DEFAULT: [&str; 4] = ["Explain", "Format", "Find", "Save"];
 /// More would leave no room for the connection's name.
 pub(crate) const MAX_TOOLS: usize = 10;
-/// Below this header width the default buttons do not all fit; on Production, whose tabs also
-/// show their transaction, below the second.
-const LESS_W: (f32, f32) = (656.0, 736.0);
-/// So much more, which the connection's name gets first, and there is room for more buttons:
-/// with more than the default ones Run shows its key only in a wider header (`extra_width`).
-const SPARE_W: f32 = 104.0;
-/// Width a button takes, with the gap beside it.
-const TOOL_W: f32 = scale::H_CONTROL + scale::S2;
-
 /// The chosen buttons from left to right. Names this version does not know are left out.
 pub(crate) fn chosen(s: &Settings) -> Vec<&'static Tool> {
     let find = |n: &str| TOOLS.iter().find(|t| t.name == n);
@@ -102,23 +93,6 @@ pub(crate) fn toggle(s: &mut Settings, name: &'static str) {
     });
 }
 
-/// How many of the chosen buttons a header `w` wide has room for; the others go into a menu.
-pub(crate) fn room(w: f32, zoom: f32, prod: bool) -> usize {
-    let n = DEFAULT.len();
-    let less_w = if prod { LESS_W.1 } else { LESS_W.0 } * zoom;
-    if w < less_w {
-        let gone = ((less_w - w) / TOOL_W).ceil();
-        return n.saturating_sub(gone as usize).max(1);
-    }
-    let more = ((w - less_w - SPARE_W * zoom) / TOOL_W).clamp(0.0, MAX_TOOLS as f32);
-    n + more as usize
-}
-
-/// How much wider the header has to be than with the default buttons to look the same.
-pub(crate) fn extra_width(s: &Settings) -> f32 {
-    chosen(s).len().saturating_sub(DEFAULT.len()) as f32 * TOOL_W
-}
-
 impl Tool {
     pub(crate) fn label(&self) -> String {
         crate::shell::shortcuts::command_name(self.cmd)
@@ -135,12 +109,13 @@ impl Tool {
 
 impl Locus {
     /// The chosen buttons, those beyond `room` in a menu. Explain also needs an engine with
-    /// plans, and has room for its name unless the header is `tight`.
+    /// plans. A header without room for the transaction mode (`tx_menu`: whether it is
+    /// manual) offers it in that menu too.
     pub(crate) fn header_tools(
         &self,
         can_explain: bool,
-        tight: bool,
         room: usize,
+        tx_menu: Option<bool>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut tools = chosen(crate::settings::get(cx));
@@ -150,11 +125,32 @@ impl Locus {
             true => tools.split_off(room.saturating_sub(1)),
             false => Vec::new(),
         };
-        let more = (!rest.is_empty()).then(|| {
+        let more = (!rest.is_empty() || tx_menu.is_some()).then(|| {
             let me = cx.entity().downgrade();
             btn::icon("tools-rest", crate::shell::icons::icon("more"))
                 .tooltip(t!("tools.more").into_owned())
                 .dropdown_menu(move |mut menu, _, cx| {
+                    if let Some(manual) = tx_menu {
+                        for (label, want) in
+                            [(t!("txn.mode_auto"), false), (t!("txn.mode_manual"), true)]
+                        {
+                            let me = me.clone();
+                            menu = menu.item(
+                                crate::ui::menu::new(label.into_owned())
+                                    .checked(manual == want)
+                                    .on_click(move |_, window, cx| {
+                                        if manual != want {
+                                            let _ = me.update(cx, |this, cx| {
+                                                this.tx_toggle_mode(window, cx)
+                                            });
+                                        }
+                                    }),
+                            );
+                        }
+                        if !rest.is_empty() {
+                            menu = menu.separator();
+                        }
+                    }
                     for t in &rest {
                         let (me, cmd) = (me.clone(), t.cmd);
                         let key = crate::shell::keymap::menu_key(cmd, cx);
@@ -179,14 +175,7 @@ impl Locus {
             .map(|t| {
                 let cmd = t.cmd;
                 let icon = crate::shell::icons::icon(t.icon);
-                let button = match cmd {
-                    Shortcut::Explain if tight => btn::icon(t.id, icon).secondary(),
-                    Shortcut::Explain => btn::secondary(t.id)
-                        .icon(icon)
-                        .label(t!("explain.button").into_owned()),
-                    _ => btn::icon(t.id, icon),
-                };
-                button
+                btn::icon(t.id, icon)
                     .tooltip(t.tooltip(cx))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.perform(cmd, false, window, cx);
@@ -268,20 +257,6 @@ mod tests {
         change(&mut s, |v| v.clear());
         assert_eq!(names(&s), Vec::<&str>::new());
         assert_eq!(s.toolbar, Some(Vec::new()), "none is a choice too");
-    }
-
-    #[test]
-    fn the_header_has_room_by_its_width() {
-        assert_eq!(room(700., 1., false), DEFAULT.len());
-        assert_eq!(room(700., 1., true), DEFAULT.len() - 2);
-        assert_eq!(room(300., 1., false), 1, "the menu");
-        let few = LESS_W.0 + SPARE_W;
-        assert_eq!(room(few + 2.5 * TOOL_W, 1., false), DEFAULT.len() + 2);
-        // The header of a new window: a button that is added is seen at once.
-        assert!(room(884., 1., false) > DEFAULT.len());
-        assert!(room(884., 1., true) > DEFAULT.len());
-        assert!(room(f32::MAX, 1., false) >= MAX_TOOLS);
-        assert!(room(1000., 1.2, false) < room(1000., 1., false));
     }
 
     #[test]

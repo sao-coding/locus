@@ -615,6 +615,13 @@ fn plain_labels_drift_apart_with_cjk_metrics() {
 
 // ---- SQL editor header ---------------------------------------------------------
 
+/// The header names the tab only then.
+fn hide_sidebar(cx: &mut TestAppContext, h: AnyWindowHandle, l: &Entity<Locus>) {
+    l.update(cx, |l, cx| l.set_sidebar_mode(SidebarMode::Hidden, cx));
+    frame(cx, h);
+    frame(cx, h);
+}
+
 fn prod_header(cx: &mut TestAppContext, w: f32) -> (AnyWindowHandle, Entity<Locus>) {
     locus(
         cx,
@@ -653,7 +660,8 @@ fn header_controls_share_one_28_px_row(cx: &mut TestAppContext) {
 #[test]
 fn header_labels_share_one_baseline_with_cjk_metrics() {
     with_fallback_text(|cx| {
-        let (h, _) = prod_header(cx, 1500.);
+        let (h, l) = prod_header(cx, 1500.);
+        hide_sidebar(cx, h, &l);
         in_window(cx, h, |window, cx| {
             let chip = t!("prod.chip_ro").into_owned();
             let labels = [
@@ -737,6 +745,7 @@ fn stop_and_run_hints_share_baseline_across_scales() {
 fn tab_title_keeps_no_slot_for_the_unsaved_dot(cx: &mut TestAppContext) {
     // Wide enough for the whole title (the crumb title is the first to shrink).
     let (h, l) = prod_header(cx, 2400.);
+    hide_sidebar(cx, h, &l);
     let saved = in_window(cx, h, |w, _| {
         let crumb = w.find("crumb-title").bounds();
         let title = text_named(w, "SELECT 1;").remove(0).bounds();
@@ -838,7 +847,7 @@ fn connection_picker_is_never_squeezed(cx: &mut TestAppContext) {
                         None => w.find("run-split").bounds(),
                     };
                     assert!(
-                        next.left() - picker.right() >= px(scale::S5 - 0.5),
+                        next.left() - picker.right() >= px(scale::S4 - 0.5),
                         "{case}: clipped, {picker:?} before {next:?}"
                     );
                     crate::shell::ui_inspect::assert_clean(w, &case);
@@ -1957,7 +1966,7 @@ fn side_areas_slide_and_end_at_their_width(cx: &mut TestAppContext) {
     let left = |cx: &mut TestAppContext| {
         frame(cx, h);
         in_window(cx, h, |w, _| {
-            f32::from(w.find("crumb-title").bounds().left())
+            f32::from(w.find("conn-picker").bounds().left())
         })
     };
     // The first frame with motion on starts at rest.

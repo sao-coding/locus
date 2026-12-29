@@ -1731,42 +1731,45 @@ impl Locus {
             .as_ref()
             .map(|s| s.r.schema.clone())
             .unwrap_or_default();
-        let mut crumb = h_flex().flex_1().min_w_0().gap(px(S4)).items_center();
+        // Names give way to the room there is; the table's goes last.
+        let mut crumb = h_flex()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .gap(px(S4))
+            .items_center();
+        let step = |text: String| {
+            div()
+                .min_w_0()
+                .flex_shrink(4.)
+                .truncate()
+                .text_color(t.tx3)
+                .child(text)
+        };
         if let Some(c) = &conn {
             crumb = crumb
                 .child(self.conn_badge(c, cx))
-                .child(div().flex_none().text_color(t.tx3).child(c.name.clone()))
+                .child(step(c.name.clone()))
                 .child(chevron());
         }
-        crumb = crumb
-            .child(div().flex_none().text_color(t.tx3).child(schema))
-            .child(chevron())
-            .child(
-                h_flex()
-                    .min_w_0()
-                    .gap(px(S3))
-                    .items_center()
-                    .child(kind_icon(tab_kind(tr)).size(px(14.)).text_color(col))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(text_rem(TX_MD))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.tx1)
-                            .child(tr.display_title(cx)),
-                    ),
-            );
+        crumb = crumb.child(step(schema)).child(chevron()).child(
+            h_flex()
+                .min_w_0()
+                .gap(px(S3))
+                .items_center()
+                .child(kind_icon(tab_kind(tr)).size(px(14.)).text_color(col))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(text_rem(TX_MD))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(t.tx1)
+                        .child(tr.display_title(cx)),
+                ),
+        );
         let tab2 = tab.clone();
-        h_flex()
-            .id("card-header")
-            .flex_none()
-            .h(px(H_TAB + S2))
-            .pl(px(S6))
-            .pr(px(S5))
-            .gap(px(S5))
-            .items_center()
-            .border_b_1()
+        crate::shell::header::header_bar()
             .border_color(t.ln)
             .text_size(text_rem(TX_SM))
             .child(self.sidebar_toggle(cx))
@@ -1779,6 +1782,7 @@ impl Locus {
                         this.request_refresh_structure(tab2.clone(), window, cx)
                     })),
             )
+            .test_support()
             .into_any_element()
     }
 

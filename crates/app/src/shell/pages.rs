@@ -364,15 +364,7 @@ impl Locus {
                 t!("git.diff_subtitle"),
             ),
         };
-        h_flex()
-            .id("card-header")
-            .flex_none()
-            .h(px(scale::H_TAB + scale::S2))
-            .pl(px(scale::S6))
-            .pr(px(scale::S5))
-            .gap(px(scale::S5))
-            .items_center()
-            .border_b_1()
+        crate::shell::header::header_bar()
             .border_color(t.ln)
             .child(self.sidebar_toggle(cx))
             .child(kind_icon(kind).size(px(14.)).text_color(t.tx2))
@@ -398,6 +390,7 @@ impl Locus {
                     .then(|| self.changed_settings_button(cx))
                     .flatten(),
             )
+            .test_support()
             .into_any_element()
     }
 }

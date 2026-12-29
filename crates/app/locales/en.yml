@@ -673,7 +673,6 @@ stats:
   truncated: Stopped at the memory cap
   footer: "%{phase} · %{elapsed}"
 explain:
-  button: Explain
   tooltip: "Show the query plan of the statement at the cursor"
   menu: Explain
   menu_analyze: Explain Analyze

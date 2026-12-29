@@ -673,7 +673,6 @@ stats:
   truncated: メモリ上限で停止
   footer: "%{phase} · %{elapsed}"
 explain:
-  button: Explain
   tooltip: "カーソル位置の文のクエリプランを表示"
   menu: Explain
   menu_analyze: Explain Analyze

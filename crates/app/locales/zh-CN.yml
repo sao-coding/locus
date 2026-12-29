@@ -673,7 +673,6 @@ stats:
   truncated: 已在内存上限停止
   footer: "%{phase} · %{elapsed}"
 explain:
-  button: Explain
   tooltip: "显示光标所在语句的执行计划"
   menu: Explain
   menu_analyze: Explain Analyze

@@ -34,6 +34,8 @@ pub(crate) mod tabs;
 pub(crate) mod theme;
 pub(crate) mod titlebar;
 #[cfg(test)]
+mod titlebar_tests;
+#[cfg(test)]
 mod toggle_tests;
 pub(crate) mod toolbar;
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! Sidebar frame (v3): search, Connections section, pinned tiles, New query,
+//! Sidebar frame (v3): Connections section, pinned tiles, New query,
 //! Tabs section with search, footer with Space dots; icon mode.
 use super::*;
 use crate::shell::tab_groups::conn_row;
@@ -16,7 +16,6 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
 
-        let search = self.sidebar_search(cx);
         let (conn_head, conns) = self.sidebar_connections(cx);
         let ordered = s.ordered(cx);
         let pins = self.sidebar_pins(&ordered, cx);
@@ -28,7 +27,6 @@ impl Locus {
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(search.test_support())
             .child(conn_head)
             .child(conns)
             .child(
@@ -130,30 +128,6 @@ impl Locus {
                     s.new_tab_position = (!top).then(|| "top".into());
                 })
             })
-    }
-
-    /// The "Search ... Ctrl K" field that opens the palette.
-    fn sidebar_search(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let t = crate::shell::theme::tokens(cx);
-        h_flex()
-            .id("sb-search")
-            .flex_none()
-            .mx(px(scale::S5))
-            .mt(px(scale::S2))
-            .mb(px(scale::S5))
-            .h(px(scale::H_ROW))
-            .px(px(scale::S4))
-            .gap(px(scale::S4))
-            .items_center()
-            .rounded(px(scale::R_CONTROL))
-            .bg(t.hv)
-            .text_color(t.tx3)
-            .cursor_pointer()
-            .hover(|st| st.bg(t.on))
-            .child(crate::shell::icons::icon("search").size(px(14.)))
-            .child(div().flex_1().child(t!("shell.search").into_owned()))
-            .children(keymap::menu_key(Shortcut::Palette, cx).map(|k| kbd(k.replace('+', " "), cx)))
-            .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx)))
     }
 
     /// Connections section: header with the add menu, and the list of the Space's connections.
@@ -591,7 +565,7 @@ impl Locus {
             .into_any_element()
     }
 
-    /// Icon mode (56 px): search, connection badges, tab markers, Space dots.
+    /// Icon mode (56 px): connection badges, tab markers, Space dots.
     fn render_icon_sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let s = self.space();
@@ -601,17 +575,9 @@ impl Locus {
             .min_h_0()
             .w_full()
             .gap(px(scale::S2))
+            .pt(px(scale::S2))
             .items_center()
             .overflow_y_scroll();
-        col = col.child(
-            btn::icon("sb-search", crate::shell::icons::icon("search"))
-                .tooltip(keymap::with_key(
-                    t!("shell.search_tip"),
-                    Shortcut::Palette,
-                    cx,
-                ))
-                .on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))),
-        );
         let members: Vec<SavedConnection> = s
             .connections
             .iter()
