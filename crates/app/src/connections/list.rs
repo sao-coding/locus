@@ -24,9 +24,10 @@ impl Locus {
         let group = SharedString::from(format!("conn-row-{i}"));
         let id = c.id.clone();
         let id_q = c.id.clone();
+        let place = format!("{} · {}", self.engine_name(c), c.subtitle());
         let tooltip = match tls_warning(c.tls, c.kind) {
-            Some(w) => format!("{}\n{}\n{}", c.subtitle(), state_label, w),
-            None => format!("{}\n{}", c.subtitle(), state_label),
+            Some(w) => format!("{place}\n{state_label}\n{w}"),
+            None => format!("{place}\n{state_label}"),
         };
         let me = cx.entity().downgrade();
         let menu = self.conn_menu(c.id.clone(), me.clone(), cx);

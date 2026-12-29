@@ -1296,6 +1296,52 @@ mod tests {
         });
     }
 
+    /// A chosen icon takes the logo's place on the same 20 x 18 chip; a key this
+    /// version does not know falls back to the engine's logo.
+    #[gpui_kit::test]
+    fn a_chosen_icon_replaces_the_engine_logo_in_the_chip(cx: &mut TestAppContext) {
+        let with_icon = |id: &str, icon: &str| {
+            let mut c = sqlite(id, id, Env::Dev);
+            c.icon = Some(icon.into());
+            c
+        };
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![with_icon("d1", "star"), with_icon("d2", "gone")],
+            &["d1", "d2"],
+            None,
+        );
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "own-icon-chip");
+            let all = |id: &'static str| -> Vec<_> {
+                w.find_all(id).iter().map(|e| e.bounds()).collect()
+            };
+            let (chips, icons, logos) = (all("engine-chip"), all("own-icon"), all("engine-logo"));
+            assert_eq!(chips.len(), 2, "one chip per sidebar row: {chips:?}");
+            assert_eq!(icons.len(), 1, "only d1 has an icon: {icons:?}");
+            assert_eq!(logos.len(), 1, "d2 keeps its logo: {logos:?}");
+            let icon = icons[0];
+            let chip = *chips
+                .iter()
+                .find(|c| c.contains(&icon.center()))
+                .expect("the icon sits in a chip");
+            assert!(
+                !chip.contains(&logos[0].center()),
+                "no logo next to the icon"
+            );
+            assert_eq!(
+                chip.size,
+                gpui_kit::size(px(20.), px(18.)),
+                "chip size unchanged"
+            );
+            assert_eq!(icon.size, logos[0].size, "as large as a logo");
+            assert_v_centers_aligned(&[("chip", chip), ("icon", icon)], 0.5);
+            assert_inset(chip, icon, 2.0, "icon inside its chip");
+            assert_clean(w, "own-icon-chip");
+        });
+    }
+
     /// Engine chips keep their 20 x 18 box: SQLite shows its logo centred at two thirds
     /// of the chip height; Oracle (no logo) keeps a chip of the same size for its label.
     #[gpui_kit::test]

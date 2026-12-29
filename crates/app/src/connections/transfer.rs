@@ -172,6 +172,17 @@ mod tests {
         assert_ne!(v[0].conn.id, v[1].conn.id);
     }
 
+    /// The chosen icon travels with the export; a cleared one is not written.
+    #[::core::prelude::v1::test]
+    fn export_keeps_the_chosen_icon() {
+        let (mut c, _) = parse_url("mysql://u@h:3306/d").unwrap();
+        assert!(!export_json(&[c.clone()]).unwrap().contains("\"icon\""));
+        c.icon = Some("star".into());
+        let j = export_json(&[c]).unwrap();
+        let back: Vec<SavedConnection> = serde_json::from_str(&j).unwrap();
+        assert_eq!(back[0].icon.as_deref(), Some("star"));
+    }
+
     #[::core::prelude::v1::test]
     fn export_has_no_password() {
         let (c, _) = parse_url("mysql://u:secret@h:3306/d").unwrap();
