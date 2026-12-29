@@ -2,4 +2,4 @@
 default: minor
 ---
 
-# A new window now holds just the page you moved there, sends whatever else you open to the main window, and never loses its SQL
+# A new window now holds just one page and keeps its SQL, and the toolbar drops buttons already on screen (new tab, History, Git, Replace) and has a working Diagram button

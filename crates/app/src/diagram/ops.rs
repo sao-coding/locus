@@ -139,7 +139,11 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.default_schema(&conn_id) {
+        // The completion cache fills as the editor is typed in; the schema tree may know more.
+        let schema = self
+            .default_schema(&conn_id)
+            .or_else(|| self.objects.read(cx).main_schema(&conn_id));
+        match schema {
             Some(schema) => self.open_diagram(conn_id, schema, window, cx),
             None => crate::shell::toast::show(t!("erv3.no_schema").to_string(), cx),
         }
