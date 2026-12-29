@@ -12,7 +12,7 @@
 //!   gap / dialog body padding (the mock's 18–20), `S8` page outer padding.
 //! * Heights: badges `H_BADGE` 20, compact buttons `H_COMPACT` 24, default buttons / inputs /
 //!   selects `H_CONTROL` 28, sidebar / nav / history rows `H_ROW` 32, active tab `H_TAB`
-//!   44, title bar `H_TITLEBAR` 36, status and prod bar `H_BAR` 28.
+//!   44, title bar `H_TITLEBAR` 40, status and prod bar `H_BAR` 28.
 //! * Radii, by role. No other number, and none of the kit's `rounded_sm/md/lg()` (they are
 //!   in rem, so they grow with the font size); `tests/radii.rs` holds that.
 //!   * `R_TAG` 4: small things inside a control or a row (badges, tags, kbd, checkbox,
@@ -56,7 +56,7 @@ pub const H_CONTROL: f32 = 28.0;
 /// Height of a sidebar, nav or history row.
 pub const H_ROW: f32 = 32.0;
 /// Height of the title bar.
-pub const H_TITLEBAR: f32 = 36.0;
+pub const H_TITLEBAR: f32 = 40.0;
 /// Height of the status and Production bars.
 pub const H_BAR: f32 = 28.0;
 /// Height of the active tab.

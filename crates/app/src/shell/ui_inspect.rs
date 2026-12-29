@@ -1274,9 +1274,10 @@ mod tests {
         });
     }
 
-    /// The search field and the Connections section header start at one left edge.
+    /// The sidebar starts with its Connections section, level with the card: the search
+    /// field above it moved to the title bar.
     #[gpui_kit::test]
-    fn sidebar_search_and_section_header_share_a_left_edge(cx: &mut TestAppContext) {
+    fn sidebar_starts_with_the_connections_level_with_the_card(cx: &mut TestAppContext) {
         let (h, _) = locus(
             cx,
             1300.,
@@ -1286,13 +1287,15 @@ mod tests {
         );
         in_window(cx, h, |w, _| {
             let file = dump_to_file(w, "sidebar");
-            let search = bounds(w, "sb-search");
-            let header = bounds(w, "conns-toggle");
             assert!(file.exists());
-            assert_left_aligned(&[("search", search), ("connections header", header)], 0.5);
-            // The `+` button's hover box ends where the search box ends.
-            let add = bounds(w, "add-conn");
-            assert_right_aligned(&[("search", search), ("add connection", add)], 0.5);
+            assert!(w.find_all("sb-search").is_empty());
+            let bar = bounds(w, "title-bar");
+            let head = bounds(w, "card-header");
+            let header = bounds(w, "conns-toggle");
+            // Inside the card's border.
+            assert_eq!(head.top(), bar.bottom() + px(1.));
+            let gap = f32::from(header.top() - bar.bottom());
+            assert!((0.0..=8.0).contains(&gap), "gap above the section: {gap}");
         });
     }
 
@@ -1963,7 +1966,7 @@ mod tests {
             crate::shell::ui_tests::with_fallback_text(|cx| {
                 let (h, view) = locus(
                     cx,
-                    1180.,
+                    1230.,
                     vec![sqlite("d1", "demo", Env::Dev)],
                     &["d1"],
                     Some("d1"),

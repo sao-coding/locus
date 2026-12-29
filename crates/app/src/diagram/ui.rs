@@ -6,8 +6,9 @@
 //! Every control is 28 px high; groups are split by a hairline. Below
 //! `HEAD_COMPACT_W` the labelled tools keep only their icon (the tooltip
 //! carries the label); below `HEAD_NARROW_W` the breadcrumb keeps only the
-//! engine badge and the title (the title's tooltip has the full path), so
-//! nothing overlaps or clips when the window is narrow.
+//! engine badge and the title (the title's tooltip has the full path). Below
+//! `HEAD_FOLD_W` the layout, view and export tools go into a "..." menu, and below
+//! `HEAD_TINY_W` so do zoom in and out, so nothing sticks out of a narrow card.
 //!
 //! Footer: connection state, version, counts and a hint.
 use crate::shell::scale::*;
@@ -20,10 +21,27 @@ const HEAD_COMPACT_W: f32 = 1080.0;
 /// Below this header width the breadcrumb drops the connection name, schema
 /// and scope text.
 const HEAD_NARROW_W: f32 = 860.0;
+/// Below this one the layout, view and export tools are behind "...".
+const HEAD_FOLD_W: f32 = 700.0;
+/// Below this one only fitting stays of the zoom tools.
+const HEAD_TINY_W: f32 = 540.0;
+
+#[derive(Clone, Copy, PartialEq)]
+struct Bucket {
+    compact: bool,
+    narrow: bool,
+    fold: bool,
+    tiny: bool,
+}
 
 /// Which side of each breakpoint a header width is on.
-fn head_bucket(w: f32) -> (bool, bool) {
-    (w < HEAD_COMPACT_W, w < HEAD_NARROW_W)
+fn head_bucket(w: f32) -> Bucket {
+    Bucket {
+        compact: w < HEAD_COMPACT_W,
+        narrow: w < HEAD_NARROW_W,
+        fold: w < HEAD_FOLD_W,
+        tiny: w < HEAD_TINY_W,
+    }
 }
 
 /// A ghost 28 px toolbar button: icon and label, or the icon alone (label in
@@ -49,24 +67,15 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let tab = self.active_tab(cx);
         let conn = self.active_conn(cx).cloned();
-        let (compact, narrow) = head_bucket(self.card_head_w.get());
-        let crumb = self.diagram_crumb(&tab, conn.as_ref(), narrow, cx);
-        let tools = self.diagram_tools(&tab, compact, cx);
+        let bucket = head_bucket(self.card_head_w.get());
+        let crumb = self.diagram_crumb(&tab, conn.as_ref(), bucket.narrow, cx);
+        let tools = self.diagram_tools(&tab, bucket, cx);
         let prod = conn
             .as_ref()
             .is_some_and(|c| c.env == locus_core::connection::store::Env::Prod);
         let probe = self.card_head_w.clone();
         let me_id = cx.entity_id();
-        h_flex()
-            .id("card-header")
-            .relative()
-            .flex_none()
-            .h(px(H_TAB + S2))
-            .pl(px(S6))
-            .pr(px(S5))
-            .gap(px(S5))
-            .items_center()
-            .border_b_1()
+        crate::shell::header::header_bar()
             .border_color(if prod { t.red } else { t.ln })
             .child(
                 // Width probe: re-render only when a breakpoint is crossed.
@@ -87,6 +96,7 @@ impl Locus {
             .child(self.sidebar_toggle(cx))
             .child(crumb)
             .child(tools)
+            .test_support()
             .into_any_element()
     }
 
@@ -149,6 +159,17 @@ impl Locus {
                 )
                 .child(chevron());
         }
+        // A pop-out window has the name in its title bar.
+        if self.viewer {
+            return crumb.when(!narrow, |c| {
+                c.child(
+                    bar_text(scope, TX_SM, cx)
+                        .min_w_0()
+                        .truncate()
+                        .text_color(t.tx3),
+                )
+            });
+        }
         crumb
             .child(
                 h_flex()
@@ -189,9 +210,15 @@ impl Locus {
     fn diagram_tools(
         &self,
         tab: &Entity<QueryTab>,
-        compact: bool,
+        bucket: Bucket,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let Bucket {
+            compact,
+            fold,
+            tiny,
+            ..
+        } = bucket;
         let t = crate::shell::theme::tokens(cx);
         let sep = || div().flex_none().w(px(1.)).h(px(16.)).bg(t.on);
         let mut tools = h_flex()
@@ -203,11 +230,14 @@ impl Locus {
             tools = tools.child(scope).child(sep());
         }
         tools = tools
-            .child(self.diagram_zoom_group(tab, cx))
+            .child(self.diagram_zoom_group(tab, tiny, cx))
             .child(sep())
-            .child(self.diagram_view_group(tab, compact, cx))
-            .child(sep())
-            .child(self.diagram_export_button(tab, compact, cx))
+            .when(!fold, |h| {
+                h.child(self.diagram_view_group(tab, compact, cx))
+                    .child(sep())
+                    .child(self.diagram_export_button(tab, compact, cx))
+            })
+            .when(fold, |h| h.child(self.diagram_more_button(tab, tiny)))
             .child(sep())
             .when(self.can_pop_out(tab, cx), |h| {
                 h.child(self.pop_out_button(cx)).child(sep())
@@ -254,43 +284,60 @@ impl Locus {
             compact,
         )
         .disabled(!loaded)
-        .dropdown_menu(move |menu, _, _| {
-            let w1 = weak.clone();
-            let mut menu = menu.item(
-                crate::ui::menu::new(t!("erv3.copy_mermaid").to_string()).on_click(
-                    move |_, window, cx| {
-                        let _ = w1.update(cx, |t, cx| t.copy_mermaid(window, cx));
-                    },
-                ),
-            );
-            if supports_ddl {
-                let w2 = weak.clone();
-                menu = menu.item(
-                    crate::ui::menu::new(t!("erv3.copy_ddl").to_string()).on_click(
-                        move |_, window, cx| {
-                            let _ = w2.update(cx, |t, cx| t.copy_ddl(window, cx));
-                        },
-                    ),
-                );
-            }
-            let (w3, w4) = (weak.clone(), weak.clone());
-            menu.separator()
-                .item(
-                    crate::ui::menu::new(t!("erv3.save_png").to_string()).on_click(
-                        move |_, window, cx| {
-                            let _ = w3.update(cx, |t, cx| t.export_diagram_image(true, window, cx));
-                        },
-                    ),
-                )
-                .item(
-                    crate::ui::menu::new(t!("erv3.save_svg").to_string()).on_click(
-                        move |_, window, cx| {
-                            let _ =
-                                w4.update(cx, |t, cx| t.export_diagram_image(false, window, cx));
-                        },
-                    ),
-                )
-        })
+        .dropdown_menu(move |menu, _, _| export_items(menu, &weak, supports_ddl))
+    }
+
+    /// What a narrow header has no room for: arrange, reload, JOIN path, the view's
+    /// choices, export and (when `tiny`) zoom in and out.
+    fn diagram_more_button(&self, tab: &Entity<QueryTab>, tiny: bool) -> impl IntoElement + use<> {
+        let weak = tab.downgrade();
+        btn::icon("er-more", crate::shell::icons::icon("more"))
+            .tooltip(t!("tools.more").into_owned())
+            .dropdown_menu(move |mut menu, _, cx| {
+                let Some(tab) = weak.upgrade() else {
+                    return menu;
+                };
+                let view = ViewState::read(&tab, cx);
+                let supports_ddl = tab.read(cx).diagram_supports_ddl();
+                let act = |menu: PopupMenu,
+                           label: String,
+                           f: fn(&mut QueryTab, &mut Context<QueryTab>)| {
+                    let weak = weak.clone();
+                    menu.item(crate::ui::menu::new(label).on_click(move |_, _, cx| {
+                        let _ = weak.update(cx, f);
+                    }))
+                };
+                if tiny {
+                    menu = act(menu, t!("erv3.zoom_in").into_owned(), |t, cx| {
+                        t.diagram_zoom(1, cx)
+                    });
+                    menu = act(menu, t!("erv3.zoom_out").into_owned(), |t, cx| {
+                        t.diagram_zoom(-1, cx)
+                    });
+                    menu = menu.separator();
+                }
+                menu = act(menu, t!("erv3.arrange").into_owned(), |t, cx| {
+                    t.diagram_auto_arrange(cx)
+                });
+                menu = act(menu, t!("erv3.reload_tip").into_owned(), |t, cx| {
+                    t.reload_diagram(cx)
+                });
+                if let Some(view) = view {
+                    menu = act(menu, t!("erv3.join_path_tip").into_owned(), |t, cx| {
+                        t.diagram_join_path(cx)
+                    });
+                    let w = weak.clone();
+                    menu = menu.item(
+                        crate::ui::menu::new(t!("erv3.minimap").into_owned())
+                            .tick(view.minimap)
+                            .on_click(move |_, _, cx| {
+                                let _ = w.update(cx, |t, cx| t.diagram_toggle_minimap(cx));
+                            }),
+                    );
+                    menu = view_items(menu.separator(), &weak, view);
+                }
+                export_items(menu.separator(), &weak, supports_ddl)
+            })
     }
 
     /// Depth menu (centred diagrams only), "show whole schema" and "show
@@ -361,10 +408,21 @@ impl Locus {
     }
 
     /// Zoom: − 100 % + and fit, bound to the view's zoom.
-    fn diagram_zoom_group(&self, tab: &Entity<QueryTab>, cx: &mut Context<Self>) -> Div {
+    fn diagram_zoom_group(
+        &self,
+        tab: &Entity<QueryTab>,
+        tiny: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = crate::shell::theme::tokens(cx);
         let zoom = tab.read(cx).diagram_zoom_pct(cx);
         let (t_out, t_in, t_fit) = (tab.clone(), tab.clone(), tab.clone());
+        let fit = btn::icon("er-fit", crate::shell::icons::icon("maximize"))
+            .tooltip(t!("t2.diagram_fit_tip").into_owned())
+            .on_click(move |_, _, cx| t_fit.update(cx, |t, cx| t.diagram_fit(cx)));
+        if tiny {
+            return group().child(fit);
+        }
         group()
             .child(
                 btn::icon("er-zoom-out", crate::shell::icons::icon("minus"))
@@ -390,11 +448,7 @@ impl Locus {
                     .tooltip(t!("erv3.zoom_in").into_owned())
                     .on_click(move |_, _, cx| t_in.update(cx, |t, cx| t.diagram_zoom(1, cx))),
             )
-            .child(
-                btn::icon("er-fit", crate::shell::icons::icon("maximize"))
-                    .tooltip(t!("t2.diagram_fit_tip").into_owned())
-                    .on_click(move |_, _, cx| t_fit.update(cx, |t, cx| t.diagram_fit(cx))),
-            )
+            .child(fit)
     }
 
     /// Auto arrange, reload, JOIN path, the View menu (card detail, line
@@ -419,18 +473,12 @@ impl Locus {
                     .tooltip(t!("erv3.reload_tip").into_owned())
                     .on_click(move |_, _, cx| t_reload.update(cx, |t, cx| t.reload_diagram(cx))),
             );
-        let (density, minimap) = {
-            let tr = tab.read(cx);
-            (tr.diagram_density(cx), tr.diagram_minimap(cx))
-        };
-        let Some(d) = density else {
+        let Some(view) = ViewState::read(tab, cx) else {
             return g;
         };
         let weak = tab.downgrade();
         let t_mm = tab.clone();
         let t_join = tab.clone();
-        let style = tab.read(cx).diagram_edge_style(cx).unwrap_or_default();
-        let (inferred, groups, _) = tab.read(cx).diagram_insights(cx).unwrap_or_default();
         g = g
             .child(
                 btn::icon("er-join-path", crate::shell::icons::icon("link"))
@@ -439,55 +487,11 @@ impl Locus {
             )
             .child(
                 tool_button("er-view", "layers", t!("erv3.view").to_string(), compact)
-                    .dropdown_menu(move |mut menu, _, _| {
-                        menu = menu.item(crate::ui::menu::head(t!("erv3.density").to_string()));
-                        for opt in [Density::Full, Density::Keys, Density::Header] {
-                            let weak = weak.clone();
-                            menu = menu.item(
-                                crate::ui::menu::new(density_label(opt))
-                                    .tick(d == opt)
-                                    .on_click(move |_, _, cx| {
-                                        let _ =
-                                            weak.update(cx, |t, cx| t.diagram_set_density(opt, cx));
-                                    }),
-                            );
-                        }
-                        menu = menu
-                            .separator()
-                            .item(crate::ui::menu::head(t!("erv3.edge_style").to_string()));
-                        for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
-                            let weak = weak.clone();
-                            menu = menu.item(
-                                crate::ui::menu::new(edge_label(opt))
-                                    .tick(style == opt)
-                                    .on_click(move |_, _, cx| {
-                                        let _ = weak
-                                            .update(cx, |t, cx| t.diagram_set_edge_style(opt, cx));
-                                    }),
-                            );
-                        }
-                        let (w1, w2) = (weak.clone(), weak.clone());
-                        menu.separator()
-                            .item(
-                                crate::ui::menu::new(t!("erv3.show_inferred").to_string())
-                                    .tick(inferred)
-                                    .on_click(move |_, _, cx| {
-                                        let _ =
-                                            w1.update(cx, |t, cx| t.diagram_toggle_inferred(cx));
-                                    }),
-                            )
-                            .item(
-                                crate::ui::menu::new(t!("erv3.color_groups").to_string())
-                                    .tick(groups)
-                                    .on_click(move |_, _, cx| {
-                                        let _ = w2.update(cx, |t, cx| t.diagram_toggle_groups(cx));
-                                    }),
-                            )
-                    }),
+                    .dropdown_menu(move |menu, _, _| view_items(menu, &weak, view)),
             )
             .child(
                 btn::icon("er-minimap", crate::shell::icons::icon("map"))
-                    .selected(minimap)
+                    .selected(view.minimap)
                     .tooltip(t!("erv3.minimap").into_owned())
                     .on_click(move |_, _, cx| {
                         t_mm.update(cx, |t, cx| t.diagram_toggle_minimap(cx))
@@ -577,6 +581,106 @@ impl Locus {
             )
             .into_any_element()
     }
+}
+
+/// What the diagram shows now, for the View menu.
+#[derive(Clone, Copy)]
+struct ViewState {
+    density: Density,
+    style: EdgeStyle,
+    inferred: bool,
+    groups: bool,
+    minimap: bool,
+}
+
+impl ViewState {
+    /// None until the diagram is loaded.
+    fn read(tab: &Entity<QueryTab>, cx: &App) -> Option<Self> {
+        let tr = tab.read(cx);
+        let density = tr.diagram_density(cx)?;
+        let (inferred, groups, _) = tr.diagram_insights(cx).unwrap_or_default();
+        Some(Self {
+            density,
+            style: tr.diagram_edge_style(cx).unwrap_or_default(),
+            inferred,
+            groups,
+            minimap: tr.diagram_minimap(cx),
+        })
+    }
+}
+
+/// Card detail, line style, inferred relations and colour groups.
+fn view_items(mut menu: PopupMenu, weak: &WeakEntity<QueryTab>, view: ViewState) -> PopupMenu {
+    menu = menu.item(crate::ui::menu::head(t!("erv3.density").to_string()));
+    for opt in [Density::Full, Density::Keys, Density::Header] {
+        let weak = weak.clone();
+        menu = menu.item(
+            crate::ui::menu::new(density_label(opt))
+                .tick(view.density == opt)
+                .on_click(move |_, _, cx| {
+                    let _ = weak.update(cx, |t, cx| t.diagram_set_density(opt, cx));
+                }),
+        );
+    }
+    menu = menu
+        .separator()
+        .item(crate::ui::menu::head(t!("erv3.edge_style").to_string()));
+    for opt in [EdgeStyle::Bezier, EdgeStyle::Smooth] {
+        let weak = weak.clone();
+        menu = menu.item(
+            crate::ui::menu::new(edge_label(opt))
+                .tick(view.style == opt)
+                .on_click(move |_, _, cx| {
+                    let _ = weak.update(cx, |t, cx| t.diagram_set_edge_style(opt, cx));
+                }),
+        );
+    }
+    let (w1, w2) = (weak.clone(), weak.clone());
+    menu.separator()
+        .item(
+            crate::ui::menu::new(t!("erv3.show_inferred").to_string())
+                .tick(view.inferred)
+                .on_click(move |_, _, cx| {
+                    let _ = w1.update(cx, |t, cx| t.diagram_toggle_inferred(cx));
+                }),
+        )
+        .item(
+            crate::ui::menu::new(t!("erv3.color_groups").to_string())
+                .tick(view.groups)
+                .on_click(move |_, _, cx| {
+                    let _ = w2.update(cx, |t, cx| t.diagram_toggle_groups(cx));
+                }),
+        )
+}
+
+/// Mermaid, DDL where the driver can, PNG and SVG.
+fn export_items(mut menu: PopupMenu, weak: &WeakEntity<QueryTab>, supports_ddl: bool) -> PopupMenu {
+    let w1 = weak.clone();
+    menu = menu.item(
+        crate::ui::menu::new(t!("erv3.copy_mermaid").to_string()).on_click(move |_, window, cx| {
+            let _ = w1.update(cx, |t, cx| t.copy_mermaid(window, cx));
+        }),
+    );
+    if supports_ddl {
+        let w2 = weak.clone();
+        menu = menu.item(
+            crate::ui::menu::new(t!("erv3.copy_ddl").to_string()).on_click(move |_, window, cx| {
+                let _ = w2.update(cx, |t, cx| t.copy_ddl(window, cx));
+            }),
+        );
+    }
+    let (w3, w4) = (weak.clone(), weak.clone());
+    menu.separator()
+        .item(
+            crate::ui::menu::new(t!("erv3.save_png").to_string()).on_click(move |_, window, cx| {
+                let _ = w3.update(cx, |t, cx| t.export_diagram_image(true, window, cx));
+            }),
+        )
+        .item(
+            crate::ui::menu::new(t!("erv3.save_svg").to_string()).on_click(move |_, window, cx| {
+                let _ = w4.update(cx, |t, cx| t.export_diagram_image(false, window, cx));
+            }),
+        )
 }
 
 fn depth_label(d: Depth) -> String {

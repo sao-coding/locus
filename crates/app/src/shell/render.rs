@@ -67,7 +67,7 @@ impl Render for Locus {
             .when_some(root_bg, |d, b| d.bg(b))
             .children(bg_layers)
             .text_color(t.tx)
-            .child(self.render_title_bar(cx))
+            .child(self.render_title_bar(window, cx))
             .children(self.render_space_popover(cx))
             .child(
                 h_flex()

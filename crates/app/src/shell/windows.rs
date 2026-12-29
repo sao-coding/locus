@@ -798,9 +798,19 @@ mod tests {
             assert!(has(w, "table-refresh"));
             assert!(!has(w, "stop"));
             assert_clean(w, "viewer window");
-            for gone in ["sb-search", "rail", "pop-out", "toggle-sidebar"] {
+            for gone in [
+                "conns-toggle",
+                "title-search",
+                "space-chip",
+                "rail",
+                "pop-out",
+                "toggle-sidebar",
+            ] {
                 assert!(!has(w, gone), "{gone} should not be in a viewer window");
             }
+            // The name is in the title bar; the header below has the tools.
+            assert!(has(w, "title-name") && !has(w, "crumb-title"));
+            assert_eq!(f32::from(bounds(w, "conn-picker").left()), 8. + 1. + 8.);
             let pane = bounds(w, "table-pane");
             assert!(
                 f32::from(pane.left()) < 24.,
@@ -828,7 +838,9 @@ mod tests {
         });
         // The first window keeps its own sidebar.
         frames(cx, h);
-        in_window(cx, h, |w, _| assert!(has(w, "sb-search") && has(w, "rail")));
+        in_window(cx, h, |w, _| {
+            assert!(has(w, "conns-toggle") && has(w, "rail"))
+        });
     }
 
     #[gpui_kit::test]
@@ -857,7 +869,7 @@ mod tests {
         frames(cx, bh);
         assert!(!b.read_with(cx, |l, _| l.viewer));
         in_window(cx, bh, |w, _| {
-            assert!(has(w, "sb-search") && has(w, "rail"))
+            assert!(has(w, "conns-toggle") && has(w, "rail"))
         });
     }
 
@@ -923,7 +935,8 @@ mod tests {
         frames(cx, bh);
         in_window(cx, bh, |w, _| {
             dump_to_file(w, "viewer-diagram");
-            assert!(!has(w, "pop-out") && !has(w, "rail") && !has(w, "sb-search"));
+            assert!(has(w, "title-name") && !has(w, "er-crumb-title"));
+            assert!(!has(w, "pop-out") && !has(w, "rail") && !has(w, "conns-toggle"));
         });
     }
 }

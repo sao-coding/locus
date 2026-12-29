@@ -97,6 +97,11 @@ const GLYPHS: &[(&str, &str)] = glyphs![
     "git-commit",
     "cloud-download",
     "undo",
+    // The window's caption buttons: our own drawings on a 10 px grid, not Lucide.
+    "window-minimize",
+    "window-maximize",
+    "window-restore",
+    "window-close",
 ];
 
 /// gpui-kit's assets plus the glyphs above under `app/<name>.svg`.
