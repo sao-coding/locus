@@ -458,39 +458,36 @@ fn both_steps_are_the_same_size_also_in_a_small_window(cx: &mut TestAppContext) 
     }
 }
 
-// "Copy connection string…": the dialog, and its string pasted back into the form.
+// "Copy connection string": what the menu copies, and the string pasted back into the form.
 
 const SECRET: &str = "p@ss:w/r?d#1% ü";
 
 impl Dialog<'_> {
-    /// The app with `c` saved in the Space, and its connection string dialog open.
-    fn share<'a>(cx: &'a mut TestAppContext, c: SavedConnection, pw: Option<&str>) -> Dialog<'a> {
+    /// The app with `c` saved in the Space, and `pw` as its password.
+    fn saved<'a>(cx: &'a mut TestAppContext, c: SavedConnection, pw: Option<&str>) -> Dialog<'a> {
         let id = c.id.clone();
         let (h, l) = locus(cx, 1300., vec![c], &[&id], None);
         let mut d = Dialog { cx, h, l };
-        d.with(|l, window, cx| {
-            l.update(cx, |l, cx| {
-                let c = l.conns[0].clone();
+        d.with(|l, _, cx| {
+            l.update(cx, |l, _| {
                 if let Some(pw) = pw {
-                    l.store.set_password(&c, Some(pw)).unwrap();
+                    l.store.set_password(&l.conns[0], Some(pw)).unwrap();
                 }
-                l.open_share_connection(c.id, window, cx);
             });
         });
         d.settle();
         d
     }
 
-    /// What the box shows.
-    fn shown_url(&mut self) -> String {
-        use gpui_kit::base::test_support::texts;
-        self.with(|_, w, _| {
-            texts(w)
-                .iter()
-                .filter(|t| format!("{:?}", t.path()).contains("share-url"))
-                .map(|t| t.text().to_string())
-                .collect()
-        })
+    fn copy(&mut self, with_password: bool) -> String {
+        self.with(|l, _, cx| {
+            l.update(cx, |l, cx| {
+                let id = l.conns[0].id.clone();
+                l.copy_connection_string(&id, with_password, cx)
+            })
+        });
+        self.settle();
+        self.clipboard()
     }
 
     fn clipboard(&mut self) -> String {
@@ -500,10 +497,42 @@ impl Dialog<'_> {
             .unwrap_or_default()
     }
 
-    /// Nothing on screen, in no input and no toast, holds the password.
-    fn assert_secret_unseen(&mut self) {
+    fn sees(&mut self, text: &str) -> bool {
         use gpui_kit::base::test_support::texts;
-        self.with(|_, w, _| assert!(texts(w).iter().all(|t| !t.text().contains("p@ss"))));
+        self.with(|_, w, _| texts(w).iter().any(|t| t.text().contains(text)))
+    }
+
+    /// The newest toast.
+    fn said(&mut self) -> String {
+        self.with(|l, _, cx| {
+            l.read(cx)
+                .toasts
+                .read(cx)
+                .newest()
+                .unwrap_or("")
+                .to_string()
+        })
+    }
+
+    /// Opens the row's menu and presses the entry called `key`.
+    fn choose(&mut self, key: &str) {
+        use gpui_kit::{MouseButton, test::TestEventExt as _};
+        self.with(|_, w, cx| w.right_click(("conn", 0usize), cx));
+        self.settle();
+        let label = rust_i18n::t!(key).into_owned();
+        self.with(|_, w, cx| {
+            use gpui_kit::base::test_support::texts;
+            let at = texts(w)
+                .iter()
+                .find(|t| t.text() == label)
+                .unwrap_or_else(|| panic!("no {label}"))
+                .bounds()
+                .center();
+            w.pointer_move(at, None, cx);
+            w.pointer_down(at, MouseButton::Left, cx);
+            w.pointer_up(at, MouseButton::Left, cx);
+        });
+        self.settle();
     }
 }
 
@@ -516,100 +545,60 @@ fn pg(env: Env) -> SavedConnection {
 }
 
 #[gpui_kit::test]
-fn the_connection_string_leaves_the_password_out_until_asked(cx: &mut TestAppContext) {
-    let mut d = Dialog::share(cx, pg(Env::Dev), Some(SECRET));
-    let plain = "postgresql://app@db.internal:5432/shop?sslmode=verify-full";
-    assert_eq!(d.shown_url(), plain);
-    assert!(d.shown("share-password") && !d.shown("share-warning"));
-    assert!(!d.shown("share-note"), "a URL carries all of this one");
-    d.click("share-copy");
-    assert_eq!(d.clipboard(), plain);
-    assert!(!d.open_dialog(), "copying closes the dialog");
-
-    d.with(|l, w, cx| l.update(cx, |l, cx| l.open_share_connection("c1".into(), w, cx)));
-    d.settle();
-    d.click("share-password");
+fn the_menu_copies_the_string_at_once_with_or_without_the_password(cx: &mut TestAppContext) {
+    let mut d = Dialog::saved(cx, pg(Env::Dev), Some(SECRET));
+    d.choose("conn.share_menu");
     assert_eq!(
-        d.shown_url(),
-        "postgresql://app:••••••••@db.internal:5432/shop?sslmode=verify-full"
+        d.clipboard(),
+        "postgresql://app@db.internal:5432/shop?sslmode=verify-full"
     );
-    assert!(d.shown("share-warning"));
-    d.assert_secret_unseen();
-    d.click("share-copy");
+    assert!(!d.open_dialog());
+    d.choose("conn.share_menu_password");
+    assert!(!d.open_dialog());
     let (c, password) = locus_core::connection::store::parse_url(&d.clipboard()).unwrap();
     assert_eq!((password.as_str(), c.tls), (SECRET, Tls::Required));
-    d.assert_secret_unseen();
-
-    // The box is off again the next time.
-    d.with(|l, w, cx| l.update(cx, |l, cx| l.open_share_connection("c1".into(), w, cx)));
-    d.settle();
-    assert_eq!(d.shown_url(), plain);
+    assert_eq!(d.said(), rust_i18n::t!("conn.share_copied_password"));
+    assert!(!d.sees("p@ss"), "the password is never on screen");
 }
 
 /// Pasted it becomes a Development connection: the one who hands it on is told.
 #[gpui_kit::test]
-fn a_production_string_says_that_the_environment_is_not_in_it(cx: &mut TestAppContext) {
-    let mut d = Dialog::share(cx, pg(Env::Prod), None);
-    assert!(d.shown("share-note"));
-}
-
-#[gpui_kit::test]
-fn no_password_to_include_means_no_checkbox(cx: &mut TestAppContext) {
-    let mut d = Dialog::share(cx, pg(Env::Dev), None);
-    assert!(!d.shown("share-password") && d.shown("share-why"));
-    drop(d);
-    d = Dialog::share(cx, sqlite("s1", "demo", Env::Dev), None);
-    assert!(!d.shown("share-password") && !d.shown("share-why"));
-    assert!(d.shown("share-note"), "the file is not in the string");
-}
-
-#[cfg(windows)]
-#[gpui_kit::test]
-fn a_windows_sign_in_has_no_password_to_include(cx: &mut TestAppContext) {
-    let c = SavedConnection {
-        windows_auth: true,
-        ..server("c1", DbKind::SqlServer)
-    };
-    let mut d = Dialog::share(cx, c, Some(SECRET));
-    assert!(!d.shown("share-password") && d.shown("share-why"));
-}
-
-#[gpui_kit::test]
-fn the_connection_string_dialog_is_laid_out_in_one_column(cx: &mut TestAppContext) {
-    use crate::shell::ui_inspect::{
-        assert_clean, assert_left_aligned, assert_right_aligned, assert_v_centers_aligned, bounds,
-        dump_to_file,
-    };
+fn copying_says_what_the_string_does_not_carry(cx: &mut TestAppContext) {
     let c = SavedConnection {
         ssh: Some(SshConfig::new()),
         ..pg(Env::Prod)
     };
-    let mut d = Dialog::share(cx, c, Some(SECRET));
-    d.click("share-password");
-    // The dialog has risen into place.
-    d.cx.executor()
-        .advance_clock(std::time::Duration::from_secs(2));
+    let mut d = Dialog::saved(cx, c, None);
+    d.copy(false);
+    let (env, ssh) = (
+        rust_i18n::t!("conn.share_env"),
+        rust_i18n::t!("conn.share_ssh"),
+    );
+    let said = d.said();
+    assert!(said.contains(&*env) && said.contains(&*ssh), "{said}");
+}
+
+#[gpui_kit::test]
+fn without_a_saved_password_nothing_is_copied(cx: &mut TestAppContext) {
+    let mut d = Dialog::saved(cx, pg(Env::Dev), None);
+    d.cx.update(|cx| cx.write_to_clipboard(ClipboardItem::new_string("mine".into())));
+    assert_eq!(d.copy(true), "mine");
+    assert_eq!(d.said(), rust_i18n::t!("conn.share_no_password"));
+}
+
+#[gpui_kit::test]
+fn the_password_entry_is_only_where_there_can_be_one(cx: &mut TestAppContext) {
+    use crate::connections::share::can_have_password;
+    let mut d = Dialog::saved(cx, sqlite("s1", "demo", Env::Dev), None);
+    d.with(|_, w, cx| w.right_click(("conn", 0usize), cx));
     d.settle();
-    d.with(|_, w, _| {
-        dump_to_file(w, "share-connection");
-        assert_clean(w, "share-connection");
-        let url = bounds(w, "share-url");
-        assert_left_aligned(
-            &[
-                ("url", url),
-                ("checkbox", bounds(w, "share-password")),
-                ("warning", bounds(w, "share-warning")),
-                ("not carried", bounds(w, "share-note")),
-            ],
-            0.5,
-        );
-        let copy = bounds(w, "share-copy");
-        assert_right_aligned(&[("url", url), ("copy", copy)], 0.5);
-        assert_v_centers_aligned(
-            &[("cancel", bounds(w, "share-cancel")), ("copy", copy)],
-            0.5,
-        );
-    });
+    assert!(d.sees(&rust_i18n::t!("conn.share_menu")));
+    assert!(!d.sees(&rust_i18n::t!("conn.share_menu_password")));
+    let windows = SavedConnection {
+        windows_auth: true,
+        ..server("c1", DbKind::SqlServer)
+    };
+    assert_eq!(can_have_password(&windows), !cfg!(windows));
 }
 
 #[gpui_kit::test]
@@ -634,10 +623,8 @@ fn a_copied_string_fills_a_new_connection_with_the_same_fields(cx: &mut TestAppC
             database: Some(database.into()),
             ..server("c1", kind)
         };
-        let mut d = Dialog::share(cx, c, Some(SECRET));
-        d.click("share-password");
-        d.click("share-copy");
-        let url = d.clipboard();
+        let mut d = Dialog::saved(cx, c, Some(SECRET));
+        let url = d.copy(true);
         d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
         d.settle();
         d.paste(&url);
@@ -659,9 +646,8 @@ fn a_copied_string_fills_a_new_connection_with_the_same_fields(cx: &mut TestAppC
         database: Some(r"C:\data\my app #1.db".into()),
         ..sqlite("s1", "demo", Env::Dev)
     };
-    let mut d = Dialog::share(cx, file, None);
-    d.click("share-copy");
-    let url = d.clipboard();
+    let mut d = Dialog::saved(cx, file, None);
+    let url = d.copy(false);
     d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
     d.settle();
     d.paste(&url);

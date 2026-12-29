@@ -402,17 +402,9 @@ fn pct_encode(s: &str, keep: &str) -> String {
 /// What a URL cannot carry (SSH tunnel, Oracle program name, ...) is left out.
 /// The result holds `password`: never log or store it.
 pub fn to_url(c: &SavedConnection, password: Option<&str>) -> String {
-    let secret = password.filter(|p| !p.is_empty());
-    write_url(c, secret.map(|p| pct_encode(p, "")))
-}
-
-/// [`to_url`] with dots in the password's place, for the screen: it needs no password.
-pub fn masked_url(c: &SavedConnection) -> String {
-    write_url(c, Some("••••••••".into()))
-}
-
-/// `secret` goes in as it is: already encoded, or a mask.
-fn write_url(c: &SavedConnection, secret: Option<String>) -> String {
+    let secret = password
+        .filter(|p| !p.is_empty())
+        .map(|p| pct_encode(p, ""));
     let spec = crate::connection::engine::spec(c.kind);
     let database = c.database.as_deref().unwrap_or_default();
     if spec.uses_file_path {
@@ -972,10 +964,6 @@ mod share_tests {
         assert_eq!(
             to_url(&c, Some("a b@c")),
             "postgresql://bob:a%20b%40c@db:5432/app?sslmode=verify-full"
-        );
-        assert_eq!(
-            masked_url(&c),
-            "postgresql://bob:••••••••@db:5432/app?sslmode=verify-full"
         );
         assert_eq!(
             to_url(&c, Some("")),

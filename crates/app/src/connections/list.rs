@@ -173,6 +173,11 @@ impl Locus {
             .find(|c| c.id == cid)
             .map(|c| c.kind)
             .unwrap_or_default();
+        let can_have_password = self
+            .conns
+            .iter()
+            .find(|c| c.id == cid)
+            .is_some_and(crate::connections::share::can_have_password);
         // "Use in the current tab" needs a query tab in front and an engine with SQL.
         let can_use = !self.active_tab(cx).read(cx).owns_connection() && self.is_sql_conn(&cid);
         let spaces: Vec<(usize, String)> = self
@@ -266,14 +271,24 @@ impl Locus {
                     }
                 })),
             ));
-            let c = cid.clone();
-            menu = menu.item(item(
-                t!("conn.share_menu").into_owned(),
-                Some("copy"),
-                act(Box::new(move |this, w, cx| {
-                    this.open_share_connection(c.clone(), w, cx)
-                })),
-            ));
+            // Group 4: hand it to someone else.
+            menu = menu.separator();
+            for (with_password, label) in [
+                (false, "conn.share_menu"),
+                (true, "conn.share_menu_password"),
+            ] {
+                if with_password && !can_have_password {
+                    continue;
+                }
+                let c = cid.clone();
+                menu = menu.item(item(
+                    t!(label).into_owned(),
+                    Some("copy"),
+                    act(Box::new(move |this, _, cx| {
+                        this.copy_connection_string(&c, with_password, cx)
+                    })),
+                ));
+            }
             // Destructive last.
             let c = cid.clone();
             menu.separator().item(danger(
