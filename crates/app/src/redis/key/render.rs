@@ -69,7 +69,7 @@ impl KeyView {
             .id(("redis-cell", ix * 2 + col as usize))
             .px(px(3.))
             .mx(px(-3.))
-            .rounded(px(R_XS))
+            .rounded(px(R_TAG))
             .font_family(mono)
             .text_size(px(crate::shell::theme::grid_size(cx)));
         if let Some(c) = self.cell.as_ref().filter(|c| c.ix == ix && c.col == col) {
@@ -236,7 +236,7 @@ impl KeyView {
                 .h(px(20.))
                 .flex()
                 .items_center()
-                .rounded(px(R_XS))
+                .rounded(px(R_TAG))
                 .bg(t.hv)
                 .text_size(text_rem(TX_XS))
                 .text_color(t.tx2)
@@ -342,7 +342,7 @@ impl KeyView {
                     .flex()
                     .items_center()
                     .gap(px(S3))
-                    .rounded(px(R_XS))
+                    .rounded(px(R_TAG))
                     .bg(t.red.opacity(0.12))
                     .text_size(text_rem(TX_XS))
                     .text_color(t.red_text)

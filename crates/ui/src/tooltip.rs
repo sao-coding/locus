@@ -1,8 +1,11 @@
 //! Tooltips that stay away while a menu is open, so one never lies on top of a menu:
 //! [`tip`] and [`Tip`] wrap gpui-component's tooltip; [`watch_menus`] counts the open menus.
 use crate::menu::PopupMenu;
+use crate::scale::R_SURFACE;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    AnyView, App, AppContext as _, Context, IntoElement, Render, SharedString, Window, div,
+    AnyView, App, AppContext as _, Context, IntoElement, Render, SharedString, Styled as _, Window,
+    div, px,
 };
 
 /// Menus open right now (`PopupMenu` entities alive); see [`watch_menus`].
@@ -46,8 +49,20 @@ impl Render for Quiet {
 /// A tooltip builder for `Element::tooltip`.
 pub fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {
-        let inner = gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx);
+        let inner = tooltip(text.clone().into()).build(window, cx);
         cx.new(|_| Quiet(inner)).into()
+    }
+}
+
+/// The kit's tooltip: a single line has the theme's control radius; several lines make it a
+/// surface.
+fn tooltip(text: SharedString) -> Tooltip {
+    let lines = text.contains('\n');
+    let tip = Tooltip::new(text);
+    if lines {
+        tip.rounded(px(R_SURFACE))
+    } else {
+        tip
     }
 }
 
@@ -63,7 +78,7 @@ impl Tip {
 
     /// The tooltip view.
     pub fn build(self, window: &mut Window, cx: &mut App) -> AnyView {
-        let inner = gpui_kit::component::tooltip::Tooltip::new(self.0).build(window, cx);
+        let inner = tooltip(self.0).build(window, cx);
         cx.new(|_| Quiet(inner)).into()
     }
 }

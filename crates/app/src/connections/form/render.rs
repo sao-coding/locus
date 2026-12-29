@@ -83,7 +83,12 @@ impl ConnForm {
                     .text_color(t.tx4)
                     .child(t!("conn.kind").to_string()),
             );
-        let badge_fg = if t.dark { t.acc_fg } else { gpui_kit::white() };
+        // Dark ink on the engine colours, not `acc_fg`: that follows the Space.
+        let badge_fg = if t.dark {
+            gpui_kit::rgb(0x1a1410).into()
+        } else {
+            gpui_kit::white()
+        };
         for (i, spec) in engine::specs().iter().enumerate() {
             let selected = self.kind == spec.kind;
             let k = spec.kind;
@@ -93,7 +98,7 @@ impl ConnForm {
                     .h(px(H_ROW))
                     .gap(px(9.))
                     .px(px(S4))
-                    .rounded(px(R_SM))
+                    .rounded(px(R_CONTROL))
                     .cursor_pointer()
                     .items_center()
                     .when(selected, |d| d.bg(t.on).text_color(t.tx1))
@@ -102,7 +107,7 @@ impl ConnForm {
                         div()
                             .size(px(H_BADGE))
                             .flex_none()
-                            .rounded(px(R_XS))
+                            .rounded(px(R_TAG))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -146,7 +151,7 @@ impl ConnForm {
                         .px(px(S4))
                         .gap(px(S4))
                         .items_center()
-                        .rounded(px(R_SM))
+                        .rounded(px(R_CONTROL))
                         .cursor_pointer()
                         .text_color(t.tx3)
                         .hover(|s| s.bg(t.hv).text_color(t.tx))

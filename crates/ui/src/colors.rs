@@ -11,8 +11,8 @@ pub struct Pal {
     pub tx4: u32,
     /// Decoration only (chevrons, disabled glyphs); exempt from the 4.5 : 1 rule.
     pub tx5: u32,
-    /// Accent / green / yellow / red as *text* (the plain colours stay for fills and strokes).
-    pub acc_text: u32,
+    /// Green / yellow / red as *text* (the plain colours stay for fills and strokes). The
+    /// accent's text colour follows the Space: `accent.rs`.
     pub grn_text: u32,
     pub yel_text: u32,
     pub red_text: u32,
@@ -35,7 +35,6 @@ pub const DARK: Pal = Pal {
     tx3: 0xa39b8f,
     tx4: 0x948c80,
     tx5: 0x6f685e,
-    acc_text: 0xe8803a,
     grn_text: 0x7fb685,
     yel_text: 0xd9a441,
     red_text: 0xe59a8a,
@@ -56,7 +55,6 @@ pub const LIGHT: Pal = Pal {
     tx3: 0x645c50,
     tx4: 0x6a6256,
     tx5: 0x8a8174,
-    acc_text: 0xa84e16,
     grn_text: 0x386b40,
     yel_text: 0x8f6410,
     red_text: 0xa8402c,
@@ -127,7 +125,6 @@ mod tests {
         }
         // Status colours as text are used on cards and popups, not on the glass sidebar.
         for (tn, t) in [
-            ("acc_text", p.acc_text),
             ("grn_text", p.grn_text),
             ("yel_text", p.yel_text),
             ("red_text", p.red_text),

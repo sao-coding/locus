@@ -326,7 +326,7 @@ impl SettingsPage {
                     .id(SharedString::from(format!("{id}-more")))
                     .px(px(S5))
                     .py(px(S4))
-                    .rounded(px(R_SM))
+                    .rounded(px(R_SURFACE))
                     .bg(t.hv)
                     .test_support()
             }))
@@ -401,7 +401,7 @@ impl SettingsPage {
             if s.bare {
                 rows.children(s.rows)
             } else {
-                rows.rounded(px(R_MD))
+                rows.rounded(px(R_SURFACE))
                     .border_1()
                     .border_color(t.ln)
                     .children(s.rows.into_iter().enumerate().map(|(i, r)| {

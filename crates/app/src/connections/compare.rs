@@ -167,7 +167,7 @@ fn open_report(heads: [String; 2], lines: Vec<Line>, window: &mut Window, cx: &m
             .overflow_y_scroll()
             .px(px(S5))
             .py(px(S4))
-            .rounded(px(R_MD))
+            .rounded(px(R_SURFACE))
             .border_1()
             .border_color(t.ln)
             .bg(t.hv)
@@ -175,7 +175,7 @@ fn open_report(heads: [String; 2], lines: Vec<Line>, window: &mut Window, cx: &m
             .children(lines.iter().map(|l| {
                 let row = div()
                     .pl(px(16. * l.indent as f32))
-                    .text_color(line_color(l.kind, t))
+                    .text_color(line_color(l.kind, &t))
                     .whitespace_normal()
                     .child(l.text.clone());
                 match l.kind {

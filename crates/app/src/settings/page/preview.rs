@@ -16,7 +16,7 @@ impl SettingsPage {
             .w_full()
             .px(px(S5))
             .py(px(S4))
-            .rounded(px(R_MD))
+            .rounded(px(R_SURFACE))
             .bg(t.hv)
             .font_family(cx.theme().mono_font_family.clone())
             .text_size(cx.theme().mono_font_size)
@@ -99,7 +99,7 @@ impl SettingsPage {
             .id("stripes-preview")
             .test_support()
             .w_full()
-            .rounded(px(R_SM))
+            .rounded(px(R_SURFACE))
             .border_1()
             .border_color(t.ln)
             .font_family(th::grid_font(cx))
@@ -109,6 +109,10 @@ impl SettingsPage {
                     .h(px(th::grid_row_height(cx) - 4.))
                     .when(i > 0, |d| d.border_t_1().border_color(t.ln))
                     .when(striped && i % 2 == 1, |d| d.bg(t.grid_alt))
+                    // The last row fills the frame's bottom corners.
+                    .when(i + 1 == ROWS.len(), |d| {
+                        d.rounded_b(px(inner(R_SURFACE, 1.)))
+                    })
                     .children(
                         row.iter()
                             .map(|c| div().flex_1().min_w_0().px(px(S5)).truncate().child(*c)),

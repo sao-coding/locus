@@ -265,13 +265,13 @@ pub(crate) fn sweep(window: &Window, max_row_h: f32, tol: f32) -> Vec<String> {
 }
 
 /// Checks every visible button in the last frame against the unified button design system:
-/// - built through `locus_ui::btn::Btn` (radius == `R_SM` = 6 px, height ∈ {24, 28})
+/// - built through `locus_ui::btn::Btn` (radius == `R_CONTROL` = 6 px, height ∈ {24, 28})
 /// - icon-only buttons are square (`24×24` or `28×28`) with their icon centred in X and Y
 /// - any non-kit `Role::Button` outside `locus_ui::btn::Btn` is reported, and so is a
 ///   `Btn` that left no paint record (its radius and size would go unchecked).
 pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
     use crate::shell::btn;
-    use crate::shell::scale::{H_COMPACT, H_CONTROL, R_SM};
+    use crate::shell::scale::{H_COMPACT, H_CONTROL, R_CONTROL};
     use gpui_kit::Role;
 
     let painted = btn::inspect::snapshot();
@@ -312,9 +312,9 @@ pub(crate) fn assert_buttons_clean(window: &Window, what: &str) {
             continue;
         };
         {
-            if (meta.radius - R_SM).abs() > 0.01 {
+            if (meta.radius - R_CONTROL).abs() > 0.01 {
                 issues.push(format!(
-                    "button radius {} px != {R_SM} px: {id}",
+                    "button radius {} px != {R_CONTROL} px: {id}",
                     meta.radius
                 ));
             }
@@ -1041,7 +1041,7 @@ mod tests {
                 "a long label widens the menu to {} px, not {width}",
                 m::MAX_W
             );
-            assert_eq!(m::PANEL_RADIUS, 12.);
+            assert_eq!(m::PANEL_RADIUS, crate::shell::scale::R_SURFACE);
         });
         assert!(
             !cx.update(|cx| menu.read(cx).overflows()),
@@ -1293,6 +1293,52 @@ mod tests {
             // The `+` button's hover box ends where the search box ends.
             let add = bounds(w, "add-conn");
             assert_right_aligned(&[("search", search), ("add connection", add)], 0.5);
+        });
+    }
+
+    /// A chosen icon takes the logo's place on the same 20 x 18 chip; a key this
+    /// version does not know falls back to the engine's logo.
+    #[gpui_kit::test]
+    fn a_chosen_icon_replaces_the_engine_logo_in_the_chip(cx: &mut TestAppContext) {
+        let with_icon = |id: &str, icon: &str| {
+            let mut c = sqlite(id, id, Env::Dev);
+            c.icon = Some(icon.into());
+            c
+        };
+        let (h, _) = locus(
+            cx,
+            1300.,
+            vec![with_icon("d1", "star"), with_icon("d2", "gone")],
+            &["d1", "d2"],
+            None,
+        );
+        in_window(cx, h, |w, _| {
+            dump_to_file(w, "own-icon-chip");
+            let all = |id: &'static str| -> Vec<_> {
+                w.find_all(id).iter().map(|e| e.bounds()).collect()
+            };
+            let (chips, icons, logos) = (all("engine-chip"), all("own-icon"), all("engine-logo"));
+            assert_eq!(chips.len(), 2, "one chip per sidebar row: {chips:?}");
+            assert_eq!(icons.len(), 1, "only d1 has an icon: {icons:?}");
+            assert_eq!(logos.len(), 1, "d2 keeps its logo: {logos:?}");
+            let icon = icons[0];
+            let chip = *chips
+                .iter()
+                .find(|c| c.contains(&icon.center()))
+                .expect("the icon sits in a chip");
+            assert!(
+                !chip.contains(&logos[0].center()),
+                "no logo next to the icon"
+            );
+            assert_eq!(
+                chip.size,
+                gpui_kit::size(px(20.), px(18.)),
+                "chip size unchanged"
+            );
+            assert_eq!(icon.size, logos[0].size, "as large as a logo");
+            assert_v_centers_aligned(&[("chip", chip), ("icon", icon)], 0.5);
+            assert_inset(chip, icon, 2.0, "icon inside its chip");
+            assert_clean(w, "own-icon-chip");
         });
     }
 
@@ -1641,7 +1687,7 @@ mod tests {
 
     /// The inline tab rename field: 24 px (H_COMPACT) high, centred in the tab row, inside
     /// it with a margin, wide enough for a typical name.
-    /// (Radius R_SM and the 13 px font are set in `tab_label`; bounds do not show them.)
+    /// (Radius R_CONTROL and the 13 px font are set in `tab_label`; bounds do not show them.)
     #[gpui_kit::test]
     fn tab_rename_input_is_compact_and_centered_in_the_tab(cx: &mut TestAppContext) {
         use crate::shell::{Rename, scale};
@@ -3206,12 +3252,14 @@ mod tests {
             crate::shell::ui_tests::frame(cx, h);
         }
         in_window(cx, h, |w, cx| {
-            // Theme radius for inputs/selects matches button radius (R_SM = 6 px).
+            // Theme radius for inputs/selects matches button radius (R_CONTROL = 6 px).
             assert_eq!(
                 cx.theme().radius,
-                px(crate::shell::scale::R_SM),
+                px(crate::shell::scale::R_CONTROL),
                 "theme radius must be 6 px"
             );
+            // Kit dialogs take the surface radius.
+            assert_eq!(cx.theme().radius_lg, px(crate::shell::scale::R_SURFACE));
             assert_clean(w, "main+results");
 
             // Main toolbar buttons share one vertical center.

@@ -52,6 +52,7 @@ impl Locus {
             .test_support()
             .flex_none()
             .h(px(scale::H_BAR))
+            .rounded_b(px(scale::inner(scale::R_SURFACE, 1.)))
             .px(px(scale::S5))
             .gap(px(scale::S6))
             .items_center()

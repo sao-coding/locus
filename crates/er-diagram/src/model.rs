@@ -716,6 +716,12 @@ pub fn fit_row(name: &str, ty: &str, w: f32) -> (String, String) {
     (name, cut(ty, ty_budget, 6.4))
 }
 
+/// A card's title cut to fit an exported card `w` wide, before its row count.
+pub fn fit_title(title: &str, count: Option<&str>, w: f32) -> String {
+    let count = count.map_or(0.0, |c| text_units(c) * 6.4 + 10.0);
+    cut(title, (w - 24.0 - count).max(0.0), 8.2)
+}
+
 fn cut(s: &str, budget: f32, per_unit: f32) -> String {
     if text_units(s) * per_unit <= budget {
         return s.to_string();
@@ -777,6 +783,19 @@ mod tests {
         );
         assert!(n.ends_with('…'));
         assert!(text_units(&n) * 7.0 + 10.0 + text_units(&t) * 6.4 <= 200.0 - 47.0 + 0.01);
+    }
+
+    #[test]
+    fn a_long_title_is_cut_before_the_row_count() {
+        assert_eq!(fit_title("orders", Some("1.2k"), 170.0), "orders");
+        let long = "events_statements_summary_by_account_by_event_name";
+        let (alone, beside) = (
+            fit_title(long, None, 300.0),
+            fit_title(long, Some("1.2k"), 300.0),
+        );
+        assert!(alone.ends_with('…') && beside.ends_with('…'));
+        assert!(text_units(&alone) * 8.2 <= 300.0 - 24.0);
+        assert!(text_units(&beside) * 8.2 + 10.0 + 4.0 * 6.4 <= 300.0 - 24.0);
     }
 
     fn ci(n: &str, pk: bool) -> ColumnInfo {

@@ -131,7 +131,7 @@ impl QueryTab {
                         .child(sql.split_whitespace().collect::<Vec<_>>().join(" ")),
                 );
                 for (i, n) in plan.nodes.iter().enumerate() {
-                    list = list.child(plan_node_row(i, n, &mono, t));
+                    list = list.child(plan_node_row(i, n, &mono, &t));
                 }
                 let parts = plan_footer_parts(plan, *elapsed);
                 (list.into_any_element(), parts.join(" · "))
@@ -329,7 +329,7 @@ fn plan_node_row(
                 .w(px(120.))
                 .h(px(4.))
                 .mx(px(12.))
-                .rounded(px(2.))
+                .rounded(px(pill(4.)))
                 .bg(t.on)
                 .overflow_hidden()
                 .when_some(share, |d, s| {

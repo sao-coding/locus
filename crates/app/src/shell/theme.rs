@@ -53,13 +53,12 @@ pub fn db_badge(kind: DbKind, mariadb: bool, cx: &App) -> (&'static str, Hsla) {
     (label, engine_color(color_index, cx))
 }
 
-/// Size of an engine chip: box `w` x `h`, corner radius `r`, `text` px for the label
+/// Size of an engine chip: box `w` x `h`, `text` px for the label
 /// fallback.
 #[derive(Clone, Copy)]
 pub struct ChipSize {
     pub w: f32,
     pub h: f32,
-    pub r: f32,
     pub text: f32,
 }
 
@@ -68,12 +67,63 @@ pub struct ChipSize {
 pub fn engine_chip(kind: DbKind, mariadb: bool, size: ChipSize, cx: &App) -> AnyElement {
     let (label, color) = db_badge(kind, mariadb, cx);
     let (bg, fg) = badge_colors(color, cx);
+    chip_plate(bg, fg, size)
+        .font_family(crate::shell::theme::ui_mono(cx))
+        .child(crate::shell::icons::engine_mark(
+            kind,
+            mariadb,
+            chip_mark(size),
+            label,
+        ))
+        .test_support()
+        .into_any_element()
+}
+
+/// The chip of a connection with an icon of its own: that icon in place of the engine's
+/// logo, on the same plate, in the connection's colour.
+pub fn icon_chip(
+    icon: gpui_kit::component::Icon,
+    color: Hsla,
+    size: ChipSize,
+    cx: &App,
+) -> AnyElement {
+    // A custom colour can be anything: keep the icon apart from the background.
+    let mut color = color;
+    color.l = if tokens(cx).dark {
+        color.l.max(0.6)
+    } else {
+        color.l.min(0.75)
+    };
+    let (bg, fg) = badge_colors(color, cx);
+    let mark = chip_mark(size);
+    chip_plate(bg, fg, size)
+        .child(
+            div()
+                .id("own-icon")
+                .flex_none()
+                .size(px(mark))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon.size(px(mark)))
+                .test_support(),
+        )
+        .test_support()
+        .into_any_element()
+}
+
+/// Side of the mark in a chip: two thirds of the box height.
+fn chip_mark(size: ChipSize) -> f32 {
+    (size.h * 2. / 3.).round()
+}
+
+fn chip_plate(bg: Hsla, fg: Hsla, size: ChipSize) -> gpui_kit::Stateful<gpui_kit::Div> {
     div()
         .id("engine-chip")
         .flex_none()
         .w(px(size.w))
         .h(px(size.h))
-        .rounded(px(size.r))
+        .rounded(px(crate::shell::scale::R_TAG))
         .flex()
         .items_center()
         .justify_center()
@@ -81,15 +131,6 @@ pub fn engine_chip(kind: DbKind, mariadb: bool, size: ChipSize, cx: &App) -> Any
         .text_color(fg)
         .text_size(px(size.text))
         .font_weight(FontWeight::SEMIBOLD)
-        .font_family(crate::shell::theme::ui_mono(cx))
-        .child(crate::shell::icons::engine_mark(
-            kind,
-            mariadb,
-            (size.h * 2. / 3.).round(),
-            label,
-        ))
-        .test_support()
-        .into_any_element()
 }
 
 /// Badge colours: background (colour at 15 %), text (the light tokens are already darkened).

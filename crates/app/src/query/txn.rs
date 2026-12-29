@@ -644,7 +644,7 @@ impl Locus {
                         .px(px(scale::S4))
                         .gap(px(scale::S3))
                         .items_center()
-                        .rounded(px(scale::R_SM))
+                        .rounded(px(scale::R_CONTROL))
                         .bg(bg)
                         .text_color(fg)
                         .font_weight(FontWeight::MEDIUM)

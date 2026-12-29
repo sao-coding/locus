@@ -160,6 +160,7 @@ fn released(had_spaces_file: bool, cx: &mut App) {
             l.schedule_save(cx);
         }
         toast::use_host(&l.toasts, cx);
+        cx.notify();
     });
 }
 
@@ -457,6 +458,8 @@ impl Locus {
                     set_front(id, cx);
                     toast::use_host(&this.toasts, cx);
                     this.reload_conns(cx);
+                    // The accent follows this window's Space now.
+                    cx.notify();
                 }
             }),
         );
@@ -563,6 +566,72 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(window_count(cx), 1);
         assert!(b.read_with(cx, |l, _| l.persist_spaces));
+    }
+
+    /// The accent is one for the app: it follows the Space of the window used last.
+    #[gpui_kit::test]
+    fn the_accent_follows_the_front_windows_space(cx: &mut TestAppContext) {
+        use crate::shell::theme::{tokens, tokens_for};
+        use gpui_kit::component::ActiveTheme as _;
+        use locus_core::workspace::space_theme::PRESETS;
+
+        let (h, a) = locus(
+            cx,
+            1300.,
+            vec![sqlite("d1", "demo", Env::Dev)],
+            &["d1"],
+            Some("d1"),
+        );
+        let shows = |cx: &mut TestAppContext, c: usize| {
+            cx.run_until_parked();
+            cx.update(|cx| {
+                let want = tokens_for(cx.theme().is_dark(), (PRESETS[c].h, PRESETS[c].s));
+                assert_eq!(tokens(cx).acc, want.acc, "tokens, preset {c}");
+                assert_eq!(tokens(cx).acc_fg, want.acc_fg);
+                assert_eq!(cx.theme().colors.primary, want.acc, "kit, preset {c}");
+                assert_eq!(cx.theme().colors.caret, want.acc);
+            });
+        };
+        let paint = |cx: &mut TestAppContext, l: &Entity<Locus>, h: AnyWindowHandle, c: usize| {
+            in_window(cx, h, |_, cx| {
+                l.update(cx, |l, cx| {
+                    l.space_mut().theme.colors = vec![PRESETS[c]];
+                    cx.notify();
+                })
+            });
+            crate::shell::ui_tests::frame(cx, h);
+        };
+
+        // Changing the Space's colour.
+        paint(cx, &a, h, 7);
+        shows(cx, 7);
+        // Switching Spaces.
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| {
+                let n = l.push_space(window, cx);
+                l.spaces[n].theme.colors = vec![PRESETS[5]];
+                l.switch_space(n, window, cx);
+            })
+        });
+        crate::shell::ui_tests::frame(cx, h);
+        shows(cx, 5);
+        // A new window starts with its Space's accent, and is the front one.
+        in_window(cx, h, |window, cx| {
+            a.update(cx, |l, cx| l.new_window(window, cx))
+        });
+        cx.run_until_parked();
+        let (b, bh) = other_of(cx, &a);
+        paint(cx, &b, bh, 8);
+        shows(cx, 8);
+        // The window behind does not take the accent back by repainting.
+        paint(cx, &a, h, 4);
+        shows(cx, 8);
+        // Closing the front one hands it to the window left.
+        in_window(cx, bh, |window, _| window.remove_window());
+        drop(b);
+        cx.run_until_parked();
+        crate::shell::ui_tests::frame(cx, h);
+        shows(cx, 4);
     }
 
     #[gpui_kit::test]
