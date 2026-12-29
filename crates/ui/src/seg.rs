@@ -66,10 +66,6 @@ impl SegItem {
         self.danger = true;
         self
     }
-    /// [`danger`](Self::danger) under its old name: the tint is the theme's, no outline.
-    pub fn tone_fill(self, _bg: Hsla, _border: Hsla) -> Self {
-        self.danger()
-    }
 }
 
 /// Build the control for a toolbar or a form row: as wide as its items, each
@@ -82,11 +78,6 @@ pub fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
 /// the row splits into equal segments whatever their labels, and a label that does
 /// not fit its segment ends in "…". Cut to a few letters, it becomes a dropdown.
 pub fn seg_fill(items: Vec<SegItem>, cx: &App) -> AnyElement {
-    build(items, true, cx)
-}
-
-/// [`seg_fill`] under the name the connection form uses.
-pub fn seg_fill_panel(items: Vec<SegItem>, cx: &App) -> AnyElement {
     build(items, true, cx)
 }
 

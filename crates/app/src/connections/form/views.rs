@@ -3,7 +3,7 @@
 use super::pick::engine_chip;
 use super::render::{enter_presses, pressable};
 use super::*;
-use crate::shell::seg::{SegItem, seg_fill_panel};
+use crate::shell::seg::{SegItem, seg_fill};
 use crate::ui::{btn, input, toggle};
 use gpui_kit::component::color_picker::ColorPicker;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
@@ -402,7 +402,7 @@ impl ConnForm {
                 |this, v, _| this.windows_auth = v,
                 cx,
             );
-            let auth = row(cx, t!("conn.auth").into_owned(), seg_fill_panel(items, cx));
+            let auth = row(cx, t!("conn.auth").into_owned(), seg_fill(items, cx));
             rows.push(auth.into_any_element());
         }
         if windows_auth {
@@ -511,10 +511,7 @@ impl ConnForm {
             cx,
         );
         if let Some(last) = items.pop() {
-            items.push(
-                last.tone(t.red_text)
-                    .tone_fill(t.red.opacity(0.22), t.red.opacity(0.45)),
-            );
+            items.push(last.danger());
         }
         let warning = (self.env == Env::Prod).then(|| {
             div()
@@ -531,7 +528,7 @@ impl ConnForm {
             v_flex()
                 .id("conn-env")
                 .gap(px(S1))
-                .child(seg_fill_panel(items, cx))
+                .child(seg_fill(items, cx))
                 .children(warning)
                 .test_support(),
         )
@@ -679,7 +676,7 @@ impl ConnForm {
         };
         v_flex()
             .gap(px(S4))
-            .child(seg_fill_panel(items, cx))
+            .child(seg_fill(items, cx))
             .child(match warning {
                 None => note(cx, t!("conn.tls_required_note").into_owned()).into_any_element(),
                 Some(text) => div()
@@ -748,7 +745,7 @@ impl ConnForm {
         v_flex()
             .gap(px(S3))
             .child(note(cx, t!("mcp.form_help").into_owned()))
-            .child(seg_fill_panel(items, cx))
+            .child(seg_fill(items, cx))
             .child(
                 div()
                     .text_size(text_rem(TX_XS))

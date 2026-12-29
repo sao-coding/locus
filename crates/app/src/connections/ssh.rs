@@ -3,7 +3,7 @@
 
 use super::form::{ConnForm, choices, note, row};
 use crate::shell::scale::*;
-use crate::shell::seg::seg_fill_panel;
+use crate::shell::seg::seg_fill;
 use crate::ui::{input, toggle};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
@@ -165,11 +165,7 @@ impl SshForm {
                     t!("ssh.user").into_owned(),
                     input::field(&self.user).id("ssh-user"),
                 ))
-                .child(row(
-                    cx,
-                    t!("ssh.auth").into_owned(),
-                    seg_fill_panel(auth, cx),
-                ))
+                .child(row(cx, t!("ssh.auth").into_owned(), seg_fill(auth, cx)))
                 .when(self.auth == SshAuth::Key, |v| {
                     v.child(row(
                         cx,

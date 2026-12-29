@@ -408,6 +408,11 @@ fn tab_reaches_the_fields_and_rows_in_order_and_enter_presses_them(cx: &mut Test
     d.press("enter");
     assert_eq!(d.kind(), DbKind::Postgres);
     assert!(d.focused(|f| &f.name));
+    // One stop for the whole environment choice, on the one picked.
+    let env = d.form(|f, _, _| f.env);
+    d.press("tab");
+    assert!((0..5).any(|i| focused(&mut d, format!("conn-env-{i}").into())));
+    assert!(d.form(|f, _, _| f.env) == env);
     let order: [fn(&ConnForm) -> &Entity<InputState>; 4] =
         [|f| &f.host, |f| &f.port, |f| &f.user, |f| &f.password];
     for field in order {
