@@ -18,7 +18,7 @@ use gpui_kit::component::{Icon, IconName, Sizable as _, StyledExt as _};
 use gpui_kit::*;
 use locus_core::connection::engine::{self, DatabaseField};
 use locus_core::connection::store::{
-    DbKind, Env, McpAccess, SavedConnection, Tls, new_id, parse_url,
+    DbKind, Env, McpAccess, SavedConnection, Tls, new_id, parse_url, url_tls,
 };
 use rust_i18n::t;
 pub(super) use views::{choices, note, row};
@@ -443,9 +443,9 @@ impl ConnForm {
             if !pw.is_empty() {
                 set(&self.password, pw, window, cx);
             }
-            // `rediss://` asks for TLS.
-            if c.tls == Tls::Required {
-                self.tls = Tls::Required;
+            // Only what the URL says (`sslmode=…`, `rediss://`): else the form's choice stays.
+            if let Some(tls) = url_tls(text) {
+                self.tls = tls;
             }
             name = match &c.database {
                 Some(db) => format!("{} · {}", c.host, db),

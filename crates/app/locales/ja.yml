@@ -275,6 +275,21 @@ conn:
   test_ok: "接続しました：サーバー %{version}、%{time}。"
   delete: 削除
   delete_confirm: 接続を削除
+  share_menu: "接続文字列をコピー…"
+  share_title: "「%{name}」の接続文字列"
+  share_include: "パスワードを含める"
+  share_warning: "この文字列を持つ人は誰でもサインインできます。"
+  share_copy: "コピー"
+  share_copied: "接続文字列をコピーしました"
+  share_no_password: "この接続にはパスワードが保存されていないため、文字列にも含まれません。"
+  share_windows: "Windows アカウントでサインインするため、含めるパスワードはありません。"
+  share_file: "文字列に含まれるのはファイルのパスであり、ファイルそのものではありません。開く側にも同じ場所にファイルが必要です。"
+  share_left_out: "文字列に含まれないため手動で設定が必要な項目: %{list}。"
+  share_separator: "、"
+  share_ssh: "SSH トンネル"
+  share_legacy_certs: "古い証明書の許可"
+  share_program: "プログラム名"
+  share_read_only: "読み取り専用"
   delete_menu: 接続を削除…
   delete_title: "「%{name}」を削除しますか？"
   delete_body: この接続と保存済みのパスワードはすべてのスペースから削除されます。この接続を使っていたタブは SQL を保持しますが、接続はなくなります。

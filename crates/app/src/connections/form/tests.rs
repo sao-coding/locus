@@ -457,3 +457,206 @@ fn both_steps_are_the_same_size_also_in_a_small_window(cx: &mut TestAppContext) 
         assert!(second.right() <= px(w) && second.bottom() <= px(h));
     }
 }
+
+// "Copy connection string…": the dialog, and its string pasted back into the form.
+
+const SECRET: &str = "p@ss:w/r?d#1% ü";
+
+impl Dialog<'_> {
+    /// The app with `c` saved in the Space, and its connection string dialog open.
+    fn share<'a>(cx: &'a mut TestAppContext, c: SavedConnection, pw: Option<&str>) -> Dialog<'a> {
+        let id = c.id.clone();
+        let (h, l) = locus(cx, 1300., vec![c], &[&id], None);
+        let mut d = Dialog { cx, h, l };
+        d.with(|l, window, cx| {
+            l.update(cx, |l, cx| {
+                let c = l.conns[0].clone();
+                if let Some(pw) = pw {
+                    l.store.set_password(&c, Some(pw)).unwrap();
+                }
+                l.open_share_connection(c.id, window, cx);
+            });
+        });
+        d.settle();
+        d
+    }
+
+    /// What the box shows.
+    fn shown_url(&mut self) -> String {
+        use gpui_kit::base::test_support::texts;
+        self.with(|_, w, _| {
+            texts(w)
+                .iter()
+                .filter(|t| format!("{:?}", t.path()).contains("share-url"))
+                .map(|t| t.text().to_string())
+                .collect()
+        })
+    }
+
+    fn clipboard(&mut self) -> String {
+        self.cx
+            .read_from_clipboard()
+            .and_then(|c| c.text())
+            .unwrap_or_default()
+    }
+
+    /// Nothing on screen, in no input and no toast, holds the password.
+    fn assert_secret_unseen(&mut self) {
+        use gpui_kit::base::test_support::texts;
+        self.with(|_, w, _| assert!(texts(w).iter().all(|t| !t.text().contains("p@ss"))));
+    }
+}
+
+fn pg(env: Env) -> SavedConnection {
+    SavedConnection {
+        env,
+        tls: Tls::Required,
+        ..server("c1", DbKind::Postgres)
+    }
+}
+
+#[gpui_kit::test]
+fn the_connection_string_leaves_the_password_out_until_asked(cx: &mut TestAppContext) {
+    let mut d = Dialog::share(cx, pg(Env::Dev), Some(SECRET));
+    let plain = "postgresql://app@db.internal:5432/shop?sslmode=verify-full";
+    assert_eq!(d.shown_url(), plain);
+    assert!(d.shown("share-password") && !d.shown("share-warning"));
+    d.click("share-copy");
+    assert_eq!(d.clipboard(), plain);
+    assert!(!d.open_dialog(), "copying closes the dialog");
+
+    d.with(|l, w, cx| l.update(cx, |l, cx| l.open_share_connection("c1".into(), w, cx)));
+    d.settle();
+    d.click("share-password");
+    assert_eq!(
+        d.shown_url(),
+        "postgresql://app:••••••••@db.internal:5432/shop?sslmode=verify-full"
+    );
+    assert!(d.shown("share-warning"));
+    d.assert_secret_unseen();
+    d.click("share-copy");
+    let (c, password) = locus_core::connection::store::parse_url(&d.clipboard()).unwrap();
+    assert_eq!((password.as_str(), c.tls), (SECRET, Tls::Required));
+    d.assert_secret_unseen();
+
+    // The box is off again the next time.
+    d.with(|l, w, cx| l.update(cx, |l, cx| l.open_share_connection("c1".into(), w, cx)));
+    d.settle();
+    assert_eq!(d.shown_url(), plain);
+}
+
+#[gpui_kit::test]
+fn no_password_to_include_means_no_checkbox(cx: &mut TestAppContext) {
+    let mut d = Dialog::share(cx, pg(Env::Dev), None);
+    assert!(!d.shown("share-password") && d.shown("share-why"));
+    drop(d);
+    d = Dialog::share(cx, sqlite("s1", "demo", Env::Dev), None);
+    assert!(!d.shown("share-password") && !d.shown("share-why"));
+    assert!(d.shown("share-note"), "the file is not in the string");
+}
+
+#[cfg(windows)]
+#[gpui_kit::test]
+fn a_windows_sign_in_has_no_password_to_include(cx: &mut TestAppContext) {
+    let c = SavedConnection {
+        windows_auth: true,
+        ..server("c1", DbKind::SqlServer)
+    };
+    let mut d = Dialog::share(cx, c, Some(SECRET));
+    assert!(!d.shown("share-password") && d.shown("share-why"));
+}
+
+#[gpui_kit::test]
+fn the_connection_string_dialog_is_laid_out_in_one_column(cx: &mut TestAppContext) {
+    use crate::shell::ui_inspect::{
+        assert_clean, assert_left_aligned, assert_right_aligned, assert_v_centers_aligned, bounds,
+        dump_to_file,
+    };
+    let c = SavedConnection {
+        ssh: Some(SshConfig::new()),
+        ..pg(Env::Prod)
+    };
+    let mut d = Dialog::share(cx, c, Some(SECRET));
+    d.click("share-password");
+    // The dialog has risen into place.
+    d.cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    d.settle();
+    d.with(|_, w, _| {
+        dump_to_file(w, "share-connection");
+        assert_clean(w, "share-connection");
+        let url = bounds(w, "share-url");
+        assert_left_aligned(
+            &[
+                ("url", url),
+                ("checkbox", bounds(w, "share-password")),
+                ("warning", bounds(w, "share-warning")),
+                ("not carried", bounds(w, "share-note")),
+            ],
+            0.5,
+        );
+        let copy = bounds(w, "share-copy");
+        assert_right_aligned(&[("url", url), ("copy", copy)], 0.5);
+        assert_v_centers_aligned(
+            &[("cancel", bounds(w, "share-cancel")), ("copy", copy)],
+            0.5,
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn a_copied_string_fills_a_new_connection_with_the_same_fields(cx: &mut TestAppContext) {
+    let saved = [
+        (DbKind::Mysql, Tls::Disabled, "db.internal", "shop"),
+        (DbKind::Mysql, Tls::Required, "db.internal", "shop"),
+        (DbKind::Postgres, Tls::Unverified, "::1", "my db/1"),
+        (DbKind::Oracle, Tls::Required, "db.internal", "ORCL"),
+        (DbKind::Oracle, Tls::Disabled, "db.internal", "ORCL"),
+        (DbKind::SqlServer, Tls::Unverified, "db.internal", "shop"),
+        (DbKind::SqlServer, Tls::Disabled, "db.internal", "shop"),
+        (DbKind::Redis, Tls::Unverified, "cache.internal", "3"),
+        (DbKind::Redis, Tls::Disabled, "cache.internal", "3"),
+    ];
+    for (kind, tls, host, database) in saved {
+        let c = SavedConnection {
+            tls,
+            host: host.into(),
+            port: 7001,
+            user: "a@b:c".into(),
+            database: Some(database.into()),
+            ..server("c1", kind)
+        };
+        let mut d = Dialog::share(cx, c, Some(SECRET));
+        d.click("share-password");
+        d.click("share-copy");
+        let url = d.clipboard();
+        d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
+        d.settle();
+        d.paste(&url);
+        assert_eq!(d.kind(), kind, "{url}");
+        assert_eq!(d.form(|f, _, _| f.tls), tls, "{url}");
+        assert_eq!(d.text(|f| &f.host), host, "{url}");
+        assert_eq!(d.text(|f| &f.port), "7001", "{url}");
+        assert_eq!(d.text(|f| &f.user), "a@b:c", "{url}");
+        assert_eq!(d.text(|f| &f.password), SECRET, "{url}");
+        let field = if kind == DbKind::Redis {
+            d.text(|f| &f.redis_index)
+        } else {
+            d.text(|f| &f.database)
+        };
+        assert_eq!(field, database, "{url}");
+    }
+
+    let file = SavedConnection {
+        database: Some(r"C:\data\my app #1.db".into()),
+        ..sqlite("s1", "demo", Env::Dev)
+    };
+    let mut d = Dialog::share(cx, file, None);
+    d.click("share-copy");
+    let url = d.clipboard();
+    d.with(|l, w, cx| l.update(cx, |l, cx| l.open_form(None, w, cx)));
+    d.settle();
+    d.paste(&url);
+    assert_eq!(d.kind(), DbKind::Sqlite);
+    assert_eq!(d.text(|f| &f.path), "C:/data/my app #1.db");
+}

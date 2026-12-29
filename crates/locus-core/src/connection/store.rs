@@ -352,9 +352,10 @@ fn pct_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
+        // `get`: a `%` before a non-ASCII letter must not cut it in half.
         if b[i] == b'%'
-            && i + 2 < b.len()
-            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+            && let Some(hex) = s.get(i + 1..i + 3)
+            && let Ok(v) = u8::from_str_radix(hex, 16)
         {
             out.push(v);
             i += 3;
@@ -384,9 +385,191 @@ fn integrated_security(query: &str) -> bool {
     })
 }
 
+/// Everything but letters, digits, `-._~` and `keep` as `%XX`.
+fn pct_encode(s: &str, keep: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) || keep.as_bytes().contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The connection as a URL that [`parse_url`] reads back, to hand to someone else.
+/// What a URL cannot carry (SSH tunnel, Oracle program name, ...) is left out.
+/// The result holds `password`: never log or store it.
+pub fn to_url(c: &SavedConnection, password: Option<&str>) -> String {
+    let secret = password.filter(|p| !p.is_empty());
+    write_url(c, secret.map(|p| pct_encode(p, "")))
+}
+
+/// [`to_url`] with dots in the password's place, for the screen: it needs no password.
+pub fn masked_url(c: &SavedConnection) -> String {
+    write_url(c, Some("••••••••".into()))
+}
+
+/// `secret` goes in as it is: already encoded, or a mask.
+fn write_url(c: &SavedConnection, secret: Option<String>) -> String {
+    let spec = crate::connection::engine::spec(c.kind);
+    let database = c.database.as_deref().unwrap_or_default();
+    if spec.uses_file_path {
+        // Windows paths read better, and work as well, with forward slashes.
+        let drive = database.as_bytes().get(1) == Some(&b':');
+        let path = if drive || database.starts_with(r"\\") {
+            database.replace('\\', "/")
+        } else {
+            database.to_string()
+        };
+        return format!("{}:///{}", spec.id, pct_encode(&path, "/:"));
+    }
+    let scheme = match spec.tls_url_scheme {
+        Some(tls) if c.tls != Tls::Disabled => tls,
+        _ => spec.url_schemes[0],
+    };
+    let mut url = format!("{scheme}://");
+    if !c.uses_windows_auth() {
+        let user = pct_encode(&c.user, "");
+        match secret.filter(|_| spec.has_password) {
+            Some(secret) => url.push_str(&format!("{user}:{secret}@")),
+            None if !user.is_empty() => url.push_str(&format!("{user}@")),
+            None => {}
+        }
+    }
+    let host = c.host.trim_start_matches('[').trim_end_matches(']');
+    if host.contains(':') {
+        url.push_str(&format!("[{}]", host.replace('%', "%25")));
+    } else {
+        url.push_str(host);
+    }
+    url.push_str(&format!(":{}", c.port));
+    if !database.is_empty() {
+        url.push_str(&format!("/{}", pct_encode(database, "")));
+    }
+    let mut query = Vec::new();
+    if c.uses_windows_auth() {
+        query.push("trusted_connection=yes");
+    }
+    // `prefer` and `PREFERRED` stand for "encrypted, not verified": the `require` of
+    // these drivers is read as verified, so that no pasted URL gets weaker than before.
+    let tls = match (c.kind, c.tls) {
+        (DbKind::Postgres, Tls::Required) => "sslmode=verify-full",
+        (DbKind::Postgres, Tls::Unverified) => "sslmode=prefer",
+        (DbKind::Postgres, Tls::Disabled) => "sslmode=disable",
+        (DbKind::Mysql, Tls::Required) => "ssl-mode=VERIFY_IDENTITY",
+        (DbKind::Mysql, Tls::Unverified) => "ssl-mode=PREFERRED",
+        (DbKind::Mysql, Tls::Disabled) => "ssl-mode=DISABLED",
+        (DbKind::SqlServer, Tls::Required) => "encrypt=true&trustServerCertificate=false",
+        (DbKind::SqlServer, Tls::Unverified) => "encrypt=true&trustServerCertificate=true",
+        (DbKind::SqlServer, Tls::Disabled) => "encrypt=false",
+        (DbKind::Oracle, Tls::Required) => "ssl=true",
+        (DbKind::Oracle, Tls::Unverified) => "ssl=true&ssl+verify=false",
+        (DbKind::Oracle, Tls::Disabled) => "ssl=false",
+        (DbKind::Redis, Tls::Unverified) => "ssl_cert_reqs=none",
+        (DbKind::Redis | DbKind::Sqlite, _) => "",
+    };
+    if !tls.is_empty() {
+        query.push(tls);
+    }
+    if !query.is_empty() {
+        url.push_str(&format!("?{}", query.join("&")));
+    }
+    url
+}
+
+struct UrlParts<'a> {
+    engine: &'static crate::connection::engine::EngineSpec,
+    scheme: String,
+    auth: &'a str,
+    /// Host, port and database.
+    hostpart: &'a str,
+    query: &'a str,
+}
+
+fn split_url(url: &str) -> Option<UrlParts<'_>> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let engine = crate::connection::engine::specs()
+        .iter()
+        .find(|engine| engine.url_schemes.contains(&scheme.as_str()))?;
+    let (auth, hostpart) = match rest.rsplit_once('@') {
+        Some((a, h)) => (a, h),
+        None => ("", rest),
+    };
+    let (hostpart, query) = hostpart.split_once('?').unwrap_or((hostpart, ""));
+    Some(UrlParts {
+        engine,
+        scheme,
+        auth,
+        hostpart,
+        query,
+    })
+}
+
+/// The TLS choice a URL states, by its scheme (`rediss`) or by the engine's usual
+/// parameter; `None` when it says nothing and the reader's default stands.
+pub fn url_tls(url: &str) -> Option<Tls> {
+    let parts = split_url(url)?;
+    let value = |name: &str| {
+        parts.query.split('&').find_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            pct_decode(&key.replace('+', " "))
+                .eq_ignore_ascii_case(name)
+                .then(|| pct_decode(value).to_ascii_lowercase())
+        })
+    };
+    let yes = |v: &str| matches!(v, "true" | "yes" | "enable");
+    let no = |v: &str| matches!(v, "false" | "no" | "disable");
+    match parts.engine.kind {
+        DbKind::Postgres => match value("sslmode")?.as_str() {
+            "disable" => Some(Tls::Disabled),
+            "prefer" => Some(Tls::Unverified),
+            "require" | "verify-ca" | "verify-full" => Some(Tls::Required),
+            _ => None,
+        },
+        DbKind::Mysql => match value("ssl-mode").or_else(|| value("sslmode"))?.as_str() {
+            "disabled" => Some(Tls::Disabled),
+            "preferred" => Some(Tls::Unverified),
+            "required" | "verify_ca" | "verify_identity" => Some(Tls::Required),
+            _ => None,
+        },
+        DbKind::SqlServer => {
+            let encrypt = value("encrypt").unwrap_or_default();
+            if no(&encrypt) || encrypt == "optional" {
+                Some(Tls::Disabled)
+            } else if value("trustservercertificate").is_some_and(|v| yes(&v)) {
+                Some(Tls::Unverified)
+            } else {
+                (yes(&encrypt) || matches!(encrypt.as_str(), "strict" | "mandatory"))
+                    .then_some(Tls::Required)
+            }
+        }
+        DbKind::Oracle => match value("ssl")?.as_str() {
+            v if no(v) => Some(Tls::Disabled),
+            v if yes(v) => Some(if value("ssl verify").is_some_and(|v| no(&v)) {
+                Tls::Unverified
+            } else {
+                Tls::Required
+            }),
+            _ => None,
+        },
+        DbKind::Redis => (parts.engine.tls_url_scheme == Some(parts.scheme.as_str())).then(|| {
+            if value("ssl_cert_reqs").as_deref() == Some("none") {
+                Tls::Unverified
+            } else {
+                Tls::Required
+            }
+        }),
+        DbKind::Sqlite => None,
+    }
+}
+
 /// Parses a pasted connection URL: `mysql://` / `mariadb://`,
 /// `postgres://` / `postgresql://`, `oracle://user:pass@host:port/SERVICE`.
-/// User and password may be percent-encoded; the port defaults per engine.
+/// User, password and database may be percent-encoded; the port defaults per engine,
+/// an IPv6 address is in brackets. TLS is off unless the URL states it ([`url_tls`]).
 /// A SQL Server URL without a user that asks for integrated security
 /// ([`integrated_security`]) signs in with the Windows account.
 pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
@@ -394,22 +577,30 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
     if let Some(path) = db_sqlite::path_from_url(url) {
         return Some((sqlite_connection(&path), String::new()));
     }
-    let (scheme, rest) = url.split_once("://")?;
-    let scheme = scheme.to_ascii_lowercase();
-    let engine = crate::connection::engine::specs()
-        .iter()
-        .find(|engine| engine.url_schemes.contains(&scheme.as_str()))?;
+    let UrlParts {
+        engine,
+        auth,
+        hostpart,
+        query,
+        ..
+    } = split_url(url)?;
     let kind = engine.kind;
-    let (auth, hostpart) = match rest.rsplit_once('@') {
-        Some((a, h)) => (a, h),
-        None => ("", rest),
-    };
     let (user, pass) = auth.split_once(':').unwrap_or((auth, ""));
-    let (hostpart, query) = hostpart.split_once('?').unwrap_or((hostpart, ""));
     let (hostport, db) = hostpart.split_once('/').unwrap_or((hostpart, ""));
-    let (host, port) = match hostport.rsplit_once(':') {
-        Some((h, p)) => (h, p.parse().ok()?),
-        None => (hostport, kind.default_port()),
+    let (host, port) = if let Some(v6) = hostport.strip_prefix('[') {
+        // `[::1]:5432`: the brackets are the URL's, not the address's.
+        let (host, rest) = v6.split_once(']')?;
+        let port = match rest.strip_prefix(':') {
+            Some(p) => p.parse().ok()?,
+            None if rest.is_empty() => kind.default_port(),
+            None => return None,
+        };
+        (host.replace("%25", "%"), port)
+    } else {
+        match hostport.rsplit_once(':') {
+            Some((h, p)) => (h.to_string(), p.parse().ok()?),
+            None => (hostport.to_string(), kind.default_port()),
+        }
     };
     if host.is_empty() {
         return None;
@@ -419,11 +610,11 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         kind,
         id: "bench".into(),
         name: "bench".into(),
-        host: host.into(),
+        host: host.clone(),
         port,
         user: pct_decode(user),
         database: (!db.is_empty()).then(|| pct_decode(db)),
-        tls: Tls::Disabled,
+        tls: url_tls(url).unwrap_or(Tls::Disabled),
         allow_legacy_certs: false,
         program: None,
         windows_auth: engine.supports_windows_auth && user.is_empty() && integrated_security(query),
@@ -434,9 +625,6 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
         mcp: None,
     };
     let mut c = c;
-    if engine.tls_url_scheme == Some(scheme.as_str()) {
-        c.tls = Tls::Required;
-    }
     if kind == DbKind::Redis {
         // `redis://:pw/3`: the path is the DB index (0-15).
         c.database = Some(
@@ -446,7 +634,7 @@ pub fn parse_url(url: &str) -> Option<(SavedConnection, String)> {
                 .unwrap_or(0)
                 .to_string(),
         );
-        c.name = host.into();
+        c.name = host;
     }
     Some((c, pct_decode(pass)))
 }
@@ -722,5 +910,144 @@ mod refuses_writes_tests {
         // `read_only` only means something for a file; a server ignores it.
         prod.read_only = true;
         assert!(!prod.refuses_writes());
+    }
+}
+
+#[cfg(test)]
+mod share_tests {
+    use super::*;
+    use crate::connection::engine::specs;
+
+    const NASTY: &str = "p@ss:w/r?d#1% &=+[x] ü密";
+
+    fn server(kind: DbKind, host: &str, database: &str) -> SavedConnection {
+        let mut c = sqlite_connection("x");
+        c.kind = kind;
+        c.tls = Tls::Required;
+        c.host = host.into();
+        c.port = kind.default_port();
+        c.user = "us@r:/?#% é".into();
+        c.database = Some(database.into());
+        c
+    }
+
+    #[test]
+    fn every_engine_and_tls_round_trips() {
+        for spec in specs().iter().filter(|s| s.uses_host_port) {
+            let database = if spec.kind == DbKind::Redis {
+                "7"
+            } else {
+                "my db/?#%@ñ"
+            };
+            for host in ["db.example.com", "10.0.0.1", "::1", "fe80::1%eth0"] {
+                for tls in [Tls::Required, Tls::Unverified, Tls::Disabled] {
+                    let mut c = server(spec.kind, host, database);
+                    c.tls = tls;
+                    let url = to_url(&c, Some(NASTY));
+                    let (got, password) = parse_url(&url).expect(&url);
+                    assert_eq!(
+                        (got.kind, got.host.as_str(), got.port, got.tls),
+                        (spec.kind, host, spec.default_port, tls),
+                        "{url}"
+                    );
+                    assert_eq!(got.user, c.user, "{url}");
+                    assert_eq!(got.database, c.database, "{url}");
+                    assert_eq!(password, NASTY, "{url}");
+                    // Every TLS choice is stated, except where the bare scheme says it.
+                    let bare = spec.kind == DbKind::Redis && tls == Tls::Disabled;
+                    assert_eq!(url_tls(&url), (!bare).then_some(tls), "{url}");
+                    assert!(url.contains(&format!(":{}", c.port)), "{url}");
+
+                    let (got, password) = parse_url(&to_url(&c, None)).unwrap();
+                    assert_eq!((got.user, password), (c.user.clone(), String::new()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_written() {
+        let mut c = server(DbKind::Postgres, "db", "app");
+        c.user = "bob".into();
+        assert_eq!(
+            to_url(&c, Some("a b@c")),
+            "postgresql://bob:a%20b%40c@db:5432/app?sslmode=verify-full"
+        );
+        assert_eq!(
+            masked_url(&c),
+            "postgresql://bob:••••••••@db:5432/app?sslmode=verify-full"
+        );
+        assert_eq!(
+            to_url(&c, Some("")),
+            "postgresql://bob@db:5432/app?sslmode=verify-full"
+        );
+        // Redis without a user, an IPv6 address typed with its brackets.
+        let mut c = server(DbKind::Redis, "[::1]", "3");
+        c.user = String::new();
+        c.tls = Tls::Disabled;
+        assert_eq!(to_url(&c, Some("pw")), "redis://:pw@[::1]:6379/3");
+        assert_eq!(to_url(&c, None), "redis://[::1]:6379/3");
+    }
+
+    #[test]
+    fn windows_sign_in_sends_no_user_or_password() {
+        let mut c = server(DbKind::SqlServer, "db.corp", "app");
+        c.windows_auth = true;
+        let url = to_url(&c, Some("secret"));
+        assert!(!url.contains("secret") && !url.contains('@'), "{url}");
+        let (got, _) = parse_url(&url).unwrap();
+        assert!(got.windows_auth && got.tls == Tls::Required, "{url}");
+    }
+
+    #[test]
+    fn sqlite_paths_round_trip() {
+        for (path, back) in [
+            (r"C:\data\my #1 100%?.db", "C:/data/my #1 100%?.db"),
+            (r"\\server\share\a.db", "//server/share/a.db"),
+            ("/var/lib/données.db", "/var/lib/données.db"),
+            ("rel/x.db", "rel/x.db"),
+        ] {
+            let url = to_url(&sqlite_connection(path), Some("no"));
+            assert_eq!(
+                parse_url(&url).unwrap().0.database.as_deref(),
+                Some(back),
+                "{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn urls_that_say_nothing_about_tls_read_as_before() {
+        for url in [
+            "mysql://u:p@h/d",
+            "postgres://u@h/d?application_name=x",
+            "postgres://u@h/d?sslmode=allow",
+            "sqlserver://u@h/d",
+            "oracle://u@h/s",
+            "redis://h",
+        ] {
+            assert_eq!(url_tls(url), None, "{url}");
+            assert_eq!(parse_url(url).unwrap().0.tls, Tls::Disabled, "{url}");
+        }
+        // Other tools' spellings; `require` is never read as less than verified.
+        for (url, tls) in [
+            ("postgres://u@h/d?sslmode=require", Tls::Required),
+            ("mysql://u@h/d?sslMode=REQUIRED", Tls::Required),
+            ("mssql://u@h/d?TrustServerCertificate=True", Tls::Unverified),
+            ("mssql://u@h/d?encrypt=disable", Tls::Disabled),
+            ("rediss://h", Tls::Required),
+        ] {
+            assert_eq!(parse_url(url).unwrap().0.tls, tls, "{url}");
+        }
+    }
+
+    #[test]
+    fn ipv6_and_stray_percent_signs() {
+        let (c, _) = parse_url("mysql://u@[2001:db8::2]/d").unwrap();
+        assert_eq!((c.host.as_str(), c.port), ("2001:db8::2", 3306));
+        assert!(parse_url("mysql://u@[::1]x/d").is_none());
+        let (_, password) = parse_url("mysql://u:%é%4@h/d").unwrap();
+        assert_eq!(password, "%é%4");
+        assert!(parse_url("sqlite:///%é.db").is_some());
     }
 }

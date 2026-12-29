@@ -266,6 +266,14 @@ impl Locus {
                     }
                 })),
             ));
+            let c = cid.clone();
+            menu = menu.item(item(
+                t!("conn.share_menu").into_owned(),
+                Some("copy"),
+                act(Box::new(move |this, w, cx| {
+                    this.open_share_connection(c.clone(), w, cx)
+                })),
+            ));
             // Destructive last.
             let c = cid.clone();
             menu.separator().item(danger(

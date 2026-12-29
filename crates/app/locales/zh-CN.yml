@@ -283,6 +283,21 @@ conn:
   test_ok: "连接成功：服务器 %{version}，%{time}。"
   delete: 删除
   delete_confirm: 删除连接
+  share_menu: "复制连接字符串…"
+  share_title: "“%{name}”的连接字符串"
+  share_include: "包含密码"
+  share_warning: "任何拿到此字符串的人都可以登录。"
+  share_copy: "复制"
+  share_copied: "已复制连接字符串"
+  share_no_password: "此连接没有保存密码，因此字符串中不含密码。"
+  share_windows: "使用 Windows 帐户登录，因此没有可包含的密码。"
+  share_file: "字符串中只有文件路径，不包含文件本身：打开它的人需要在相同位置有该文件。"
+  share_left_out: "字符串中不包含以下内容，需要手动设置：%{list}。"
+  share_separator: "、"
+  share_ssh: "SSH 隧道"
+  share_legacy_certs: "接受旧证书"
+  share_program: "程序名"
+  share_read_only: "只读"
   delete_menu: 删除连接…
   delete_title: "删除“%{name}”？"
   delete_body: 连接和已保存的密码会从所有空间移除。使用它的标签页会保留 SQL，但不再有连接。
