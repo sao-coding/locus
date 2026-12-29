@@ -133,7 +133,7 @@ impl HistoryPage {
                             .flex_none()
                             .px(px(S4))
                             .py(px(S2))
-                            .rounded(px(R_SM))
+                            .rounded(px(R_CONTROL))
                             .bg(t.red.opacity(0.12))
                             .text_color(t.red_text)
                             .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_MONO))

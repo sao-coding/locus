@@ -75,6 +75,8 @@ const SWATCH: f32 = 24.0;
 const SWATCH_DOT: f32 = 20.0;
 /// The selection ring overhangs the 24 px cell by this much (28 px: dot, 2 px gap, 2 px ring).
 const RING_OUT: f32 = 2.0;
+/// The swatch cell and its ring stay concentric with the swatch inside them.
+const R_SWATCH_CELL: f32 = scale::R_TAG + (SWATCH - SWATCH_DOT) / 2.0;
 /// Icon grid: six columns of 36 px cells with 8 px gaps fill the card width exactly (the
 /// colour dot plus 17 icons make three full rows); the glyph is 18 px.
 const ICON_COLS: usize = 6;
@@ -314,7 +316,7 @@ impl Locus {
             .w(px(CARD_W))
             .p(px(CARD_P))
             .gap(px(scale::S6))
-            .rounded(px(scale::R_XL))
+            .rounded(px(scale::R_SURFACE))
             .bg(theme.popover)
             .border_1()
             .border_color(theme.border)
@@ -398,7 +400,7 @@ impl Locus {
             .h(px(scale::H_CONTROL))
             .p(px(scale::S1))
             .gap(px(scale::S1))
-            .rounded(px(scale::R_SM))
+            .rounded(px(scale::R_CONTROL))
             .bg(t.hv);
         for (i, (a, icon, key)) in items.into_iter().enumerate() {
             let on = cur == a;
@@ -410,7 +412,7 @@ impl Locus {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(scale::R_SM - scale::S1))
+                    .rounded(px(scale::inner(scale::R_CONTROL, scale::S1)))
                     .cursor_pointer()
                     .text_color(if on { t.tx } else { t.tx3 })
                     .when(on, |d| d.bg(t.on))
@@ -478,7 +480,8 @@ impl Locus {
                     while x < w {
                         let o = b.origin + point(px(x - 1.0), px(y - 1.0));
                         window.paint_quad(
-                            fill(Bounds::new(o, size(px(2.), px(2.))), c).corner_radii(px(1.)),
+                            fill(Bounds::new(o, size(px(2.), px(2.))), c)
+                                .corner_radii(px(scale::pill(2.))),
                         );
                         x += DOT_STEP;
                     }
@@ -516,7 +519,7 @@ impl Locus {
             .relative()
             .w(px(INNER_W))
             .h(px(PAD_H))
-            .rounded(px(scale::R_LG))
+            .rounded(px(scale::R_SURFACE))
             .overflow_hidden()
             .cursor(CursorStyle::Crosshair)
             .bg(surface)
@@ -528,7 +531,7 @@ impl Locus {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(scale::R_LG))
+                    .rounded(px(scale::R_SURFACE))
                     .border_1()
                     .border_color(t.ln),
             )
@@ -593,7 +596,7 @@ impl Locus {
             .bottom(px(scale::S4))
             .w(px(w))
             .h(px(PILL_H))
-            .rounded(px(scale::R_SM))
+            .rounded(px(scale::R_CONTROL))
             .overflow_hidden()
             .bg(bg)
             .border_1()
@@ -601,8 +604,9 @@ impl Locus {
             // The pill sits on the pad: a press here is not a pick.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                btn("space-color-remove", "minus", n > 1, "space.remove_color").on_click(
-                    cx.listener(move |this, _, _, cx| {
+                btn("space-color-remove", "minus", n > 1, "space.remove_color")
+                    .rounded_l(px(scale::inner(scale::R_CONTROL, 1.)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         let removed = this.space_theme_mut(si).is_some_and(|t| t.remove_color());
                         if removed {
                             if let Some(p) = this.space_pop.as_mut() {
@@ -611,12 +615,12 @@ impl Locus {
                             this.schedule_save(cx);
                             cx.notify();
                         }
-                    }),
-                ),
+                    })),
             )
             .child(
-                btn("space-color-add", "plus", n < MAX_COLORS, "space.add_color").on_click(
-                    cx.listener(move |this, _, _, cx| {
+                btn("space-color-add", "plus", n < MAX_COLORS, "space.add_color")
+                    .rounded_r(px(scale::inner(scale::R_CONTROL, 1.)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(i) = this.space_theme_mut(si).and_then(|t| t.add_color()) {
                             if let Some(p) = this.space_pop.as_mut() {
                                 p.sel = i;
@@ -624,8 +628,7 @@ impl Locus {
                             this.schedule_save(cx);
                             cx.notify();
                         }
-                    }),
-                ),
+                    })),
             )
     }
 
@@ -645,14 +648,14 @@ impl Locus {
                 div()
                     .id(("swatch", ci))
                     .size(px(SWATCH))
-                    .rounded_full()
+                    .rounded(px(R_SWATCH_CELL))
                     .flex()
                     .items_center()
                     .justify_center()
                     .relative()
                     .cursor_pointer()
                     .tooltip(tip(t!(&key).into_owned()))
-                    .child(div().size(px(SWATCH_DOT)).rounded_full().bg(col))
+                    .child(div().size(px(SWATCH_DOT)).rounded(px(scale::R_TAG)).bg(col))
                     // Selected (or hovered): a ring 2 px outside the dot, with a 2 px gap; it
                     // overhangs the cell so the row keeps its spacing.
                     .child(
@@ -661,7 +664,7 @@ impl Locus {
                             .left(px(-RING_OUT))
                             .top(px(-RING_OUT))
                             .size(px(SWATCH + 2.0 * RING_OUT))
-                            .rounded_full()
+                            .rounded(px(R_SWATCH_CELL + RING_OUT))
                             .border_2()
                             .border_color(if selected { col } else { clear })
                             .when(!selected, |d| d.hover(|d| d.border_color(t.ln2))),
@@ -700,7 +703,7 @@ impl Locus {
                         ),
                         track,
                     )
-                    .corner_radii(px(6.)),
+                    .corner_radii(px(scale::pill(12.))),
                 );
                 let span = w - 2.0 * WAVE_INSET;
                 let at = WAVE_INSET + span * v;
@@ -788,7 +791,7 @@ impl Locus {
             div()
                 .id(id)
                 .size(px(ICON_CELL))
-                .rounded_md()
+                .rounded(px(scale::R_CONTROL))
                 .flex()
                 .items_center()
                 .justify_center()

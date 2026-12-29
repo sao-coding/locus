@@ -163,7 +163,7 @@ impl Render for ToastHost {
                 .py(px(S5))
                 .gap(px(S5))
                 .items_center()
-                .rounded(px(R_LG))
+                .rounded(px(R_SURFACE))
                 .bg(t.pop)
                 .border_1()
                 .border_color(t.ln2)

@@ -2,6 +2,7 @@
 //! crow's-foot ends, cards, the minimap and the search-hit pulse.
 use super::*;
 use crate::route::Seg;
+use locus_ui::scale::{R_SURFACE, R_TAG};
 
 fn rc(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(w), px(h)))
@@ -463,34 +464,28 @@ impl ErDiagram {
             } else {
                 (pal.border, 1.0)
             };
-            let rad = 8.0 * z;
+            let rad = R_SURFACE * z;
             window.paint_quad(quad(
                 rc(nx, ny, nw, nh),
                 px(rad),
                 pal.card,
-                px(bw),
-                bc,
+                px(0.0),
+                transparent_black(),
                 BorderStyle::Solid,
             ));
             let hh = HEADER_H * z;
             let header_only = self.nodes[i].shown.is_empty() && nh <= hh + 0.5;
             let cb = CardBox { nx, ny, nw, nh, hh };
+            // The header and the rows fill the card to its outer edge with its own radius,
+            // and the outline is painted over them, so no corner or second edge can show.
+            let foot = if header_only { rad } else { 0.0 };
             window.paint_quad(quad(
-                rc(
-                    nx + 1.0,
-                    ny + 1.0,
-                    nw - 2.0,
-                    if header_only { hh - 2.0 } else { hh - 1.0 },
-                ),
-                if header_only {
-                    Corners::all(px((rad - 1.0).max(0.0)))
-                } else {
-                    Corners {
-                        top_left: px(rad),
-                        top_right: px(rad),
-                        bottom_right: px(0.0),
-                        bottom_left: px(0.0),
-                    }
+                rc(nx, ny, nw, if header_only { nh } else { hh }),
+                Corners {
+                    top_left: px(rad),
+                    top_right: px(rad),
+                    bottom_right: px(foot),
+                    bottom_left: px(foot),
                 },
                 match self.groups.1.get(i).copied().flatten() {
                     Some(g) if self.color_groups => pal
@@ -512,11 +507,20 @@ impl ErDiagram {
                     self.paint_card_rows(i, cb, sc, window, cx);
                 }
             }
+            window.paint_quad(quad(
+                rc(nx, ny, nw, nh),
+                px(rad),
+                // the outline's own colour: fading to black would leave a dark fringe inside it
+                bc.opacity(0.0),
+                px(bw),
+                bc,
+                BorderStyle::Solid,
+            ));
             if self.focus_active && !in_focus {
                 // dim to about 35 %
                 window.paint_quad(quad(
                     rc(nx - 1.0, ny - 1.0, nw + 2.0, nh + 2.0),
-                    px(rad),
+                    px(rad + 1.0),
                     pal.bg.opacity(0.65),
                     px(0.0),
                     transparent_black(),
@@ -553,6 +557,7 @@ impl ErDiagram {
                 let iy = ny + (hh - ih) / 2.0;
                 window.paint_quad(quad(
                     rc(ix, iy, iw, ih),
+                    // part of the little table icon, not a UI corner
                     px(2.0 * z),
                     transparent_black(),
                     px(1.2),
@@ -600,7 +605,7 @@ impl ErDiagram {
                     let tx = right - tw;
                     window.paint_quad(quad(
                         rc(tx, ny + (hh - th) / 2.0, tw, th),
-                        px(3.0 * z),
+                        px(R_TAG * z),
                         pal.primary.opacity(0.15),
                         px(0.0),
                         transparent_black(),
@@ -651,9 +656,23 @@ impl ErDiagram {
                 continue;
             }
             if rows.contains(&(i, r)) {
-                window.paint_quad(fill(
+                let foot = if slot + 1 == self.nodes[i].shown.len() {
+                    (R_SURFACE - CARD_PAD_BOTTOM) * z
+                } else {
+                    0.0
+                };
+                window.paint_quad(quad(
                     rc(nx + 2.0, ry, nw - 4.0, rh),
+                    Corners {
+                        top_left: px(0.0),
+                        top_right: px(0.0),
+                        bottom_right: px(foot),
+                        bottom_left: px(foot),
+                    },
                     pal.primary.opacity(0.22),
+                    px(0.0),
+                    transparent_black(),
+                    BorderStyle::Solid,
                 ));
             }
             let col = &self.model.tables[i].columns[r];
@@ -675,7 +694,7 @@ impl ErDiagram {
                         let (tx, tyy) = (nx + 10.0 * z, ry + (rh - th) / 2.0);
                         window.paint_quad(quad(
                             rc(tx, tyy, tw, th),
-                            px(3.0 * z),
+                            px(R_TAG * z),
                             c.opacity(0.15),
                             px(0.0),
                             transparent_black(),
@@ -751,7 +770,7 @@ impl ErDiagram {
                 n.w * z + 2.0 * grow,
                 n.h * z + 2.0 * grow,
             ),
-            px(8.0 * z + grow),
+            px(R_SURFACE * z + grow),
             transparent_black(),
             px(2.5),
             sc.pal.primary.opacity(a),
@@ -817,7 +836,7 @@ impl ErDiagram {
         };
         window.paint_quad(quad(
             rc(bx + mm.x, by + mm.y, mm.w, mm.h),
-            px(6.0),
+            px(R_SURFACE),
             pal.card.opacity(0.94),
             px(1.0),
             pal.border,
@@ -849,7 +868,7 @@ impl ErDiagram {
                 let (vx2, vy2) = map(view2.0, view2.1);
                 window.paint_quad(quad(
                     rc(vx, vy, vx2 - vx, vy2 - vy),
-                    px(2.0),
+                    px(R_TAG),
                     pal.primary.opacity(0.08),
                     px(1.0),
                     pal.primary,

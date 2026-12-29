@@ -500,7 +500,7 @@ fn warn_box(icon: &str, text: String, t: &crate::shell::theme::Tokens, _cx: &App
         .items_start()
         .px(px(S5))
         .py(px(S5))
-        .rounded(px(R_MD))
+        .rounded(px(R_SURFACE))
         .border_1()
         .border_color(alpha(t.red, 0.3))
         .bg(alpha(t.red, 0.1))
@@ -552,7 +552,7 @@ fn name_to_type(
                 .px(px(S3))
                 .gap(px(S3))
                 .items_center()
-                .rounded(px(R_SM))
+                .rounded(px(R_CONTROL))
                 .border_1()
                 .border_color(t.ln2)
                 .bg(t.hv)
@@ -599,7 +599,7 @@ fn sql_preview(sql: &str, t: &crate::shell::theme::Tokens, cx: &App) -> AnyEleme
         .overflow_y_scroll()
         .px(px(S5))
         .py(px(S4))
-        .rounded(px(R_MD))
+        .rounded(px(R_SURFACE))
         .border_1()
         .border_color(t.ln)
         .bg(t.hv)
@@ -619,7 +619,6 @@ fn engine_badge(kind: DbKind, maria: bool, cx: &App) -> AnyElement {
     let size = crate::shell::theme::ChipSize {
         w: 20.,
         h: 18.,
-        r: 5.,
         text: 9.5,
     };
     crate::shell::theme::engine_chip(kind, maria, size, cx)
@@ -648,7 +647,7 @@ fn confirm_target(g: &Gated, maria: bool, db: &str, cx: &App) -> Div {
             div()
                 .px(px(S3))
                 .py(px(1.))
-                .rounded(px(4.))
+                .rounded(px(R_TAG))
                 .bg(ebg)
                 .text_color(efg)
                 .text_size(text_rem(TX_XS))

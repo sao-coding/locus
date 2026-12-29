@@ -18,6 +18,7 @@ fn bar(x: f32, y: f32, w: f32, h: f32, color: Hsla) -> Div {
         .top(relative(y))
         .w(relative(w))
         .h(px(h))
+        // A line of text in a drawing, not a UI corner (allow list of `ui/tests/radii.rs`).
         .rounded(px(2.))
         .bg(color)
 }
@@ -42,7 +43,7 @@ fn window(s: &Sketch, side: f32) -> Div {
                 .right(relative(0.04))
                 .top(relative(0.14))
                 .bottom(relative(0.10))
-                .rounded(px(4.))
+                .rounded(px(R_TAG))
                 .border_1()
                 .border_color(t.ln2)
                 .bg(s.card)
@@ -66,7 +67,7 @@ fn theme_pic(v: &str, look: Look, tint: f32) -> Div {
     let one = |dark: bool| {
         let s = sketch(look, dark, tint);
         fill()
-            .rounded(px(R_SM))
+            .rounded(px(R_CONTROL))
             .bg(gradient(&s, 1.))
             .child(window(&s, 0.30))
     };
@@ -94,9 +95,9 @@ fn theme_pic(v: &str, look: Look, tint: f32) -> Div {
             .bg(gradient(&s, 1.))
             .child(whole);
         if dark {
-            d.rounded_r(px(R_SM))
+            d.rounded_r(px(R_CONTROL))
         } else {
-            d.rounded_l(px(R_SM))
+            d.rounded_l(px(R_CONTROL))
         }
     };
     fill().child(half(false)).child(half(true))
@@ -112,8 +113,8 @@ fn material_pic(m: &str, look: Look, tint: f32, dark: bool) -> Div {
             .flex_1()
             .h_full()
             .bg(rgb(*c))
-            .when(i == 0, |d| d.rounded_l(px(R_SM)))
-            .when(i == n - 1, |d| d.rounded_r(px(R_SM)))
+            .when(i == 0, |d| d.rounded_l(px(R_CONTROL)))
+            .when(i == n - 1, |d| d.rounded_r(px(R_CONTROL)))
     });
     // What shows through: the desktop blurred, or the wallpaper's tone.
     let (from, to, alpha) = match m {
@@ -128,12 +129,12 @@ fn material_pic(m: &str, look: Look, tint: f32, dark: bool) -> Div {
         .right(relative(0.08))
         .top(relative(0.14))
         .bottom(relative(0.10))
-        .child(fill().rounded(px(R_XS)).bg(linear_gradient(
+        .child(fill().rounded(px(R_TAG)).bg(linear_gradient(
             90.,
             linear_color_stop(rgb(from), 0.),
             linear_color_stop(rgb(to), 1.),
         )))
-        .child(fill().rounded(px(R_XS)).bg(gradient(&s, alpha)))
+        .child(fill().rounded(px(R_TAG)).bg(gradient(&s, alpha)))
         .child(window(&s, 0.42));
     fill().child(fill().flex().children(desk)).child(window)
 }
@@ -141,15 +142,15 @@ fn material_pic(m: &str, look: Look, tint: f32, dark: bool) -> Div {
 /// How much of the Space colour is in the window.
 fn tint_pic(tint: f32, look: Look, dark: bool) -> Div {
     let s = sketch(look, dark, tint);
-    fill().rounded(px(R_SM)).bg(gradient(&s, 1.)).child(
+    fill().rounded(px(R_CONTROL)).bg(gradient(&s, 1.)).child(
         div()
             .absolute()
             .right_0()
             .bottom_0()
             .w(relative(0.5))
             .h(relative(0.6))
-            .rounded_tl(px(R_XS))
-            .rounded_br(px(R_SM))
+            .rounded_tl(px(R_TAG))
+            .rounded_br(px(R_CONTROL))
             .bg(s.card),
     )
 }
@@ -160,7 +161,7 @@ fn tab_pic(top: bool, cx: &App) -> Div {
     let new = if top { 0 } else { 2 };
     let rows = [(0.36, 0.52), (0.56, 0.60), (0.76, 0.46)];
     fill()
-        .rounded(px(R_SM))
+        .rounded(px(R_CONTROL))
         .bg(t.hv)
         .child(bar(0.12, 0.13, 0.36, 4., t.tx4))
         .child(bar(0.12, 0.26, 0.76, 1., t.ln2))
@@ -233,7 +234,7 @@ impl SettingsPage {
                     div()
                         .w_full()
                         .p(px(RING - 2.))
-                        .rounded(px(R_SM + RING))
+                        .rounded(px(R_CONTROL + RING))
                         .border_2()
                         .border_color(if on { t.acc } else { transparent_black() })
                         .child(
@@ -244,7 +245,9 @@ impl SettingsPage {
                                 .w_full()
                                 .h(px(height))
                                 .child(pic)
-                                .child(fill().rounded(px(R_SM)).border_1().border_color(t.ln2)),
+                                .child(
+                                    fill().rounded(px(R_CONTROL)).border_1().border_color(t.ln2),
+                                ),
                         ),
                 )
                 .child(div().text_center().child(ch.label))

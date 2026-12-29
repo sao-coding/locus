@@ -222,7 +222,7 @@ impl Locus {
                 .close_button(false)
                 .p_0()
                 .w(px(740.))
-                .rounded(px(R_LG))
+                .rounded(px(R_SURFACE))
                 .border_color(t.ln2)
                 .overflow_hidden()
                 .child(form.clone())

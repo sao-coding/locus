@@ -285,7 +285,7 @@ impl QueryTab {
                 .min_w_0()
                 .truncate()
                 .px(px(sc::S3))
-                .rounded(px(sc::R_SM))
+                .rounded(px(sc::R_CONTROL))
                 .cursor_pointer()
                 .text_color(theme.muted_foreground)
                 .hover(|d| d.bg(theme.muted))

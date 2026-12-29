@@ -303,7 +303,7 @@ impl Locus {
             .child(
                 v_flex()
                     .size_full()
-                    .rounded(px(scale::R_MD))
+                    .rounded(px(scale::inner(scale::R_SURFACE, scale::S1 + 1.)))
                     .border(px(if focused { 1.5 } else { 1. }))
                     .border_color(if focused { t.acc.opacity(0.7) } else { t.ln2 })
                     .overflow_hidden()

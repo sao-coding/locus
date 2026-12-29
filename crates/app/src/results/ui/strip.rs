@@ -610,7 +610,7 @@ impl QueryTab {
                 .mr(px(S4))
                 .gap(px(S3))
                 .items_center()
-                .rounded(px(R_SM))
+                .rounded(px(R_CONTROL))
                 .bg(t.on)
                 .text_color(t.tx4)
                 .child(
