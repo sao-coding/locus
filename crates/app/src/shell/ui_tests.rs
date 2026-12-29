@@ -1402,7 +1402,7 @@ fn tabs_read_from_a_connection_cannot_be_pointed_at_another(cx: &mut TestAppCont
 
 // ---- relationship diagram header -----------------------------------------------
 
-fn diagram(cx: &mut TestAppContext, w: f32) -> AnyWindowHandle {
+pub(crate) fn diagram(cx: &mut TestAppContext, w: f32) -> AnyWindowHandle {
     // MySQL connects on the tokio runtime, which nothing drives here: the tab
     // stays "connecting" (SQLite would open the file on a thread of its own).
     let mut c = sqlite("p1", "示範 · blog", Env::Prod);

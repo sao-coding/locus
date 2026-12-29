@@ -93,7 +93,7 @@ impl Locus {
                 .absolute()
                 .size_full(),
             )
-            .children(self.sidebar_toggle(cx))
+            .children(self.start_toggle(cx))
             .child(crumb)
             .child(tools)
             .test_support()
@@ -240,25 +240,7 @@ impl Locus {
             .when(fold, |h| h.child(self.diagram_more_button(tab, tiny)))
             .child(sep())
             .when_some(self.window_button(tab, cx), |h, b| h.child(b).child(sep()))
-            .when(!self.page_window, |h| {
-                h.child(
-                    btn::icon("panel-toggle", crate::shell::icons::icon("panel-right"))
-                        .selected(self.right_panel.is_some())
-                        .tooltip(crate::shell::keymap::with_key(
-                            t!("shell.right_panel"),
-                            crate::shell::Shortcut::ToggleSchema,
-                            cx,
-                        ))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let p = if this.right_panel.is_some() {
-                                None
-                            } else {
-                                Some(RightPanel::Schema)
-                            };
-                            this.set_right_panel(p, cx);
-                        })),
-                )
-            });
+            .children(self.end_toggle(cx));
         tools.test_support().into_any_element()
     }
 

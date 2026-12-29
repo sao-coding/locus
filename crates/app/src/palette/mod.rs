@@ -55,6 +55,7 @@ pub(crate) const ACTIONS: &[(Shortcut, &str)] = &[
     (Shortcut::PrevPane, "actions.prev_pane"),
     (Shortcut::ToggleSidebar, "actions.toggle_sidebar"),
     (Shortcut::IconSidebar, "actions.icon_sidebar"),
+    (Shortcut::SwapSides, "actions.swap_sides"),
     (Shortcut::ToggleSchema, "shell.act_schema"),
     (Shortcut::History, "pal.act_history"),
     (Shortcut::OpenDiagram, "erv3.act_open"),

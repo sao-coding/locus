@@ -1,6 +1,7 @@
 //! Sidebar frame (v3): Connections section, pinned tiles, New query,
 //! Tabs section with search, footer with Space dots; icon mode.
 use super::*;
+use crate::shell::sides::Side;
 use crate::shell::tab_groups::conn_row;
 use crate::shell::tab_motion::{Item, Nest, TabList};
 use crate::ui::{input, motion};
@@ -47,11 +48,12 @@ impl Locus {
         v_flex()
             .id("sidebar")
             .flex_none()
-            .w(px(self.sidebar_width))
+            .w(px(self.tabs_width(mode, cx)))
             .h_full()
             .text_size(scale::text_rem(scale::TX_BASE))
-            .child(self.animate_content(body))
+            .child(self.animate_content(body, cx))
             .child(self.render_sidebar_footer(cx))
+            .test_support()
             .into_any_element()
     }
 
@@ -233,7 +235,7 @@ impl Locus {
         let s = self.space();
         let col = s.accent(cx);
         let focused = s.focused_tab_id();
-        let tile_w = ((self.sidebar_width - 28.0) / 2.0).max(60.0);
+        let tile_w = ((self.tabs_width(SidebarMode::Full, cx) - 28.0) / 2.0).max(60.0);
         let mut pins = h_flex()
             .flex_none()
             .flex_wrap()
@@ -257,6 +259,7 @@ impl Locus {
             pins = pins.child(
                 h_flex()
                     .id(("pin", i))
+                    .test_support()
                     .w(px(tile_w))
                     .h(px(scale::H_ROW))
                     .px(px(scale::S4))
@@ -437,9 +440,12 @@ impl Locus {
                         cx.listener(|this, _, window, cx| this.toggle_tab_search(window, cx)),
                     ),
             );
-        // Fade the bottom of the list into the window background. Over glass that would paint
-        // a solid band.
-        let fade = window_at(look, 0.95, cx);
+        // Fade the bottom of the list into what it stands on. Over glass that would paint a
+        // solid band.
+        let fade = match Self::tabs_side(cx) {
+            Side::Left => window_at(look, 0.95, cx),
+            Side::Right => crate::shell::style::panel_bg(look, cx),
+        };
         let mut fade0 = fade;
         fade0.a = 0.0;
         let list = div()
@@ -667,10 +673,11 @@ impl Locus {
         v_flex()
             .id("sidebar")
             .flex_none()
-            .w(px(56.))
+            .w(px(self.tabs_width(SidebarMode::Icons, cx)))
             .h_full()
-            .child(self.animate_content(col))
+            .child(self.animate_content(col, cx))
             .child(self.render_sidebar_footer(cx))
+            .test_support()
             .into_any_element()
     }
 

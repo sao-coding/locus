@@ -143,6 +143,7 @@ Generated from the action list
 | `locus::RenameObject` | `f2` | `ObjectTree` |
 | `locus::RunScript` | (palette only) | `Workspace` |
 | `locus::ImportData` | (palette only) | `Workspace` |
+| `locus::SwapSides` | (palette only) | `Workspace` |
 | `locus::ImportDbeaver` | (palette only) | `Workspace` |
 | `locus::ExplainAnalyze` | (palette only) | `Workspace` |
 | `locus::LockAllProd` | (palette only) | `Workspace` |

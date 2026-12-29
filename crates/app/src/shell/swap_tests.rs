@@ -1,0 +1,398 @@
+//! The setting that changes which side area has the tabs: the frame of the window stays, the
+//! contents change places.
+use super::sides::Side;
+use super::ui_inspect::{
+    assert_left_aligned, assert_right_aligned, assert_v_centers_aligned, bounds, sweep,
+};
+use super::ui_tests::{diagram, frame, in_window, locus, sqlite};
+use super::{Locus, RightPanel, Shortcut, SidebarMode, scale};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    AnyWindowHandle, Bounds, Entity, Pixels, Point, SharedString, TestAppContext, point, px,
+};
+use locus_core::connection::store::Env;
+use locus_core::workspace::spaces::TabPage;
+
+struct App<'a> {
+    cx: &'a mut TestAppContext,
+    h: AnyWindowHandle,
+    l: Entity<Locus>,
+    w: f32,
+}
+
+impl App<'_> {
+    fn open(cx: &mut TestAppContext, w: f32) -> App<'_> {
+        let conns = vec![sqlite("d1", "demo", Env::Dev)];
+        let (h, l) = locus(cx, w, conns, &["d1"], Some("d1"));
+        App { cx, h, l, w }
+    }
+
+    fn draw(&mut self) {
+        for _ in 0..3 {
+            frame(self.cx, self.h);
+        }
+    }
+
+    fn set(&mut self, swapped: bool) {
+        self.cx
+            .update(|cx| crate::settings::update(cx, |s| s.tabs_right = swapped));
+        self.draw();
+    }
+
+    fn areas(&mut self, mode: SidebarMode, panel: Option<RightPanel>) {
+        let l = self.l.clone();
+        in_window(self.cx, self.h, |_, cx| {
+            l.update(cx, |l, cx| {
+                l.set_sidebar_mode(mode, cx);
+                l.set_right_panel(panel, cx);
+            })
+        });
+        self.draw();
+    }
+
+    fn find(&mut self, id: &'static str) -> Option<Bounds<Pixels>> {
+        in_window(self.cx, self.h, |w, _| w.try_find(id).map(|e| e.bounds()))
+    }
+
+    fn at(&mut self, id: &'static str) -> Bounds<Pixels> {
+        self.find(id).unwrap_or_else(|| panic!("no {id}"))
+    }
+
+    fn state(&mut self) -> (SidebarMode, Option<RightPanel>) {
+        let l = self.l.clone();
+        self.cx
+            .update(|cx| (l.read(cx).sidebar, l.read(cx).right_panel))
+    }
+
+    fn perform(&mut self, s: Shortcut) {
+        let l = self.l.clone();
+        in_window(self.cx, self.h, |window, cx| {
+            l.update(cx, |l, cx| l.perform(s, false, window, cx))
+        });
+        self.draw();
+    }
+
+    fn click(&mut self, id: &'static str) {
+        in_window(self.cx, self.h, |w, cx| w.click(id, cx));
+        self.draw();
+    }
+
+    fn clean(&mut self, what: &str) {
+        // The split's resize handle overlaps its neighbour on purpose, in either layout.
+        let issues = in_window(self.cx, self.h, |w, _| sweep(w, 48., 1.0));
+        let issues: Vec<String> = issues
+            .into_iter()
+            .filter(|i| !i.contains("resizable-handle"))
+            .collect();
+        assert!(issues.is_empty(), "{what}:\n{}", issues.join("\n"));
+    }
+
+    fn drag(&mut self, from: Point<Pixels>, x: f32) {
+        in_window(self.cx, self.h, |w, cx| {
+            w.drag(from, point(px(x), from.y), cx)
+        });
+        self.draw();
+    }
+
+    fn drag_left(&mut self, x: f32) {
+        let from = self.at("sidebar-edge").center();
+        self.drag(from, x);
+    }
+
+    fn drag_right(&mut self, from_window_edge: f32) {
+        // The handle straddles the area's inner edge.
+        let id = if self.find("right-area").is_some() {
+            "right-area"
+        } else {
+            "right-panel"
+        };
+        let area = self.at(id);
+        let from = point(area.left(), area.center().y);
+        let x = self.w - from_window_edge;
+        self.drag(from, x);
+    }
+
+    fn widths(&mut self) -> (f32, f32) {
+        let l = self.l.clone();
+        self.cx
+            .update(|cx| (l.read(cx).sidebar_width, l.read(cx).right_width))
+    }
+}
+
+#[gpui_kit::test]
+fn the_frame_stays_where_it_is(cx: &mut TestAppContext) {
+    for w in [1300., 720.] {
+        let mut app = App::open(cx, w);
+        app.areas(SidebarMode::Full, Some(RightPanel::Schema));
+        let ids = [
+            "title-bar",
+            "main-card",
+            "sidebar-edge",
+            "card-header",
+            "status-bar",
+        ];
+        app.set(false);
+        let before = ids.map(|id| app.find(id));
+        app.set(true);
+        assert_eq!(ids.map(|id| app.find(id)), before, "{w}");
+        app.set(false);
+        assert_eq!(ids.map(|id| app.find(id)), before, "{w}: and back");
+    }
+}
+
+#[gpui_kit::test]
+fn the_contents_change_places(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.areas(SidebarMode::Full, Some(RightPanel::Schema));
+    app.set(true);
+
+    // The panel stands on the window where the sidebar was, under the rail's buttons.
+    let (panel, rail) = (app.at("right-panel"), app.at("rail"));
+    assert_eq!((panel.left(), panel.size.width), (px(0.), px(280.)));
+    assert_eq!((rail.left(), rail.top()), (panel.left(), panel.top()));
+    assert_eq!(rail.size.width, panel.size.width);
+    // The tabs are inside the card, at its right, down to the status bar.
+    let (side, area) = (app.at("sidebar"), app.at("right-area"));
+    let (header, status) = (app.at("card-header"), app.at("status-bar"));
+    assert_eq!(area.size.width, px(264.));
+    assert_eq!(area.right(), header.right());
+    assert_eq!((area.top(), area.bottom()), (header.bottom(), status.top()));
+    assert_eq!(
+        (side.left(), side.right()),
+        (area.left() + px(1.), area.right())
+    );
+    assert_eq!(side.bottom(), status.top());
+
+    let inset = px(scale::S4);
+    let schema = app.at("rail-schema");
+    let settings = app.at("rail-settings");
+    let refresh = app.at("schema-refresh");
+    assert_eq!(schema.left() - panel.left(), inset);
+    assert_eq!(panel.right() - settings.right(), inset);
+    in_window(app.cx, app.h, |w, _| {
+        assert_right_aligned(
+            &[
+                ("settings", bounds(w, "rail-settings")),
+                ("refresh", bounds(w, "schema-refresh")),
+            ],
+            0.5,
+        );
+        // The rail's row is level with the header's buttons beside it.
+        assert_v_centers_aligned(
+            &[
+                ("schema", bounds(w, "rail-schema")),
+                ("settings", bounds(w, "rail-settings")),
+                ("left toggle", bounds(w, "panel-toggle")),
+                ("right toggle", bounds(w, "toggle-sidebar")),
+            ],
+            0.5,
+        );
+        assert_left_aligned(&[("schema", bounds(w, "rail-schema"))], 0.5);
+    });
+    assert!(refresh.top() >= app.at("rail").bottom());
+    // The buttons at the ends of the header: the left one for the left area.
+    let (start, end) = (app.at("panel-toggle"), app.at("toggle-sidebar"));
+    assert_eq!(start.left() - header.left(), header.right() - end.right());
+}
+
+#[gpui_kit::test]
+fn both_layouts_are_clean_in_every_state(cx: &mut TestAppContext) {
+    for w in [1300., 720.] {
+        let mut app = App::open(cx, w);
+        for swapped in [false, true] {
+            app.set(swapped);
+            for mode in [SidebarMode::Full, SidebarMode::Icons, SidebarMode::Hidden] {
+                for panel in [Some(RightPanel::Schema), Some(RightPanel::Git), None] {
+                    app.areas(mode, panel);
+                    app.clean(&format!("{w} swapped {swapped} {mode:?} {panel:?}"));
+                }
+            }
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn each_header_button_and_shortcut_toggles_what_it_says(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.areas(SidebarMode::Full, Some(RightPanel::Git));
+    app.set(true);
+    let git = Some(RightPanel::Git);
+
+    // The left button: the panel, which comes back as it was.
+    app.click("panel-toggle");
+    assert_eq!(app.state(), (SidebarMode::Full, None));
+    assert_eq!(app.find("right-panel"), None);
+    assert_eq!(app.find("sidebar-edge"), None);
+    assert_eq!(app.at("card-header").left(), px(scale::S4 + 1.));
+    app.click("panel-toggle");
+    assert_eq!(app.state(), (SidebarMode::Full, git));
+    // The right button: the tabs.
+    app.click("toggle-sidebar");
+    assert_eq!(app.state(), (SidebarMode::Hidden, git));
+    assert_eq!(app.find("sidebar"), None);
+    assert_eq!(app.find("right-area"), None);
+    app.click("toggle-sidebar");
+    assert_eq!(app.state(), (SidebarMode::Full, git));
+    // The keys keep their meaning wherever the two stand.
+    app.perform(Shortcut::ToggleSidebar);
+    assert_eq!(app.state(), (SidebarMode::Hidden, git));
+    app.perform(Shortcut::ToggleSidebar);
+    app.perform(Shortcut::ToggleSchema);
+    assert_eq!(app.state(), (SidebarMode::Full, Some(RightPanel::Schema)));
+    app.perform(Shortcut::ToggleSchema);
+    assert_eq!(app.state(), (SidebarMode::Full, None));
+}
+
+#[gpui_kit::test]
+fn each_area_keeps_its_own_width_when_dragged(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.areas(SidebarMode::Full, Some(RightPanel::Schema));
+
+    // As before: the tabs on the left, the panel on the right of the rail's side.
+    app.drag_left(308.);
+    app.drag_right(8. + 44. + 360.);
+    assert_eq!(app.widths(), (300., 360.));
+
+    // Swapped, the areas keep those widths, and each edge moves only its own.
+    app.set(true);
+    assert_eq!(app.at("right-panel").size.width, px(300.));
+    assert_eq!(app.at("right-area").size.width, px(360.));
+    app.drag_left(408.);
+    assert_eq!(app.widths(), (400., 360.));
+    app.drag_right(8. + 240.);
+    assert_eq!(app.widths(), (400., 240.));
+    assert_eq!(app.at("right-area").size.width, px(240.));
+
+    // The panel stops at its narrowest, the tabs keep only their icons.
+    app.drag_left(60.);
+    assert_eq!(app.widths(), (200., 240.));
+    assert_eq!(app.state().0, SidebarMode::Full);
+    app.drag_right(60.);
+    assert_eq!(app.state().0, SidebarMode::Icons);
+    assert_eq!(app.at("right-area").size.width, px(56.));
+    assert_eq!(app.at("sidebar").size.width, px(55.));
+    // The width to come back to is the narrowest passed on the way.
+    assert_eq!(app.widths(), (200., 200.));
+    app.drag_right(8. + 300.);
+    assert_eq!(app.state().0, SidebarMode::Full);
+    assert_eq!(app.widths(), (200., 300.));
+    app.clean("swapped after the drags");
+}
+
+#[gpui_kit::test]
+fn pinned_tabs_still_pair_up_inside_the_card(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.set(true);
+    let l = app.l.clone();
+    in_window(app.cx, app.h, |window, cx| {
+        l.update(cx, |l, cx| {
+            let first = l.space().focused_tab_id();
+            l.new_tab(window, cx);
+            let second = l.space().focused_tab_id();
+            l.set_pinned(&first, true, cx);
+            l.set_pinned(&second, true, cx);
+        })
+    });
+    app.draw();
+    let tops = in_window(app.cx, app.h, |w, _| {
+        [0usize, 1].map(|i| w.find(("pin", i)).bounds().top())
+    });
+    assert_eq!(tops[0], tops[1], "two to a row");
+}
+
+#[gpui_kit::test]
+fn page_headers_can_toggle_both_sides_when_swapped(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.areas(SidebarMode::Full, Some(RightPanel::Schema));
+    app.set(true);
+    let l = app.l.clone();
+    for page in [TabPage::Settings, TabPage::History, TabPage::Saved] {
+        in_window(app.cx, app.h, |window, cx| {
+            l.update(cx, |l, cx| l.open_page(page, window, cx))
+        });
+        app.draw();
+        let header = app.at("card-header");
+        let (start, end) = (app.at("panel-toggle"), app.at("toggle-sidebar"));
+        assert_eq!(start.left() - header.left(), px(8.), "{page:?}");
+        assert_eq!(header.right() - end.right(), px(8.), "{page:?}");
+        app.clean(&format!("swapped {page:?}"));
+    }
+    // With the default the rail opens the panel, as before.
+    app.set(false);
+    assert_eq!(app.find("panel-toggle"), None);
+    assert!(app.find("toggle-sidebar").is_some());
+}
+
+#[gpui_kit::test]
+fn swapping_opens_the_panel_that_holds_the_buttons(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.areas(SidebarMode::Full, None);
+    app.perform(Shortcut::SwapSides);
+    assert_eq!(app.cx.update(|cx| Locus::tabs_side(cx)), Side::Right);
+    assert_eq!(app.state().1, Some(RightPanel::Schema));
+    assert!(app.find("rail-settings").is_some());
+    // Closed by hand it stays closed.
+    app.click("panel-toggle");
+    assert_eq!(app.state().1, None);
+    app.perform(Shortcut::SwapSides);
+    assert_eq!(app.cx.update(|cx| Locus::tabs_side(cx)), Side::Left);
+    assert_eq!(app.state().1, None);
+}
+
+#[gpui_kit::test]
+fn a_diagram_header_has_the_same_two_ends(cx: &mut TestAppContext) {
+    let h = diagram(cx, 1300.);
+    cx.update(|cx| crate::settings::update(cx, |s| s.tabs_right = true));
+    frame(cx, h);
+    frame(cx, h);
+    in_window(cx, h, |w, _| {
+        let header = bounds(w, "card-header");
+        let left = bounds(w, "panel-toggle");
+        let right = bounds(w, "toggle-sidebar");
+        assert_eq!(left.left() - header.left(), px(8.));
+        assert_eq!(header.right() - right.right(), px(8.));
+    });
+}
+
+#[gpui_kit::test]
+fn a_tab_dragged_from_the_right_area_reorders_and_splits(cx: &mut TestAppContext) {
+    let mut app = App::open(cx, 1300.);
+    app.set(true);
+    let l = app.l.clone();
+    let first = app.cx.update(|cx| l.read(cx).space().focused_tab_id());
+    in_window(app.cx, app.h, |window, cx| {
+        l.update(cx, |l, cx| l.new_tab(window, cx))
+    });
+    app.draw();
+    let second = app.cx.update(|cx| l.read(cx).space().focused_tab_id());
+    let row = |id: &str| SharedString::from(format!("tab-{id}"));
+    let order = |app: &mut App, l: &Entity<Locus>| {
+        app.cx.update(|cx| {
+            let s = l.read(cx).space();
+            s.tabs
+                .iter()
+                .map(|t| t.read(cx).id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+
+    // Onto the top of the first row: in front of it.
+    in_window(app.cx, app.h, |w, cx| {
+        let from = w.find(row(&second)).bounds().center();
+        let to = w.find(row(&first)).bounds();
+        w.drag(from, point(to.center().x, to.top() + px(3.)), cx)
+    });
+    app.draw();
+    assert_eq!(order(&mut app, &l), [second.clone(), first.clone()]);
+
+    // Onto the right half of the work area.
+    in_window(app.cx, app.h, |w, cx| {
+        let from = w.find(row(&first)).bounds().center();
+        let area = bounds(w, "right-area");
+        let to = point(area.left() - px(120.), area.center().y);
+        w.drag(from, to, cx)
+    });
+    app.draw();
+    let panes = app.cx.update(|cx| l.read(cx).space().panes());
+    assert_eq!(panes, [second, first], "dropped on the right half");
+}

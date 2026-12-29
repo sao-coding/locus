@@ -46,6 +46,9 @@ pub struct Settings {
     /// Minutes a paused (paged) query keeps its server cursor; missing = 10.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_idle_minutes: Option<u64>,
+    /// Connections and tabs in the right area, the Schema and Git panel in the left one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tabs_right: bool,
     /// Turn transitions off.
     #[serde(default)]
     pub reduce_motion: bool,
@@ -493,6 +496,16 @@ mod tests {
             (16.0, 32.0, 10.0)
         );
         assert_eq!(far.font_size, Some(18.0));
+    }
+
+    #[test]
+    fn the_side_of_the_tabs_round_trips_and_is_left_out_by_default() {
+        let text = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(!text.contains("tabs_right"));
+        let right: Settings = serde_json::from_str(r#"{"tabs_right":true}"#).unwrap();
+        assert!(right.tabs_right);
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&right).unwrap()).unwrap();
+        assert!(back.tabs_right);
     }
 
     #[test]

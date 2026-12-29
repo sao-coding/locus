@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell::sides::Side;
 
 impl Render for Locus {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -32,6 +33,7 @@ impl Render for Locus {
         self.sync_pages(cx);
         self.assign_conn_hues(cx);
         self.unfold_new_front_tab(cx);
+        self.follow_tabs_side(cx);
         let mut counter = 0;
         let work = if self.space().zoomed() {
             // Maximised: only the focused pane, with the same header (restore button).
@@ -54,8 +56,14 @@ impl Render for Locus {
         } else {
             self.sliding_right_panel(window, cx)
         };
-        // The main card: header, panes + right panel + rail, status bar.
-        let card = self.render_main_card(work, panel, cx);
+        // Which content stands in which area.
+        let (left, right) = match Self::tabs_side(cx) {
+            Side::Left => (sidebar, panel),
+            Side::Right => (panel, sidebar),
+        };
+        let left_open = self.left_open(cx);
+        // The main card: header, panes + right area + rail, status bar.
+        let card = self.render_main_card(work, right, cx);
         if window.focused(cx).is_none() {
             self.focus.focus(window, cx);
         }
@@ -74,11 +82,11 @@ impl Render for Locus {
                     .min_h_0()
                     .pr(px(scale::S4))
                     .pb(px(scale::S4))
-                    .when(self.sidebar == SidebarMode::Hidden, |h| h.pl(px(scale::S4)))
-                    .children(sidebar)
-                    // Drag the sidebar edge: width is remembered; narrower than
-                    // 140 px snaps to icons, wider again returns to full.
-                    .when(self.sidebar != SidebarMode::Hidden, |h| {
+                    .when(!left_open, |h| h.pl(px(scale::S4)))
+                    .children(left)
+                    // Drag the left area's edge: its width is remembered. The tabs narrower
+                    // than 140 px snap to icons, wider again return to full.
+                    .when(left_open, |h| {
                         h.child(
                             div()
                                 .id("sidebar-edge")
@@ -87,14 +95,15 @@ impl Render for Locus {
                                 .h_full()
                                 .cursor(CursorStyle::ResizeLeftRight)
                                 .hover(|s| s.bg(theme.border.opacity(0.6)))
-                                .when(self.resizing_sidebar, |d| d.bg(theme.border))
+                                .when(self.resizing == Some(Side::Left), |d| d.bg(theme.border))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(|this, _, _, cx| {
-                                        this.resizing_sidebar = true;
+                                        this.resizing = Some(Side::Left);
                                         cx.notify();
                                     }),
-                                ),
+                                )
+                                .test_support(),
                         )
                     })
                     .child(card),
@@ -120,7 +129,7 @@ impl Locus {
     fn render_main_card(
         &self,
         work: AnyElement,
-        panel: Option<AnyElement>,
+        right: Option<AnyElement>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let t = crate::shell::theme::tokens(cx);
@@ -149,60 +158,43 @@ impl Locus {
                     .flex_1()
                     .min_h_0()
                     .child(div().flex_1().min_w_0().h_full().child(work))
-                    .children(panel)
-                    .children((!self.page_window).then(|| self.render_rail(cx))),
+                    .children(right)
+                    // With the panel on the left its buttons are on top of it.
+                    .children(
+                        (!self.page_window && Self::panel_side(cx) == Side::Right)
+                            .then(|| self.render_rail(cx)),
+                    ),
             )
             .child(self.render_status_bar(cx))
     }
 
-    /// Dragging a panel edge: the right panel width, or the sidebar width / mode.
+    /// Dragging the edge of a side area.
     fn on_window_mouse_move(
         &mut self,
         ev: &MouseMoveEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.resizing_right {
-            if ev.pressed_button != Some(MouseButton::Left) {
-                self.resizing_right = false;
-                self.schedule_save(cx);
-            } else {
-                // Card right edge is 8 px inside the window, then the 44 px rail.
-                let right = windows::frame(window).right();
-                let w = f32::from(right - ev.position.x) - 8.0 - 44.0;
-                self.right_width = w.clamp(200.0, 640.0);
-            }
-            cx.notify();
+        let Some(side) = self.resizing else {
             return;
-        }
-        if !self.resizing_sidebar {
-            return;
-        }
+        };
         if ev.pressed_button != Some(MouseButton::Left) {
-            self.resizing_sidebar = false;
+            self.resizing = None;
             self.schedule_save(cx);
-            cx.notify();
-            return;
-        }
-        let x = f32::from(ev.position.x - windows::frame(window).left()) - 8.0;
-        if x < 140.0 {
-            self.sidebar = SidebarMode::Icons;
         } else {
-            self.sidebar = SidebarMode::Full;
-            self.sidebar_width = x.clamp(180.0, 520.0);
+            let frame = windows::frame(window);
+            let x = match side {
+                Side::Left => ev.position.x - frame.left(),
+                Side::Right => frame.right() - ev.position.x,
+            };
+            self.drag_side(side, f32::from(x), cx);
         }
         cx.notify();
     }
 
     /// Releasing the mouse ends a panel resize.
     fn on_window_mouse_up(&mut self, cx: &mut Context<Self>) {
-        if self.resizing_right {
-            self.resizing_right = false;
-            self.schedule_save(cx);
-            cx.notify();
-        }
-        if self.resizing_sidebar {
-            self.resizing_sidebar = false;
+        if self.resizing.take().is_some() {
             self.schedule_save(cx);
             cx.notify();
         }
