@@ -262,7 +262,9 @@ impl QueryTab {
     }
 
     /// Commit (`true`) or roll back the open transaction. A lost connection
-    /// counts as rolled back by the server and is reported as such.
+    /// counts as rolled back by the server and is reported as such. So does a
+    /// ROLLBACK that fails for any reason: its session is dropped, which ends the
+    /// transaction, so a tab can always be closed.
     pub(crate) fn end_tx(
         &mut self,
         commit: bool,
@@ -305,12 +307,13 @@ impl QueryTab {
                         );
                         Ok(())
                     }
-                    Err(e) if e.kind == ErrorKind::Connect => {
+                    Err(e) if !commit || e.kind == ErrorKind::Connect => {
                         locus_log::info!(
-                            LOG => "txn lost conn={} tab={} during={}",
+                            LOG => "txn lost conn={} tab={} during={} kind={:?}",
                             t.conn_id.as_deref().unwrap_or(""),
                             t.id,
-                            if commit { "commit" } else { "rollback" }
+                            if commit { "commit" } else { "rollback" },
+                            e.kind
                         );
                         t.tx.lost();
                         t.txn.session = None;
