@@ -131,7 +131,7 @@ fn label(cmd: &Cmd) -> String {
         Cmd::Unsplit => t!("tm.unsplit"),
         Cmd::MoveToSpace(_) => t!("t4.menu_move_space"),
         Cmd::MoveToNewSpace => t!("tm.new_space"),
-        Cmd::MoveToNewWindow => t!("tm.move_window"),
+        Cmd::MoveToNewWindow => t!("actions.new_window"),
         Cmd::CopyName => t!("tm.copy_name"),
     }
     .into_owned()

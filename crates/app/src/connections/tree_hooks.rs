@@ -27,6 +27,11 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.page_window {
+            return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                m.open_sql_draft(conn_id, sql, window, cx)
+            });
+        }
         let mut data = self.blank_tab(Some(conn_id), cx);
         data.sql = sql;
         let tab = self.make_tab(&data, window, cx);

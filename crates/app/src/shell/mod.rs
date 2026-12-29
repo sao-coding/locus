@@ -199,11 +199,13 @@ pub struct Locus {
     pub(crate) resizing_sidebar: bool,
     pub pool: Pool,
     pub(crate) close_requested: bool,
-    /// Whether this window writes `spaces.json` (see `windows`).
-    pub(crate) persist_spaces: bool,
-    /// A pop-out window: one table view or diagram, no sidebar, rail or right panel. It turns
-    /// into a normal window when a second tab appears (`leave_viewer_if_crowded`).
-    pub(crate) viewer: bool,
+    /// One page and nothing else: no sidebar, rail or right panel, and `spaces.json` is the
+    /// main window's (see `windows`).
+    pub(crate) page_window: bool,
+    /// A page window whose tab has been handed back: it is closing.
+    pub(crate) left: bool,
+    /// A page window told to close although edits are not applied.
+    pub(crate) discard_ok: bool,
     pub(crate) form: Option<Entity<ConnForm>>,
     pub(crate) renaming: Option<(Rename, Entity<InputState>, Subscription)>,
     pub(crate) objects: Entity<crate::connections::objects::ObjectTree>,
@@ -285,7 +287,7 @@ impl Locus {
         )
     }
 
-    /// One window: the first restores `spaces.json`, the others start from the Spaces they are given.
+    /// One window: the main one restores `spaces.json`, a page window starts from what it is given.
     pub(crate) fn build(
         store: Store,
         rt: tokio::runtime::Handle,
@@ -293,22 +295,32 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let first = windows::count(cx) == 0;
-        let viewer = matches!(start, windows::Start::Viewer(..));
+        let page_window = matches!(start, windows::Start::Page(..));
         let mut conns = store.load();
+        let restore = |conns: &[SavedConnection], initial_sql: &str, cx: &mut App| {
+            let file = if store.persists() {
+                SpacesFile::load()
+            } else {
+                None
+            };
+            let mut file = file
+                .filter(|f| !f.spaces.is_empty())
+                .unwrap_or_else(|| initial::first_run_file(conns, initial_sql));
+            windows::leave_out_drafts(&mut file, cx);
+            file
+        };
         let file = match start {
-            windows::Start::Seed(file, from) | windows::Start::Viewer(file, from) => {
+            windows::Start::Page(file, from) => {
                 conns = from;
                 *file
             }
-            windows::Start::Restore(initial_sql) => {
-                let file = if store.persists() {
-                    SpacesFile::load()
-                } else {
-                    None
-                };
-                file.filter(|f| !f.spaces.is_empty())
-                    .unwrap_or_else(|| initial::first_run_file(&conns, &initial_sql))
+            windows::Start::Restore(initial_sql) => restore(&conns, &initial_sql, cx),
+            windows::Start::Reopen(from) => {
+                // A store kept in memory holds no list of its own.
+                if conns.is_empty() {
+                    conns = from;
+                }
+                restore(&conns, "", cx)
             }
         };
 
@@ -434,8 +446,9 @@ impl Locus {
             mcp,
             saved,
             git,
-            persist_spaces: first,
-            viewer,
+            page_window,
+            left: false,
+            discard_ok: false,
             recent: Vec::new(),
             left_spaces: Vec::new(),
             completions: Default::default(),

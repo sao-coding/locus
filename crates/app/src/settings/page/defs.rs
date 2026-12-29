@@ -423,7 +423,7 @@ mod tests {
             reduce_motion: true,
             grid_stripes: Some(false),
             editor_ligatures: Some(true),
-            toolbar: Some(vec!["History".into()]),
+            toolbar: Some(vec!["OpenSaved".into()]),
             format_uppercase: Some(false),
             format_indent: Some(2),
             param_enabled: Some(false),

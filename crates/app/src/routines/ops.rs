@@ -3,6 +3,31 @@ use super::*;
 use crate::ui::input;
 
 impl Locus {
+    /// The Source tab of an object just read. A page window reads with its own connection and
+    /// hands the tab to the main window.
+    fn add_source_tab(
+        &mut self,
+        data: TabData,
+        mut src: Source,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.page_window {
+            return self.in_main(data.conn_id.clone(), cx, move |m, window, cx| {
+                src.owner = cx.entity().downgrade();
+                m.add_source_tab(data, src, window, cx)
+            });
+        }
+        let tab = self.make_tab(&data, window, cx);
+        tab.update(cx, |t, _| t.routine = Some(src));
+        let s = self.space_mut();
+        s.add_tab(tab, cx);
+        s.show_alone(&data.id, cx);
+        self.sync_space_conns(self.active_space, cx);
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
     /// Opens (or shows) the Source tab of an object from the object tree.
     pub(crate) fn open_source(
         &mut self,
@@ -61,19 +86,9 @@ impl Locus {
                     let mut data = this.blank_tab(Some(r.conn_id.clone()), cx);
                     data.sql = o.parts.get(&Part::Spec).cloned().unwrap_or_default();
                     data.title = Some(r.name.clone());
-                    let tab = this.make_tab(&data, window, cx);
-                    let owner = cx.entity().downgrade();
-                    tab.update(cx, |t, _| {
-                        let mut src = Source::new(r, Part::Spec, owner);
-                        src.set_server(o);
-                        t.routine = Some(src);
-                    });
-                    let s = this.space_mut();
-                    s.add_tab(tab, cx);
-                    s.show_alone(&data.id, cx);
-                    this.sync_space_conns(this.active_space, cx);
-                    this.schedule_save(cx);
-                    cx.notify();
+                    let mut src = Source::new(r, Part::Spec, cx.entity().downgrade());
+                    src.set_server(o);
+                    this.add_source_tab(data, src, window, cx);
                 }
             });
         })
@@ -572,6 +587,9 @@ impl Locus {
         data.sql = text;
         data.title = Some(original_title(&r));
         data.modified = true;
+        if self.page_window {
+            return self.send_home(data, false, cx);
+        }
         let kept = self.make_tab(&data, window, cx);
         let ix = self
             .spaces

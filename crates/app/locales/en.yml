@@ -90,7 +90,6 @@ tm:
   close_right: Close to the right
   close_all: Close all
   copy_name: Copy name
-  move_window: Move to new window
   split_right: Split right
   split_down: Split down
   split_left: Split left
@@ -395,7 +394,7 @@ actions:
   run_script: Run whole script
   cancel: Cancel the running query
   new_tab: New tab
-  new_window: New window
+  new_window: Open this page in a new window
   close_tab: Close tab
   next_tab: Next tab
   prev_tab: Previous tab
@@ -512,6 +511,9 @@ shell:
   window_failed: "Could not open a new window: %{msg}"
   move_window_busy: A tab with a running query or an open transaction cannot move to another window.
   pop_out: Open in new window
+  move_back: Move back to main window
+  page_discard_title: "Unapplied changes"
+  page_discard_body: "This page has changes that were not applied yet. They do not move with it. Discard them?"
   search: Search…
   search_tip: Search and commands
   toggle_sidebar: Show / hide the sidebar

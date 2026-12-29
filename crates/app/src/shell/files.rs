@@ -92,6 +92,12 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.page_window && self.active_tab(cx).read(cx).doc.path.as_deref() != Some(&path) {
+            let conn = self.active_tab(cx).read(cx).conn_id.clone();
+            return self.in_main(conn, cx, move |m, window, cx| {
+                m.open_text_tab(path, text, window, cx)
+            });
+        }
         // Already open in this Space: show it.
         if let Some(t) = self
             .space()

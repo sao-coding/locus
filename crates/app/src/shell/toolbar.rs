@@ -31,6 +31,8 @@ const fn tool(
     }
 }
 
+/// Commands whose button is always on screen (new tab, History, the Git panel, Replace in the
+/// Find bar) are not offered here; a settings file that still names one loads without it.
 #[rustfmt::skip]
 pub(crate) const TOOLS: &[Tool] = &[
     tool(Shortcut::Explain, "explain", "Explain", "explain", "explain.tooltip"),
@@ -38,18 +40,14 @@ pub(crate) const TOOLS: &[Tool] = &[
     tool(Shortcut::Find, "find", "Find", "search", "find.tooltip"),
     tool(Shortcut::Save, "header-save", "Save", "save", "shell.save"),
     tool(Shortcut::RunStatement, "tool-run-statement", "RunStatement", "play", ""),
-    tool(Shortcut::NewTab, "tool-new-tab", "NewTab", "plus", ""),
     tool(Shortcut::OpenFile, "tool-open-file", "OpenFile", "folder", ""),
-    tool(Shortcut::Replace, "tool-replace", "Replace", "replace", ""),
     tool(Shortcut::SaveQuery, "tool-save-query", "SaveQuery", "star", ""),
     tool(Shortcut::OpenSaved, "tool-open-saved", "OpenSaved", "query", ""),
     tool(Shortcut::ShowVariables, "tool-variables", "ShowVariables", "puzzle", ""),
     tool(Shortcut::Export, "tool-export", "Export", "download", "export.tooltip"),
     tool(Shortcut::ImportData, "tool-import", "ImportData", "arrow-up-to-line", ""),
-    tool(Shortcut::History, "tool-history", "History", "history", ""),
     tool(Shortcut::OpenDiagram, "tool-diagram", "OpenDiagram", "workflow", ""),
     tool(Shortcut::ToggleZoom, "tool-zoom", "ToggleZoom", "maximize", ""),
-    tool(Shortcut::ToggleGit, "tool-git", "ToggleGit", "git-branch", ""),
     tool(Shortcut::NewWindow, "tool-window", "NewWindow", "external-link", ""),
 ];
 
@@ -108,6 +106,13 @@ impl Tool {
 }
 
 impl Locus {
+    /// Whether this header has a button for `cmd`: Explain needs a plan, and a page window has
+    /// no use for what only the main window has.
+    pub(crate) fn offers(&self, cmd: Shortcut, can_explain: bool) -> bool {
+        (cmd != Shortcut::Explain || can_explain)
+            && !(self.page_window && crate::shell::windows::main_only(cmd))
+    }
+
     /// The chosen buttons, those beyond `room` in a menu. Explain also needs an engine with
     /// plans. A header without room for the transaction mode (`tx_menu`: whether it is
     /// manual) offers it in that menu too.
@@ -119,7 +124,7 @@ impl Locus {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut tools = chosen(crate::settings::get(cx));
-        tools.retain(|t| t.cmd != Shortcut::Explain || can_explain);
+        tools.retain(|t| self.offers(t.cmd, can_explain));
         let rest = match tools.len() > room {
             // The menu's button takes a place too.
             true => tools.split_off(room.saturating_sub(1)),
@@ -244,9 +249,12 @@ mod tests {
     fn buttons_are_added_and_taken_away() {
         let mut s = Settings::default();
         assert_eq!(names(&s), DEFAULT);
-        toggle(&mut s, "History");
-        assert_eq!(names(&s), ["Explain", "Format", "Find", "Save", "History"]);
-        toggle(&mut s, "History");
+        toggle(&mut s, "OpenSaved");
+        assert_eq!(
+            names(&s),
+            ["Explain", "Format", "Find", "Save", "OpenSaved"]
+        );
+        toggle(&mut s, "OpenSaved");
         assert_eq!(s.toolbar, None, "the default is not written down");
         for t in TOOLS {
             if !DEFAULT.contains(&t.name) {
@@ -257,6 +265,15 @@ mod tests {
         change(&mut s, |v| v.clear());
         assert_eq!(names(&s), Vec::<&str>::new());
         assert_eq!(s.toolbar, Some(Vec::new()), "none is a choice too");
+    }
+
+    #[test]
+    fn settings_naming_a_removed_button_still_load() {
+        let s: Settings = serde_json::from_str(
+            r#"{ "toolbar": ["NewTab", "History", "Save", "ToggleGit", "Replace"] }"#,
+        )
+        .expect("settings");
+        assert_eq!(names(&s), ["Save"]);
     }
 
     #[test]

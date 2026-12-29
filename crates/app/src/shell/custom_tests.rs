@@ -168,9 +168,9 @@ fn sweep_waiting_for_a_key(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_button_is_added_moved_and_used(cx: &mut TestAppContext) {
     let (h, l) = open_cat(cx, 1300., Cat::Toolbar);
-    click(cx, h, "tool-add-History");
+    click(cx, h, "tool-add-OpenSaved");
     click(cx, h, "tool-cut-Find");
-    click(cx, h, "tool-up-History");
+    click(cx, h, "tool-up-OpenSaved");
     in_window(cx, h, |w, cx| {
         assert_clean(w, "toolbar page");
         assert_left_aligned(
@@ -181,7 +181,7 @@ fn a_button_is_added_moved_and_used(cx: &mut TestAppContext) {
             0.5,
         );
         let on = crate::settings::get(cx).toolbar.clone();
-        let want = ["Explain", "Format", "History", "Save"].map(String::from);
+        let want = ["Explain", "Format", "OpenSaved", "Save"].map(String::from);
         assert_eq!(on, Some(want.into()));
     });
     let first = cx.update(|cx| l.read(cx).space().tabs[0].read(cx).id.clone());
@@ -192,15 +192,15 @@ fn a_button_is_added_moved_and_used(cx: &mut TestAppContext) {
     in_window(cx, h, |w, _| {
         assert_clean(w, "header with other buttons");
         assert!(w.find_all("find").is_empty());
-        let (a, b) = (bounds(w, "tool-history"), bounds(w, "header-save"));
+        let (a, b) = (bounds(w, "tool-open-saved"), bounds(w, "header-save"));
         assert!(a.right() < b.left());
-        assert_v_centers_aligned(&[("history", a), ("save", b)], 0.5);
+        assert_v_centers_aligned(&[("saved", a), ("save", b)], 0.5);
     });
-    click(cx, h, "tool-history");
+    click(cx, h, "tool-open-saved");
     cx.update(|cx| {
         let l = l.read(cx);
         let page = l.active_tab(cx).read(cx).pageslot.kind;
-        assert_eq!(page, Some(locus_core::workspace::spaces::TabPage::History));
+        assert_eq!(page, Some(locus_core::workspace::spaces::TabPage::Saved));
     });
     cx.update(|cx| cx.set_global(crate::settings::AppSettings(Default::default())));
 }

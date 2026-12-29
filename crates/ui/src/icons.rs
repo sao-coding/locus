@@ -19,6 +19,7 @@ const GLYPHS: &[(&str, &str)] = glyphs![
     "arrow-down-to-line",
     "arrow-up-to-line",
     "database",
+    "dock-back",
     "layers",
     "eye",
     "table-properties",

@@ -217,6 +217,13 @@ impl Locus {
             let id = t.read(cx).id.clone();
             return self.show_tab(&id, window, cx);
         }
+        if self.page_window {
+            return self.in_main(Some(conn_id), cx, move |m, window, cx| {
+                // The tab waits for the connection; the main window may not have it yet.
+                m.connect_for_tree(r.conn_id.clone(), cx);
+                m.open_structure(r.conn_id, r.schema, r.table, window, cx)
+            });
+        }
         self.ensure_conn_in_space(&conn_id, cx);
         let mut data = self.blank_tab(Some(conn_id), cx);
         data.title = Some(r.table.clone());

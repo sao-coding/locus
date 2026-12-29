@@ -29,6 +29,9 @@ impl Locus {
             self.show_tab(&id, window, cx);
             return;
         }
+        if self.page_window {
+            return self.in_main(None, cx, move |m, window, cx| m.open_page(page, window, cx));
+        }
         let mut data = self.blank_tab(None, cx);
         data.page = Some(page);
         let tab = self.make_tab(&data, window, cx);
@@ -62,6 +65,12 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The page a page window shows keeps its category; else it is the main window's.
+        if self.page_window && self.shown_settings(cx).is_none() {
+            return self.in_main(None, cx, move |m, window, cx| {
+                m.open_settings_cat(cat, window, cx)
+            });
+        }
         self.open_settings(window, cx);
         let view = self.space().tabs.iter().find_map(|t| {
             let t = t.read(cx);
@@ -116,6 +125,11 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.page_window && self.history_view(cx).is_none() {
+            return self.in_main(None, cx, move |m, window, cx| {
+                m.open_history_entry(entry, window, cx)
+            });
+        }
         self.open_history(window, cx);
         if let Some(v) = self.history_view(cx) {
             v.update(cx, |p, cx| p.reveal(entry, window, cx));
@@ -207,7 +221,12 @@ impl Locus {
             }
             Some(TabPage::Settings) => {
                 let view = cx.new(|cx| SettingsPage::new(window, cx));
-                let host = cx.entity();
+                // A page window lists the Spaces of the main window, not its own stand-in.
+                let host = self
+                    .page_window
+                    .then(|| crate::shell::windows::main_window(cx))
+                    .flatten()
+                    .map_or_else(|| cx.entity(), |(main, _)| main);
                 view.update(cx, |p, cx| p.set_host(&host, cx));
                 let sub = cx.subscribe_in(
                     &view,
@@ -297,6 +316,11 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.page_window {
+            return self.in_main(Some(conn_id.clone()), cx, move |m, window, cx| {
+                m.open_sql_tab_params(conn_id, sql, params, run, window, cx)
+            });
+        }
         self.ensure_conn_in_space(&conn_id, cx);
         if run {
             self.open_query_with(
@@ -366,7 +390,7 @@ impl Locus {
         };
         crate::shell::header::header_bar()
             .border_color(t.ln)
-            .child(self.sidebar_toggle(cx))
+            .children(self.sidebar_toggle(cx))
             .child(kind_icon(kind).size(px(14.)).text_color(t.tx2))
             .child(
                 div()
@@ -388,6 +412,11 @@ impl Locus {
             .children(
                 (page == TabPage::Settings)
                     .then(|| self.changed_settings_button(cx))
+                    .flatten(),
+            )
+            .children(
+                self.page_window
+                    .then(|| self.window_button(&self.active_tab(cx), cx))
                     .flatten(),
             )
             .test_support()

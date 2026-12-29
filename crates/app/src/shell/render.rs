@@ -2,7 +2,6 @@ use super::*;
 
 impl Render for Locus {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.leave_viewer_if_crowded(cx);
         if let Some(f) = self.first_frame.take() {
             window.on_next_frame(f);
         }
@@ -43,14 +42,14 @@ impl Render for Locus {
         // No connection yet: the welcome card, except over a page tab (Settings, History),
         // which works without one; the card itself links to Settings.
         let page_in_front = self.active_tab(cx).read(cx).pageslot.kind.is_some();
-        let work = if self.space().connections.is_empty() && !page_in_front {
+        let work = if self.space().connections.is_empty() && !page_in_front && !self.page_window {
             self.render_welcome(cx)
         } else {
             work
         };
         let work = self.fade_in_work(work, cx);
         let sidebar = self.sliding_sidebar(window, cx);
-        let panel = if self.viewer {
+        let panel = if self.page_window {
             None
         } else {
             self.sliding_right_panel(window, cx)
@@ -151,7 +150,7 @@ impl Locus {
                     .min_h_0()
                     .child(div().flex_1().min_w_0().h_full().child(work))
                     .children(panel)
-                    .children((!self.viewer).then(|| self.render_rail(cx))),
+                    .children((!self.page_window).then(|| self.render_rail(cx))),
             )
             .child(self.render_status_bar(cx))
     }

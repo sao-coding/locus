@@ -424,6 +424,15 @@ impl ObjectTree {
 }
 
 impl ObjectTree {
+    /// The schema to draw for `conn` among those the tree has listed: `public`, else the first.
+    pub(crate) fn main_schema(&self, conn: &str) -> Option<String> {
+        let Some(Load::Loaded(list)) = self.schemas.get(conn) else {
+            return None;
+        };
+        let public = list.iter().find(|s| *s == "public");
+        public.or_else(|| list.first()).cloned()
+    }
+
     /// The shell could not open `conn`: show it as the connection's error row.
     pub fn connect_failed(&mut self, conn: &str, msg: String, cx: &mut Context<Self>) {
         self.schemas.insert(conn.to_string(), Load::Failed(msg));
