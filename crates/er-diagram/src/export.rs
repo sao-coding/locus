@@ -4,6 +4,7 @@
 
 use crate::model::{CARD_PAD_BOTTOM, End, HEADER_H, ROW_H};
 use crate::route::{self, EdgePath, Seg};
+use locus_ui::scale::{R_SURFACE, R_TAG, inner};
 use std::fmt::Write as _;
 
 /// Colours as `#rrggbb` / `#rrggbbaa`.
@@ -186,7 +187,7 @@ fn card_svg(o: &mut String, card: &SvgCard, s: &SvgScene) {
     let _ = write!(o, r#"<g class="table" data-name="{}">"#, esc(&card.title));
     let _ = write!(
         o,
-        r#"<rect x="{}" y="{}" width="{}" height="{}" rx="8" fill="{}" stroke="{}"/>"#,
+        r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{R_SURFACE}" fill="{}" stroke="{}"/>"#,
         n(x),
         n(y),
         n(w),
@@ -194,12 +195,14 @@ fn card_svg(o: &mut String, card: &SvgCard, s: &SvgScene) {
         c.card,
         c.border
     );
-    // header: rounded on top (square bottom unless the card is header only)
+    // header: rounded on top (square bottom unless the card is header only), half a px
+    // inside the card's outline
     let hh = HEADER_H.min(h);
+    let r = inner(R_SURFACE, 0.5);
     let header = |fill: &str| {
         if card.rows.is_empty() {
             format!(
-                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="7.5" fill="{fill}"/>"#,
+                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{r}" fill="{fill}"/>"#,
                 n(x + 0.5),
                 n(y + 0.5),
                 n(w - 1.0),
@@ -207,15 +210,15 @@ fn card_svg(o: &mut String, card: &SvgCard, s: &SvgScene) {
             )
         } else {
             format!(
-                r#"<path d="M{} {} V{} A7.5 7.5 0 0 1 {} {} H{} A7.5 7.5 0 0 1 {} {} V{} Z" fill="{fill}"/>"#,
+                r#"<path d="M{} {} V{} A{r} {r} 0 0 1 {} {} H{} A{r} {r} 0 0 1 {} {} V{} Z" fill="{fill}"/>"#,
                 n(x + 0.5),
                 n(y + hh),
-                n(y + 8.0),
-                n(x + 8.0),
+                n(y + R_SURFACE),
+                n(x + R_SURFACE),
                 n(y + 0.5),
-                n(x + w - 8.0),
+                n(x + w - R_SURFACE),
                 n(x + w - 0.5),
-                n(y + 8.0),
+                n(y + R_SURFACE),
                 n(y + hh)
             )
         }
@@ -241,7 +244,11 @@ fn card_svg(o: &mut String, card: &SvgCard, s: &SvgScene) {
         n(x + 12.0),
         n(mid),
         c.fg,
-        esc(&card.title)
+        esc(&crate::model::fit_title(
+            &card.title,
+            card.count.as_deref(),
+            w
+        ))
     );
     if let Some(cnt) = &card.count {
         let _ = write!(
@@ -262,7 +269,7 @@ fn card_svg(o: &mut String, card: &SvgCard, s: &SvgScene) {
             let col = if tag == "PK" { &c.key } else { &c.info };
             let _ = write!(
                 o,
-                r#"<rect x="{}" y="{}" width="20" height="14" rx="3" fill="{col}" fill-opacity="0.15"/><text x="{}" y="{}" dominant-baseline="central" text-anchor="middle" font-size="8.5" font-weight="600" fill="{col}">{tag}</text>"#,
+                r#"<rect x="{}" y="{}" width="20" height="14" rx="{R_TAG}" fill="{col}" fill-opacity="0.15"/><text x="{}" y="{}" dominant-baseline="central" text-anchor="middle" font-size="8.5" font-weight="600" fill="{col}">{tag}</text>"#,
                 n(x + 10.0),
                 n(cy - 7.0),
                 n(x + 20.0),

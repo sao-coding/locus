@@ -308,7 +308,7 @@ impl QueryTab {
             );
         if let Some(st) = src.status.get(&src.part) {
             let bad = st != "VALID";
-            let (bg, fg) = badge_colors(t, bad);
+            let (bg, fg) = badge_colors(&t, bad);
             let label = if bad {
                 t!("routines.invalid")
             } else {
@@ -321,7 +321,7 @@ impl QueryTab {
                     .items_center()
                     .px(px(S3))
                     .py(px(S1))
-                    .rounded(px(R_XS))
+                    .rounded(px(R_TAG))
                     .font_weight(FontWeight::SEMIBOLD)
                     .bg(bg)
                     .text_color(fg)

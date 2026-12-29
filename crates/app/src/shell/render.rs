@@ -6,10 +6,17 @@ impl Render for Locus {
         if let Some(f) = self.first_frame.take() {
             window.on_next_frame(f);
         }
+        let look = self.space().look();
+        // The accent, popups and gutter are the app's once: the window used last wins, so
+        // two windows on different Spaces do not repaint each other for ever. Set before
+        // anything below reads a colour.
+        if crate::shell::windows::is_front(cx.entity_id(), cx) {
+            let c = look.primary();
+            crate::shell::theme::set_accent((c.h, c.s), cx);
+            crate::shell::style::set_space_look(look, cx);
+        }
         let theme = cx.theme().clone();
         let t = crate::shell::theme::tokens(cx);
-        let look = self.space().look();
-        crate::shell::style::set_space_look(look, cx);
         crate::shell::bartext::measure(window, cx);
         self.sync_space_appearance(window, cx);
         let mut bg = window_bg(look, cx);
@@ -124,7 +131,7 @@ impl Locus {
             .flex_1()
             .min_w_0()
             .h_full()
-            .rounded(px(scale::R_LG))
+            .rounded(px(scale::R_SURFACE))
             .bg(crate::shell::style::card_bg(look, cx))
             .border_1()
             .border_color(t.ring)

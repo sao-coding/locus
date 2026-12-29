@@ -9,7 +9,7 @@ fn marked(text: &str, hits: &[usize], t: &crate::shell::theme::Tokens) -> AnyEle
     }
     let mut ranges: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
     let hl = HighlightStyle {
-        color: Some(acc_hit(t)),
+        color: Some(t.acc_text),
         font_weight: Some(FontWeight::SEMIBOLD),
         ..Default::default()
     };
@@ -21,11 +21,6 @@ fn marked(text: &str, hits: &[usize], t: &crate::shell::theme::Tokens) -> AnyEle
     StyledText::new(text.to_string())
         .with_highlights(ranges)
         .into_any_element()
-}
-
-/// Colour of matched characters in the palette (`mark` in the mockup).
-fn acc_hit(t: &crate::shell::theme::Tokens) -> Hsla {
-    Hsla::from(rgb(if t.dark { 0xf0a36c } else { 0xb4561a }))
 }
 
 impl Render for Palette {
@@ -126,7 +121,7 @@ impl Palette {
                     .px(px(S4))
                     .gap(px(S2))
                     .items_center()
-                    .rounded_full()
+                    .rounded(px(R_CONTROL))
                     .cursor_pointer()
                     .text_size(text_rem(TX_SM))
                     .text_color(if on { t.acc } else { t.tx3 })
@@ -233,7 +228,6 @@ impl Palette {
                 let size = crate::shell::theme::ChipSize {
                     w: 20.,
                     h: 16.,
-                    r: 4.,
                     text: 9.,
                 };
                 badge.chip(size, cx)
@@ -251,7 +245,7 @@ impl Palette {
             .px(px(S4))
             .gap(px(S4))
             .items_center()
-            .rounded(px(R_MD))
+            .rounded(px(R_CONTROL))
             .cursor_pointer()
             .text_size(text_rem(TX_BASE))
             .text_color(t.tx)
@@ -269,7 +263,7 @@ impl Palette {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .child(marked(&it.label, label_hits, t)),
+                    .child(marked(&it.label, label_hits, &t)),
             )
             .children(it.env.filter(|e| *e == Env::Prod).map(|e| {
                 let (bg, fg) = crate::shell::theme::env_colors(e, cx);
@@ -277,7 +271,7 @@ impl Palette {
                     .flex_none()
                     .px(px(5.))
                     .h(px(15.))
-                    .rounded(px(4.))
+                    .rounded(px(R_TAG))
                     .flex()
                     .items_center()
                     .bg(bg)

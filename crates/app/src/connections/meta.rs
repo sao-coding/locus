@@ -2,7 +2,6 @@
 //! version. Measured once per opened driver with one `SELECT 1` and the
 //! catalog's server info (only for connections the pool already opened, never
 //! a hidden connect).
-use crate::shell::scale::*;
 use crate::shell::theme::{ChipSize, ConnState};
 use crate::shell::*;
 use locus_core::connection::store::DbKind;
@@ -211,7 +210,6 @@ impl Locus {
         let size = ChipSize {
             w: 20.,
             h: 18.,
-            r: R_SM,
             text: 10.,
         };
         self.badge_of(c, cx).chip(size, cx)

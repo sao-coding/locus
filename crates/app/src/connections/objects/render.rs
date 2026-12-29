@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell::scale::{R_CONTROL, R_TAG};
 use crate::ui::input;
 
 /// A row's name: shortened when the panel is narrow, whole once the tree is scrolled sideways.
@@ -38,7 +39,7 @@ pub(super) fn row_actions(ix: usize, buttons: Vec<AnyElement>, cx: &App) -> AnyE
         .bottom_0()
         .right_0()
         .pl(px(ROW_GAP))
-        .rounded_md()
+        .rounded(px(R_CONTROL))
         .bg(crate::shell::theme::tokens(cx).panel)
         .invisible()
         .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
@@ -74,7 +75,7 @@ impl ObjectTree {
             .gap(px(ROW_GAP))
             .items_center()
             .text_size(crate::shell::scale::text_rem(crate::shell::scale::TX_SM))
-            .rounded_md();
+            .rounded(px(R_CONTROL));
         if matches!(
             row,
             Row::Folder { .. }
@@ -486,7 +487,7 @@ impl ObjectTree {
                             .bottom(px(-2.))
                             .left(px(-3.))
                             .right(px(-3.))
-                            .rounded_sm()
+                            .rounded(px(R_TAG))
                             .border_1()
                             .border_color(tk.sel_ring),
                     ),

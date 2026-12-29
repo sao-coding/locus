@@ -6,10 +6,11 @@ use crate::model::{
 };
 use crate::route::{self, EdgePath, EdgeStyle, Rect};
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::component::scroll::{ScrollableElement as _, Scrollbar};
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use locus_ui::{btn, input};
+use locus_ui::{btn, input, tooltip};
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -41,6 +42,8 @@ const PANEL_BTN_H: f32 = 28.0;
 const PANEL_W: f32 = 300.0;
 /// Width of the chevron area at the right of a card header (world units).
 const CHEVRON_W: f32 = 24.0;
+/// Left edge of the table's name in a card header, after the icon (world units).
+const HEADER_NAME_X: f32 = 30.0;
 
 /// Texts the host supplies (the crate itself shows no hard-coded text).
 #[derive(Clone, Debug, Default)]
@@ -122,6 +125,8 @@ struct TextCache {
     px: u32,
     /// Room for a column row's name and type, and the gap between them (screen px).
     room: (i32, i32),
+    /// Room for the table's name and row count (screen px).
+    head: i32,
     sig: (Hsla, Hsla),
     header: ShapedLine,
     count: Option<ShapedLine>,
@@ -314,6 +319,8 @@ pub struct ErDiagram {
     hover_warn: Option<(usize, usize)>,
     /// The detail panel was closed for the current selection.
     panel_closed: bool,
+    /// The detail panel's scroll position and the key of the table it belongs to.
+    panel_scroll: (String, ScrollHandle),
     /// Highlighted JOIN path: tables and relations (indexes into `rels`).
     path_hl: Option<(Vec<usize>, Vec<usize>)>,
     /// JOIN paths to choose from: (text, SQL, tables, relations).
@@ -454,6 +461,7 @@ impl ErDiagram {
             unindexed: 0,
             hover_warn: None,
             panel_closed: false,
+            panel_scroll: Default::default(),
             path_hl: None,
             chooser: None,
         };
@@ -2060,7 +2068,7 @@ impl ErDiagram {
                 .max_w(px(320.0))
                 .px_2()
                 .py_1()
-                .rounded_md()
+                .rounded(px(locus_ui::scale::R_SURFACE))
                 .border_1()
                 .border_color(t.border)
                 .bg(t.popover)
@@ -2078,10 +2086,15 @@ impl ErDiagram {
     /// Right-side panel of the single selected table: columns (type, PK /
     /// FK / NULL, default, comment), indexes, row count, comment, and the
     /// actions open data, structure, `SELECT *`, copy name.
-    fn detail_panel(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn detail_panel(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let i = self.panel_table()?;
-        let tm = &self.model.tables[i];
         let key = self.nodes[i].key.clone();
+        // Another table starts at its top.
+        if self.panel_scroll.0 != key {
+            self.panel_scroll = (key.clone(), ScrollHandle::new());
+        }
+        let scroll = self.panel_scroll.1.clone();
+        let tm = &self.model.tables[i];
         let t = cx.theme().clone();
         let l = &self.labels;
         let small = |s: SharedString| {
@@ -2094,7 +2107,7 @@ impl ErDiagram {
             div()
                 .flex_none()
                 .px_1()
-                .rounded_sm()
+                .rounded(px(locus_ui::scale::R_TAG))
                 .bg(c.opacity(0.15))
                 .text_color(c)
                 .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_TINY))
@@ -2116,6 +2129,10 @@ impl ErDiagram {
             if self.fk_warn[i][c] {
                 tags = tags.child(tag("!", t.warning));
             }
+            let ty = match &col.default {
+                Some(d) => format!("{} = {d}", col.type_name),
+                None => col.type_name.clone(),
+            };
             cols = cols.child(
                 v_flex()
                     .py_1()
@@ -2127,37 +2144,56 @@ impl ErDiagram {
                             .items_center()
                             .child(
                                 div()
+                                    .id(("er-panel-name", c))
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
                                     .font_family(locus_ui::theme::ui_mono(cx))
                                     .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_SM))
-                                    .child(col.name.clone()),
+                                    .tooltip(tooltip::tip(tip_lines(&col.name)))
+                                    .child(col.name.clone())
+                                    .test_support(),
                             )
-                            .child(tags),
+                            .child(tags.flex_none()),
                     )
                     .child(
-                        h_flex()
-                            .gap_2()
+                        // A long type (an enum's values) takes two lines; the rest is in
+                        // the tooltip.
+                        div()
+                            .id(("er-panel-type", c))
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .line_clamp(2)
                             .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                             .text_color(t.muted_foreground)
                             .font_family(locus_ui::theme::ui_mono(cx))
-                            .child(col.type_name.clone())
-                            .children(col.default.clone().map(|d| format!("= {d}"))),
+                            .tooltip(tooltip::tip(tip_lines(&ty)))
+                            .child(ty)
+                            .test_support(),
                     )
-                    .children(col.comment.clone().map(|c| small(c.into()))),
+                    .children(col.comment.clone().map(|text| {
+                        small(text.into())
+                            .id(("er-panel-comment", c))
+                            .test_support()
+                    })),
             );
         }
         let mut idx = v_flex().gap_1();
-        for ix in &tm.indexes {
+        for (n, ix) in tm.indexes.iter().enumerate() {
+            let on = format!("({})", ix.columns.join(", "));
             idx = idx.child(
                 h_flex()
+                    .id(("er-panel-index", n))
+                    .tooltip(tooltip::tip(tip_lines(&format!("{} {on}", ix.name))))
                     .gap_2()
                     .items_center()
                     .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_XS))
                     .child(
+                        // leaves room for the column list beside a long name
                         div()
-                            .flex_none()
+                            .min_w_0()
+                            .max_w(relative(0.65))
+                            .truncate()
                             .font_family(locus_ui::theme::ui_mono(cx))
                             .child(ix.name.clone()),
                     )
@@ -2167,11 +2203,12 @@ impl ErDiagram {
                             .min_w_0()
                             .truncate()
                             .text_color(t.muted_foreground)
-                            .child(format!("({})", ix.columns.join(", "))),
+                            .child(on),
                     )
                     .when(ix.primary || ix.unique, |d| {
                         d.child(tag(if ix.primary { "PK" } else { "UNIQUE" }, t.warning))
-                    }),
+                    })
+                    .test_support(),
             );
         }
         // one action button: glyph + short label, centred, half the row wide
@@ -2187,7 +2224,7 @@ impl ErDiagram {
                 .gap(px(6.0))
                 .items_center()
                 .justify_center()
-                .rounded(px(6.0))
+                .rounded(px(locus_ui::scale::R_CONTROL))
                 .border_1()
                 .border_color(border)
                 .cursor_pointer()
@@ -2225,11 +2262,14 @@ impl ErDiagram {
                         .border_color(t.border)
                         .child(
                             div()
+                                .id("er-panel-title")
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(tm.name.clone()),
+                                .tooltip(tooltip::tip(tip_lines(&tm.name)))
+                                .child(tm.name.clone())
+                                .test_support(),
                         )
                         .children(
                             count.map(|c| small(format!("{} {}", fmt_count(c), l.rows).into())),
@@ -2242,7 +2282,7 @@ impl ErDiagram {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .rounded(px(6.0))
+                                .rounded(px(locus_ui::scale::R_CONTROL))
                                 .cursor_pointer()
                                 .hover(|s| s.bg(t.muted))
                                 .child(glyph(Glyph::Close, t.muted_foreground, 12.0))
@@ -2295,31 +2335,64 @@ impl ErDiagram {
                         ),
                 )
                 .child(
+                    // The padding above and below is outside the scrolled box, so rows
+                    // never run into the line under the buttons.
                     v_flex()
                         .id("er-panel-body")
                         .flex_1()
                         .min_h_0()
-                        .overflow_y_scroll()
-                        .px_3()
                         .py_2()
-                        .gap_3()
-                        .children(tm.comment.clone().map(|c| small(c.into())))
                         .child(
-                            v_flex()
-                                .child(small(l.columns.clone()).font_weight(FontWeight::SEMIBOLD))
-                                .child(cols),
+                            // The scrollbar measures the box it is on, so this one is exactly
+                            // as high as the scrolled one.
+                            div()
+                                .flex_1()
+                                .min_h_0()
+                                .relative()
+                                .child(
+                                    v_flex()
+                                        .id("er-panel-scroll")
+                                        .size_full()
+                                        .overflow_y_scroll()
+                                        .track_scroll(&scroll)
+                                        .pl_3()
+                                        // the scrollbar lies over this strip
+                                        .pr(Scrollbar::width())
+                                        .gap_3()
+                                        .children(tm.comment.clone().map(|c| {
+                                            small(c.into())
+                                                .id("er-panel-table-comment")
+                                                .flex_none()
+                                                .test_support()
+                                        }))
+                                        .child(
+                                            v_flex()
+                                                .flex_none()
+                                                .child(
+                                                    small(l.columns.clone())
+                                                        .font_weight(FontWeight::SEMIBOLD),
+                                                )
+                                                .child(cols),
+                                        )
+                                        .when(!tm.indexes.is_empty(), |d| {
+                                            d.child(
+                                                v_flex()
+                                                    .flex_none()
+                                                    .gap_1()
+                                                    .child(
+                                                        small(l.indexes.clone())
+                                                            .font_weight(FontWeight::SEMIBOLD),
+                                                    )
+                                                    .child(idx),
+                                            )
+                                        })
+                                        .test_support(),
+                                )
+                                .vertical_scrollbar(&scroll),
                         )
-                        .when(!tm.indexes.is_empty(), |d| {
-                            d.child(
-                                v_flex()
-                                    .gap_1()
-                                    .child(
-                                        small(l.indexes.clone()).font_weight(FontWeight::SEMIBOLD),
-                                    )
-                                    .child(idx),
-                            )
-                        }),
+                        .test_support(),
                 )
+                .test_support()
                 .into_any_element(),
         )
     }
@@ -2336,7 +2409,7 @@ impl ErDiagram {
             .w(px(340.0))
             .p_1()
             .gap(px(2.0))
-            .rounded_md()
+            .rounded(px(locus_ui::scale::R_SURFACE))
             .border_1()
             .border_color(t.border)
             .bg(t.popover)
@@ -2356,7 +2429,7 @@ impl ErDiagram {
                     .id(("er-path", k))
                     .px_2()
                     .py_1()
-                    .rounded_sm()
+                    .rounded(px(locus_ui::scale::inner(locus_ui::scale::R_SURFACE, 5.)))
                     .cursor_pointer()
                     .text_size(locus_ui::scale::text_rem(locus_ui::scale::TX_SM))
                     .hover(|s| s.bg(t.muted))
@@ -2381,7 +2454,7 @@ impl ErDiagram {
             .px_2()
             .py_1()
             .gap_1()
-            .rounded_md()
+            .rounded(px(locus_ui::scale::R_SURFACE))
             .border_1()
             .border_color(t.border)
             .bg(t.popover.opacity(0.94))
@@ -2396,7 +2469,7 @@ impl ErDiagram {
                         div()
                             .flex_none()
                             .size(px(10.0))
-                            .rounded_sm()
+                            .rounded(px(locus_ui::scale::R_TAG))
                             .bg(t.muted.blend(tints[g % tints.len()].opacity(0.24)))
                             .border_1()
                             .border_color(tints[g % tints.len()].opacity(0.6)),
@@ -2429,7 +2502,7 @@ impl ErDiagram {
                 .pr(px(4.0))
                 .gap(px(6.0))
                 .items_center()
-                .rounded_md()
+                .rounded(px(locus_ui::scale::R_SURFACE))
                 .border_1()
                 .border_color(t.border)
                 .bg(t.popover)
@@ -2463,7 +2536,7 @@ impl ErDiagram {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(6.0))
+                        .rounded(px(locus_ui::scale::R_CONTROL))
                         .cursor_pointer()
                         .hover(move |s| s.bg(hover))
                         .child(glyph(Glyph::Close, muted, 12.0))
@@ -2472,6 +2545,29 @@ impl ErDiagram {
                 .into_any_element(),
         )
     }
+}
+
+/// `text` in lines a tooltip can show: the tooltip does not wrap, and an enum's values would
+/// run past the window. Lines break after a comma or a space where there is one.
+fn tip_lines(text: &str) -> String {
+    const LINE: usize = 64;
+    let mut out = String::new();
+    let (mut start, mut len, mut cut) = (0, 0, None);
+    for (i, c) in text.char_indices() {
+        if len == LINE {
+            let at = cut.take().unwrap_or(i);
+            out.push_str(&text[start..at]);
+            out.push('\n');
+            start = at;
+            len = text[at..i].chars().count();
+        }
+        len += 1;
+        if matches!(c, ',' | ' ') {
+            cut = Some(i + 1);
+        }
+    }
+    out.push_str(&text[start..]);
+    out
 }
 
 /// Small icons the view paints itself, so it needs no icon assets from the host.
@@ -2653,8 +2749,25 @@ impl Render for ErDiagram {
 
 #[cfg(test)]
 mod tests {
-    use super::{fmt_count, relation_text, search_hits};
+    use super::{fmt_count, relation_text, search_hits, tip_lines};
     use crate::Relation;
+
+    #[test]
+    fn long_tooltips_break_into_lines() {
+        assert_eq!(tip_lines("int"), "int");
+        let values = format!("enum({})", vec!["'STATEMENT'"; 20].join(","));
+        let lines = tip_lines(&values);
+        assert!(lines.lines().all(|l| l.chars().count() <= 64), "{lines}");
+        assert!(
+            lines.lines().next().is_some_and(|l| l.ends_with(',')),
+            "{lines}"
+        );
+        assert_eq!(lines.replace('\n', ""), values);
+        // nothing to break at, and text that is not ASCII
+        let run = "字".repeat(150);
+        assert_eq!(tip_lines(&run).lines().count(), 3);
+        assert_eq!(tip_lines(&run).replace('\n', ""), run);
+    }
 
     #[test]
     fn counts_are_compact() {

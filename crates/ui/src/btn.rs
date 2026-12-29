@@ -1,6 +1,6 @@
 //! Unified button system for Locus.
 //!
-//! Exactly four variants × two sizes, one corner radius (`R_SM` = 6 px):
+//! Exactly four variants × two sizes, one corner radius (`R_CONTROL` = 6 px):
 //! - `btn::primary(id)`: accent fill. At most one per region (save, run, connect, commit).
 //! - `btn::secondary(id)`: 1 px `ln2` border, transparent background.
 //! - `btn::ghost(id)`: no border, `tx2` text. Toolbars, headers, in-row actions, icon buttons.
@@ -11,7 +11,7 @@
 //! Default size is 28 px (`H_CONTROL`: px 12, text 13, icon 14, gap 6; 28×28 icon-only).
 //! `.compact()` switches to 24 px (`H_COMPACT`: px 8, text 12, icon 14, gap 4; 24×24 icon-only).
 use crate::bartext::bar_text;
-use crate::scale::{H_COMPACT, H_CONTROL, R_SM, S2, S3, S4, S5, TX_BASE, TX_SM};
+use crate::scale::{H_COMPACT, H_CONTROL, R_CONTROL, S2, S3, S4, S5, TX_BASE, TX_SM};
 use crate::tooltip::Tip;
 use crate::{icons, theme};
 #[cfg(any(test, feature = "test-support"))]
@@ -27,7 +27,7 @@ use gpui_kit::{
 use std::rc::Rc;
 
 /// Canonical corner radius for every button (6 px).
-pub(crate) const RADIUS: f32 = R_SM;
+pub(crate) const RADIUS: f32 = R_CONTROL;
 /// Icon size inside buttons (14 px).
 pub(crate) const ICON_SIZE: f32 = 14.0;
 /// Loading spinner size inside the 14×14 icon slot (12 px).
@@ -459,7 +459,7 @@ fn variant_colors(variant: Variant, t: &theme::Tokens) -> Colors {
 impl RenderOnce for Btn {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = theme::tokens(cx);
-        let c = variant_colors(self.variant, t);
+        let c = variant_colors(self.variant, &t);
         let h = self.size.height();
         let pad_x = self.size.pad_x();
         let text_size = self.size.text_size();

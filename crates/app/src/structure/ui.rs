@@ -169,6 +169,7 @@ impl Tbl {
             .border_b_1()
             .border_color(t.ln)
             .bg(t.hv)
+            .rounded_t(px(inner(R_SURFACE, 1.)))
             .text_size(text_rem(TX_SM))
             .font_weight(FontWeight::MEDIUM);
         let all_sized = cols.iter().all(|(_, w)| w.is_some());
@@ -227,7 +228,7 @@ impl Tbl {
         };
         v_flex()
             .size_full()
-            .rounded(px(6.))
+            .rounded(px(R_SURFACE))
             .border_1()
             .border_color(t.ln)
             .overflow_hidden()
@@ -906,7 +907,7 @@ impl QueryTab {
                     d = d.bg(t.yel.opacity(0.10));
                 }
                 if is_focused && !is_editing_this {
-                    d = d.border_1().border_color(t.focus).rounded(px(R_XS));
+                    d = d.border_1().border_color(t.focus).rounded(px(R_TAG));
                 }
                 let mut cell_tip = None;
                 if !is_disabled && !is_editing_this {
@@ -1281,7 +1282,7 @@ impl QueryTab {
                     .test_support()
                     .h(px(H_BADGE))
                     .px(px(S3))
-                    .rounded(px(R_XS))
+                    .rounded(px(R_TAG))
                     .bg(bg)
                     .items_center()
                     .child(bar_text(text, TX_XS, cx).text_color(fg))
@@ -1295,7 +1296,7 @@ impl QueryTab {
                 .mb(px(S3))
                 .gap(px(S3))
                 .items_center()
-                .rounded(px(R_MD))
+                .rounded(px(R_SURFACE))
                 .border_1()
                 .border_color(t.ln)
                 .bg(t.hv)
@@ -1671,7 +1672,7 @@ impl QueryTab {
                     .size_full()
                     .relative()
                     .group("st-ddl")
-                    .rounded(px(6.))
+                    .rounded(px(R_SURFACE))
                     .border_1()
                     .border_color(t.ln)
                     .overflow_hidden()
@@ -1683,7 +1684,7 @@ impl QueryTab {
                             .right(px(S6))
                             .invisible()
                             .group_hover("st-ddl", |s| s.visible())
-                            .rounded(px(R_SM))
+                            .rounded(px(R_CONTROL))
                             .bg(cx.theme().background)
                             .child(
                                 btn::icon("st-copy-ddl", crate::shell::icons::icon("copy"))

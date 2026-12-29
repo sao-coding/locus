@@ -2,7 +2,7 @@
 //! multiples of 2 on a 4 px base.
 //!
 //! Use the constants instead of literals: `.p(px(S6))`, `.gap(px(S4))`,
-//! `.h(px(H_CONTROL))`, `.rounded(px(R_MD))`, `.text_size(text_rem(TX_SM))`.
+//! `.h(px(H_CONTROL))`, `.rounded(px(R_CONTROL))`, `.text_size(text_rem(TX_SM))`.
 //! Convert call sites file by file when you touch them; do not mass-replace
 //! (Lucide icon sizes and the grid's own `ROW_H` are separate metrics).
 //!
@@ -13,9 +13,19 @@
 //! * Heights: badges `H_BADGE` 20, compact buttons `H_COMPACT` 24, default buttons / inputs /
 //!   selects `H_CONTROL` 28, sidebar / nav / history rows `H_ROW` 32, active tab `H_TAB`
 //!   44, title bar `H_TITLEBAR` 36, status and prod bar `H_BAR` 28.
-//! * Radii: `R_XS` kbd / badge / segmented item (4), `R_SM` buttons / icon buttons / inputs /
-//!   selects / segmented outer (6), `R_MD` cards / popovers / rows / tabs (8),
-//!   `R_LG` dialogs (12); `rounded_full` only for status dots and avatars.
+//! * Radii, by role. No other number, and none of the kit's `rounded_sm/md/lg()` (they are
+//!   in rem, so they grow with the font size); `tests/radii.rs` holds that.
+//!   * `R_TAG` 4: small things inside a control or a row (badges, tags, kbd, checkbox,
+//!     swatches, segmented items, frames around a grid cell).
+//!   * `R_CONTROL` 6: what the user clicks or types in (buttons, inputs, selects, list,
+//!     sidebar and menu rows, tabs, tiles).
+//!   * `R_SURFACE` 10: surfaces (cards, menus, popovers, tooltips of several lines, toasts,
+//!     dialogs, the main work card, settings groups, ER tables, the minimap).
+//!   * `rounded_full` only for dots, switches and avatars; [`pill`] for the ends of a thin bar.
+//! * Nested corners: an element less than 6 px inside a rounded parent takes [`inner`], so
+//!   the two curves stay concentric; one that fills the parent's edge (header, last row,
+//!   coloured strip, footer) passes the border width as the gap. GPUI clips to a square
+//!   (`overflow_hidden` does not round children), so round the child itself.
 //! * Text: 12 / 13 / 14 (body) / 15 / 17, mono 12.5 for code, 11 for badges and kbd. CJK text:
 //!   12 minimum. Always through [`text_rem`], so it follows the font size in Settings.
 //! * Widths: rail `W_RAIL` 40, dialogs `W_DLG_S` / `_M` / `_L` = 480 / 560 / 720.
@@ -52,16 +62,25 @@ pub const H_BAR: f32 = 28.0;
 /// Height of the active tab.
 pub const H_TAB: f32 = 44.0;
 
-/// Radius of kbd, badge and segmented item.
-pub const R_XS: f32 = 4.0;
-/// Radius of buttons, inputs and selects.
-pub const R_SM: f32 = 6.0;
-/// Radius of cards, popovers, rows and tabs.
-pub const R_MD: f32 = 8.0;
-/// Radius of large panels and menus.
-pub const R_LG: f32 = 12.0;
-/// Dialogs, cards and the welcome card.
-pub const R_XL: f32 = 16.0;
+/// Corner of small things inside a control or row: badge, tag, checkbox, segmented item.
+pub const R_TAG: f32 = 4.0;
+/// Corner of what is clicked or typed in: button, input, row, tab, tile.
+pub const R_CONTROL: f32 = 6.0;
+/// Corner of a surface: card, menu, popover, dialog, toast, table card.
+pub const R_SURFACE: f32 = 10.0;
+
+/// Radius of a child `gap` px inside the outer edge of a corner of radius `parent`
+/// (its border counts as gap). Only for gaps under 6 px; further in, a child has the
+/// radius of its own role.
+pub const fn inner(parent: f32, gap: f32) -> f32 {
+    let r = parent - gap;
+    if r < 2.0 { 2.0 } else { r }
+}
+
+/// Fully rounded ends of a bar or track `thickness` px thick.
+pub const fn pill(thickness: f32) -> f32 {
+    thickness / 2.0
+}
 
 /// Badges and keyboard hints: Latin letters and digits only.
 pub const TX_TINY: f32 = 11.0;

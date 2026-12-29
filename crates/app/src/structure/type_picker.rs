@@ -300,7 +300,7 @@ impl ListDelegate for PickerListDelegate {
             ListItem::new(item_id)
                 .accessibility_label(entry.label.clone())
                 .confirmed(is_current)
-                .rounded(px(R_SM))
+                .rounded(px(R_CONTROL))
                 .py(px(S2))
                 .px(px(S4))
                 .child(
@@ -622,6 +622,7 @@ pub(crate) fn render_type_picker(
                             .test_support()
                             .w(w)
                             .popover_style(cx)
+                            .rounded(px(R_SURFACE))
                             .child(
                                 List::new(&list)
                                     .search_placeholder(search_placeholder.clone())

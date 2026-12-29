@@ -53,13 +53,12 @@ pub fn db_badge(kind: DbKind, mariadb: bool, cx: &App) -> (&'static str, Hsla) {
     (label, engine_color(color_index, cx))
 }
 
-/// Size of an engine chip: box `w` x `h`, corner radius `r`, `text` px for the label
+/// Size of an engine chip: box `w` x `h`, `text` px for the label
 /// fallback.
 #[derive(Clone, Copy)]
 pub struct ChipSize {
     pub w: f32,
     pub h: f32,
-    pub r: f32,
     pub text: f32,
 }
 
@@ -124,7 +123,7 @@ fn chip_plate(bg: Hsla, fg: Hsla, size: ChipSize) -> gpui_kit::Stateful<gpui_kit
         .flex_none()
         .w(px(size.w))
         .h(px(size.h))
-        .rounded(px(size.r))
+        .rounded(px(crate::shell::scale::R_TAG))
         .flex()
         .items_center()
         .justify_center()

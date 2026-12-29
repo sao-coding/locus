@@ -231,7 +231,7 @@ impl SettingsPage {
                 .flex_none()
                 .px(px(S3))
                 .py(px(1.))
-                .rounded(px(4.))
+                .rounded(px(R_TAG))
                 .bg(ebg)
                 .text_color(efg)
                 .text_size(text_rem(TX_XS))

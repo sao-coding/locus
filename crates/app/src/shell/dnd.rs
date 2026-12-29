@@ -1,5 +1,6 @@
 //! Dragging a tab onto a pane: drop zones and the resulting split.
 use super::*;
+use crate::shell::scale::{R_SURFACE, S2, inner};
 
 // ---- drag a tab onto a pane ---------------------------------------------------
 
@@ -131,7 +132,7 @@ impl Locus {
                 .child(
                     div()
                         .size_full()
-                        .rounded_lg()
+                        .rounded(px(inner(R_SURFACE, S2)))
                         .border_2()
                         .border_color(accent)
                         .bg(accent.opacity(0.14)),

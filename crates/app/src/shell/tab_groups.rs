@@ -1,6 +1,7 @@
 //! Sidebar tab list grouped by connection: one foldable header per connection
 //! (its colour, name, tab count and a "new query here" button), its tabs below.
 use super::*;
+use crate::shell::scale::pill;
 use locus_core::connection::store::Env;
 
 /// Colour dot in a group header and the line that runs down from it.
@@ -27,6 +28,15 @@ pub(crate) fn group_order(keys: &[String], space_conns: &[String]) -> Vec<String
         out.push(String::new());
     }
     out
+}
+
+/// The colour of a connection: a dot before its name.
+pub(crate) fn conn_dot(color: Hsla) -> Div {
+    div()
+        .flex_none()
+        .size(px(GROUP_DOT))
+        .rounded_full()
+        .bg(color)
 }
 
 /// The red "PROD" tag of a sidebar row.
@@ -180,7 +190,7 @@ impl Locus {
                     .top_0()
                     .bottom(px(scale::S2))
                     .w(px(GROUP_LINE))
-                    .rounded(px(GROUP_LINE / 2.))
+                    .rounded(px(pill(GROUP_LINE)))
                     .bg(self.tab_group_color(key, cx).opacity(0.55)),
             )
     }
@@ -222,20 +232,12 @@ impl Locus {
             .pr(px(scale::S2))
             .gap(px(scale::S4))
             .items_center()
-            .rounded(px(scale::R_SM))
+            .rounded(px(scale::R_CONTROL))
             .text_size(scale::text_rem(scale::TX_SM))
             .text_color(if front { t.tx1 } else { t.tx3 })
             .cursor_pointer()
             .hover(|st| st.bg(t.hv).text_color(t.tx))
-            .child(
-                div()
-                    .id(("tab-group-dot", ix))
-                    .test_support()
-                    .flex_none()
-                    .size(px(GROUP_DOT))
-                    .rounded_full()
-                    .bg(dot),
-            )
+            .child(conn_dot(dot).id(("tab-group-dot", ix)).test_support())
             .child(
                 div()
                     .id(("tab-group-name", ix))
