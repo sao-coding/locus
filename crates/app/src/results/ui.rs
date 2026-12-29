@@ -63,6 +63,8 @@ pub struct ResultsUi {
     plan_task: Option<Task<()>>,
     pub filter_input: Entity<InputState>,
     debounce: Option<Task<()>>,
+    /// A narrow strip shows the filter in a row of its own.
+    pub filter_row: bool,
     /// Width of the strip as last painted (drives the icon-only / menu breakpoints).
     pub strip_w: std::rc::Rc<std::cell::Cell<f32>>,
     /// Width of the area the result tabs share, as last painted.
@@ -88,6 +90,7 @@ impl ResultsUi {
             plan_task: None,
             filter_input: input,
             debounce: None,
+            filter_row: false,
             strip_w: std::rc::Rc::new(std::cell::Cell::new(800.0)),
             tabs_w: std::rc::Rc::new(std::cell::Cell::new(400.0)),
             scan: None,

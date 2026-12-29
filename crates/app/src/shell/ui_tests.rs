@@ -249,7 +249,7 @@ struct SegView {
     fill: bool,
     labels: Vec<&'static str>,
     choice: Rc<Cell<usize>>,
-    width: f32,
+    width: Rc<Cell<f32>>,
 }
 
 impl Render for SegView {
@@ -276,12 +276,15 @@ impl Render for SegView {
         } else {
             seg(items, cx)
         };
+        if self.width.get() == 0. {
+            return div();
+        }
         // A dialog field (fill) or a toolbar row with room to spare (toolbar).
         let holder = if self.fill {
-            v_flex().w(px(self.width)).child(control)
+            v_flex().w(px(self.width.get())).child(control)
         } else {
             h_flex()
-                .w(px(self.width))
+                .w(px(self.width.get()))
                 .child(control)
                 .child(div().flex_1())
         };
@@ -290,8 +293,23 @@ impl Render for SegView {
 }
 
 fn seg_view(cx: &mut TestAppContext, fill: bool) -> (AnyWindowHandle, Rc<Cell<usize>>) {
+    let (h, choice, _) = seg_view_sized(cx, fill, 600.);
+    (h, choice)
+}
+
+/// [`seg_view`] in a holder whose width the test can change.
+fn seg_view_sized(
+    cx: &mut TestAppContext,
+    fill: bool,
+    width: f32,
+) -> (AnyWindowHandle, Rc<Cell<usize>>, Rc<Cell<f32>>) {
+    cx.update(crate::ui::menu::init);
     let choice = Rc::new(Cell::new(0));
     let c2 = choice.clone();
+    // Nothing until the window has its final scale: retained layout keeps measurements
+    // taken at the first one.
+    let shown = Rc::new(Cell::new(0.));
+    let w2 = shown.clone();
     let (h, _) = open(cx, 800., 300., move |_, cx| {
         cx.new(|_| SegView {
             fill,
@@ -302,10 +320,13 @@ fn seg_view(cx: &mut TestAppContext, fill: bool) -> (AnyWindowHandle, Rc<Cell<us
                 "直到中斷連線為止 (until disconnect)",
             ],
             choice: c2,
-            width: 600.,
+            width: w2,
         })
     });
-    (h, choice)
+    shown.set(width);
+    cx.update(|cx| cx.refresh_windows());
+    frame(cx, h);
+    (h, choice, shown)
 }
 
 #[gpui_kit::test]
@@ -412,6 +433,68 @@ fn seg_arrows_move_the_choice(cx: &mut TestAppContext) {
         cx.simulate_keystrokes(h, key);
         frame(cx, h);
         assert_eq!(choice.get(), want, "{key}");
+    }
+}
+
+/// A group that does not fit is one 28 px dropdown, in the first frame, and it comes back
+/// as the group when there is room: the two never take turns.
+#[gpui_kit::test]
+fn seg_too_narrow_is_a_dropdown(cx: &mut TestAppContext) {
+    for fill in [false, true] {
+        let (h, choice, width) = seg_view_sized(cx, fill, 120.);
+        let form = |w: &Window| {
+            (
+                w.try_find("seg-0-group").map(|e| e.bounds()),
+                w.try_find("seg-0-dd").map(|e| e.bounds()),
+            )
+        };
+        let resize = |cx: &mut TestAppContext, to: f32| {
+            width.set(to);
+            cx.update(|cx| cx.refresh_windows());
+            frame(cx, h);
+        };
+        let narrow = in_window(cx, h, |w, _| match form(w) {
+            (None, Some(dd)) => dd,
+            other => panic!("fill {fill}: {other:?}"),
+        });
+        assert_eq!(narrow.size.height, px(28.));
+        assert!(narrow.size.width <= px(120.), "{narrow:?}");
+        // The same again in the next frame.
+        frame(cx, h);
+        in_window(cx, h, |w, _| assert_eq!(form(w), (None, Some(narrow))));
+        resize(cx, 600.);
+        in_window(cx, h, |w, _| {
+            let (group, dd) = form(w);
+            assert!(dd.is_none(), "fill {fill}");
+            assert_eq!(group.map(|g| g.size.height), Some(px(28.)));
+        });
+        resize(cx, 120.);
+        in_window(cx, h, |w, _| assert_eq!(form(w), (None, Some(narrow))));
+
+        // Choosing from the menu is the segment's own click: open and pick by keyboard.
+        in_window(cx, h, |w, cx| w.click("seg-0-dd", cx));
+        frame(cx, h);
+        for key in ["down", "down", "enter"] {
+            cx.simulate_keystrokes(h, key);
+            frame(cx, h);
+        }
+        assert_eq!(choice.get(), 1, "fill {fill}");
+    }
+}
+
+/// Just room enough is the group; a pixel less is the dropdown.
+#[gpui_kit::test]
+fn seg_folds_only_when_it_does_not_fit(cx: &mut TestAppContext) {
+    let (h, _, width) = seg_view_sized(cx, false, 600.);
+    let natural = in_window(cx, h, |w, _| w.find("seg-0-group").bounds().size.width);
+    for (at, group) in [(f32::from(natural), true), (f32::from(natural) - 2., false)] {
+        width.set(at);
+        cx.update(|cx| cx.refresh_windows());
+        frame(cx, h);
+        in_window(cx, h, |w, _| {
+            assert_eq!(w.try_find("seg-0-group").is_some(), group, "at {at}");
+            assert_eq!(w.try_find("seg-0-dd").is_some(), !group, "at {at}");
+        });
     }
 }
 

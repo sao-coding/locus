@@ -598,6 +598,7 @@ rt:
   view_messages: View Messages
   messages_footer: "%{n} messages"
 filter:
+  rows: "Filter rows"
   placeholder: "Filter rows, e.g. status = 'paid'"
   range: "%{a}–%{b} of %{total} (filtered from %{all})"
   scanning: " · filtering…"

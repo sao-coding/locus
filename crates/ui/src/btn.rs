@@ -187,6 +187,7 @@ pub struct Btn {
     focus_handle: Option<FocusHandle>,
     tab_index: isize,
     tab_stop: bool,
+    filled: Option<bool>,
 }
 
 impl Btn {
@@ -213,6 +214,7 @@ impl Btn {
             focus_handle: None,
             tab_index: 0,
             tab_stop: true,
+            filled: None,
         }
     }
 
@@ -289,6 +291,13 @@ impl Btn {
     /// Greyed out, with no click and no focus.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// A dropdown that stands for a choice group: filled like the picked choice, in red
+    /// when that is the risky one.
+    pub(crate) fn filled(mut self, danger: bool) -> Self {
+        self.filled = Some(danger);
         self
     }
 
@@ -459,7 +468,16 @@ fn variant_colors(variant: Variant, t: &theme::Tokens) -> Colors {
 impl RenderOnce for Btn {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = theme::tokens(cx);
-        let c = variant_colors(self.variant, &t);
+        let mut c = variant_colors(self.variant, &t);
+        if let Some(danger) = self.filled {
+            (c.bg, c.fg) = if danger {
+                let tint = if t.dark { 0.18 } else { 0.13 };
+                (t.red.opacity(tint), t.red_text)
+            } else {
+                (t.on, t.tx1)
+            };
+            (c.hover_bg, c.hover_fg) = (c.bg, c.fg);
+        }
         let h = self.size.height();
         let pad_x = self.size.pad_x();
         let text_size = self.size.text_size();
@@ -618,8 +636,12 @@ impl RenderOnce for Btn {
                 root = root.child(ic);
             }
             if let Some(label) = self.label {
-                root = root
-                    .child(bar_text(label, text_size, cx).when(spinner_overlay, |d| d.invisible()));
+                let label = bar_text(label, text_size, cx).when(spinner_overlay, |d| d.invisible());
+                // A choice dropdown is squeezed in narrow rows: cut the label, not the caret.
+                root = match self.filled {
+                    Some(_) => root.child(div().min_w_0().truncate().child(label)),
+                    None => root.child(label),
+                };
             }
             if has_children {
                 if spinner_overlay {

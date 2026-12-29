@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 
 mod accent;
+mod adaptive;
 pub mod bartext;
 pub mod btn;
 pub mod capsule;

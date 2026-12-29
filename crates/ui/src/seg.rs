@@ -3,6 +3,10 @@
 //! beside it. Used for every either/or and one-of-many choice instead of primary buttons. [`seg`]
 //! sizes segments by their labels (toolbars); [`seg_fill`] splits a row into equal segments.
 //! Arrow keys move the choice from the focused segment.
+//!
+//! A group never wraps: one that does not fit its room is drawn as a 28 px dropdown button
+//! with the choices in a menu (`adaptive.rs`).
+use crate::adaptive::Adaptive;
 use crate::bartext::bar_text;
 use crate::capsule::{RING, dress};
 use crate::motion;
@@ -69,14 +73,14 @@ impl SegItem {
 }
 
 /// Build the control for a toolbar or a form row: as wide as its items, each
-/// segment sized by its label. Items that do not fit the parent wrap into extra rows.
+/// segment sized by its label. In less room than that it is a dropdown.
 pub fn seg(items: Vec<SegItem>, cx: &App) -> AnyElement {
     build(items, false, cx)
 }
 
 /// Build the control to fill its row (a dialog or form field, a panel switcher):
 /// the row splits into equal segments whatever their labels, and a label that does
-/// not fit its segment ends in "…".
+/// not fit its segment ends in "…". Cut to a few letters, it becomes a dropdown.
 pub fn seg_fill(items: Vec<SegItem>, cx: &App) -> AnyElement {
     build(items, true, cx)
 }
@@ -86,19 +90,22 @@ pub fn seg_fill_panel(items: Vec<SegItem>, cx: &App) -> AnyElement {
     build(items, true, cx)
 }
 
-fn build(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
+fn build(items: Vec<SegItem>, fill: bool, _: &App) -> AnyElement {
+    Adaptive::new(items, fill).into_any_element()
+}
+
+/// The group itself, where it fits.
+pub(crate) fn group(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
     let t = crate::theme::tokens(cx);
     let mut row = h_flex()
-        .min_w_0()
         .gap(px(S1))
         // With the 1 px outline: 2 px around the items, 28 px in all.
         .p(px(1.))
         .border_1()
         .border_color(t.ln2)
         .rounded(px(R_CONTROL))
-        .when(fill, |r| r.w_full())
-        .when(!fill, |r| r.flex_wrap());
-    let group = items
+        .when(fill, |r| r.w_full());
+    let group_id = items
         .first()
         .map(|i| format!("{}-group", i.id))
         .unwrap_or_default();
@@ -120,7 +127,7 @@ fn build(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
             .h(px(H_COMPACT))
             // Fill: a zero basis, so every segment gets the same share.
             .when(fill, |d| d.flex_1().min_w_0())
-            .when(!fill, |d| d.flex_grow_1().px(px(S5 - RING)))
+            .when(!fill, |d| d.flex_none().px(px(S5 - RING)))
             .rounded(px(inner(R_CONTROL, S1)))
             .text_size(text_rem(TX_SM));
         // The fill is added below, so it can fade with the selection.
@@ -156,15 +163,7 @@ fn build(items: Vec<SegItem>, fill: bool, cx: &App) -> AnyElement {
         }));
     }
     // Measured by the UI tests.
-    let row = row.id(SharedString::from(group)).test_support();
-    if fill {
-        row.into_any_element()
-    } else {
-        // In a column the outline still hugs its items instead of running across the form.
-        h_flex()
-            .min_w_0()
-            .max_w_full()
-            .child(row)
-            .into_any_element()
-    }
+    row.id(SharedString::from(group_id))
+        .test_support()
+        .into_any_element()
 }

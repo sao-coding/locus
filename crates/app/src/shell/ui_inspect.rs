@@ -747,6 +747,68 @@ mod tests {
         }
     }
 
+    /// The smallest window with both side panels, and a split of it: the strip and all in it
+    /// stay inside their pane, what does not fit having moved into the "⋯" menu.
+    #[test]
+    fn result_strip_stays_in_a_narrow_pane() {
+        use locus_core::workspace::spaces::RightPanel;
+        for (win_w, split) in [(720., false), (720., true), (900., true), (1100., true)] {
+            crate::shell::ui_tests::with_fallback_text(|cx| {
+                let (h, l) = locus(
+                    cx,
+                    win_w,
+                    vec![sqlite("d1", "demo", Env::Dev)],
+                    &["d1"],
+                    Some("d1"),
+                );
+                let results = [("orders", 13), ("stock", 1204), ("users", 0)];
+                in_window(cx, h, |window, cx| {
+                    l.update(cx, |l, cx| {
+                        l.toggle_right_panel(RightPanel::Schema, cx);
+                        if l.right_panel != Some(RightPanel::Schema) {
+                            l.toggle_right_panel(RightPanel::Schema, cx);
+                        }
+                        let first = l.active_tab(cx);
+                        let mut tabs = vec![first.clone()];
+                        if split {
+                            l.new_tab_on(Some("d1".into()), window, cx);
+                            let second = l.active_tab(cx);
+                            tabs.push(second.clone());
+                            let (a, b) = (first.read(cx).id.clone(), second.read(cx).id.clone());
+                            l.split_with(&b, &a, window, cx);
+                        }
+                        for tab in tabs {
+                            tab.update(cx, |t, cx| t.test_push_results(&results, window, cx));
+                        }
+                    })
+                });
+                for _ in 0..5 {
+                    crate::shell::ui_tests::frame(cx, h);
+                }
+                in_window(cx, h, |w, _| {
+                    let strips = all(w, "result-tabs");
+                    assert_eq!(strips.len(), if split { 2 } else { 1 });
+                    for e in w.elements() {
+                        let path = path_str(e.path());
+                        if !path.contains("/result-tabs/") {
+                            continue;
+                        }
+                        let b = e.bounds();
+                        assert!(
+                            strips.iter().any(|s| b.left() >= s.left() - px(0.5)
+                                && b.right() <= s.right() + px(0.5)),
+                            "{win_w} split {split}: {path} {b:?} leaves {strips:?}"
+                        );
+                    }
+                    for pair in strips.windows(2) {
+                        assert!(pair[0].right() <= pair[1].left() + px(0.5), "{strips:?}");
+                    }
+                    assert!(strips.iter().all(|s| s.right() <= px(win_w)), "{strips:?}");
+                });
+            });
+        }
+    }
+
     /// A tight strip drops the counts before it cuts the names, and nothing overlaps.
     #[test]
     fn tight_result_tabs_drop_the_count_first() {
@@ -799,7 +861,9 @@ mod tests {
                 in_window(cx, h, |w, _| {
                     dump_to_file(w, "result-tabs-many");
                     let tabs = result_tabs(w);
-                    assert!(tabs.len() >= 3, "window {win_w}: tabs: {tabs:?}");
+                    // In the narrowest pane only the open result tab is left.
+                    let least = if win_w < 900. { 1 } else { 3 };
+                    assert!(tabs.len() >= least, "window {win_w}: tabs: {tabs:?}");
                     let pad = crate::ui::capsule::TAB_PAD;
                     let all = texts(w);
                     let mut checked = 0;

@@ -598,6 +598,7 @@ rt:
   view_messages: 查看訊息
   messages_footer: "%{n} 則訊息"
 filter:
+  rows: "篩選列"
   placeholder: "篩選列，例如 status = 'paid'"
   range: "第 %{a}–%{b} 列 / 共 %{total} 列（已篩選，原 %{all}）"
   scanning: " · 篩選中…"
