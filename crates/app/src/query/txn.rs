@@ -579,11 +579,13 @@ impl Locus {
             .collect()
     }
 
-    /// Mode switch and, in Manual mode, the transaction pill with Commit / Rollback.
+    /// Mode switch and, in Manual mode, the transaction pill with Commit / Rollback. `short`:
+    /// no switch (the header's menu has it) and the two buttons as icons.
     pub(crate) fn render_tx_controls(
         &self,
         tab: &Entity<QueryTab>,
         conn: &SavedConnection,
+        short: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -606,13 +608,14 @@ impl Locus {
                 .to_string(),
             )
             .on_click(cx.listener(|this, _, window, cx| this.tx_toggle_mode(window, cx)));
+        // Only the pill's and the note's words may be cut.
+        let elides = manual && (tr.tx.open || (!short && tr.txn.note.is_some()));
         let mut row = h_flex()
-            .min_w_0()
-            .flex_shrink(2.)
-            .overflow_hidden()
+            .when(elides, |r| r.min_w_0().flex_shrink(2.).overflow_hidden())
+            .when(!elides, |r| r.flex_none())
             .gap(px(scale::S3))
             .items_center()
-            .child(mode);
+            .when(!short, |r| r.child(mode));
         if manual && tr.tx.open {
             let prod = conn.env == locus_core::connection::store::Env::Prod;
             let (bg, fg) = if prod {
@@ -658,34 +661,38 @@ impl Locus {
                         .test_support(),
                 )
                 .child(
-                    btn::primary("tx-commit-btn")
-                        .disabled(tr.tx.aborted)
-                        .label(t!("txn.commit").into_owned())
-                        .tooltip(crate::shell::keymap::with_key(
-                            t!("txn.commit_tip"),
-                            crate::shell::Shortcut::TxCommit,
-                            cx,
-                        ))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.tx_end_active(true, window, cx)),
-                        ),
+                    if short {
+                        btn::icon("tx-commit-btn", crate::shell::icons::icon("check")).primary()
+                    } else {
+                        btn::primary("tx-commit-btn").label(t!("txn.commit").into_owned())
+                    }
+                    .disabled(tr.tx.aborted)
+                    .tooltip(crate::shell::keymap::with_key(
+                        t!("txn.commit_tip"),
+                        crate::shell::Shortcut::TxCommit,
+                        cx,
+                    ))
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.tx_end_active(true, window, cx)),
+                    ),
                 )
                 .child(
-                    btn::secondary("tx-rollback-btn")
-                        .text_color(t.red_text)
-                        .label(t!("txn.rollback").into_owned())
-                        .tooltip(crate::shell::keymap::with_key(
-                            t!("txn.rollback_tip"),
-                            crate::shell::Shortcut::TxRollback,
-                            cx,
-                        ))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| {
-                                this.tx_end_active(false, window, cx)
-                            }),
-                        ),
+                    if short {
+                        btn::icon("tx-rollback-btn", crate::shell::icons::icon("undo")).secondary()
+                    } else {
+                        btn::secondary("tx-rollback-btn").label(t!("txn.rollback").into_owned())
+                    }
+                    .text_color(t.red_text)
+                    .tooltip(crate::shell::keymap::with_key(
+                        t!("txn.rollback_tip"),
+                        crate::shell::Shortcut::TxRollback,
+                        cx,
+                    ))
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.tx_end_active(false, window, cx)),
+                    ),
                 );
-        } else if let Some(note) = tr.txn.note.clone().filter(|_| manual) {
+        } else if let Some(note) = tr.txn.note.clone().filter(|_| manual && !short) {
             row = row.child(
                 crate::shell::bar_text(note, scale::TX_XS, cx)
                     .min_w_0()

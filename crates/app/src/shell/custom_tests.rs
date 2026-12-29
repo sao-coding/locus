@@ -223,10 +223,7 @@ fn sweep_header_with_many_and_no_buttons(cx: &mut TestAppContext) {
             &["d1"],
             Some("d1"),
         );
-        // On Production the rest of the header alone is wider than the last one.
-        let widths = [1500., 1100., 940., 880.];
-        for w in &widths[..if env == Env::Prod { 3 } else { 4 }] {
-            let w = *w;
+        for w in [1500., 1100., 880., 720.] {
             in_window(cx, h, |_, cx| {
                 crate::settings::update(cx, |s| s.toolbar = Some(names.clone()));
                 cx.refresh_windows();
@@ -239,8 +236,15 @@ fn sweep_header_with_many_and_no_buttons(cx: &mut TestAppContext) {
                 assert!(run.right() < panel.left());
                 assert!(f32::from(panel.right()) <= w, "off the window at {w}");
                 let rest = !win.find_all("tools-rest").is_empty();
-                let fit = if names.len() > 4 { 1500. } else { 1100. };
-                assert_eq!(rest, !names.is_empty() && w < fit, "menu at {w}");
+                // With its English words the full header needs more than 1100 px.
+                let fit = if names.len() > 4 { 1500. } else { 1200. };
+                // A folded transaction mode is offered there too.
+                let moded = !win.find_all("tx-mode").is_empty();
+                assert_eq!(
+                    rest,
+                    !moded || (!names.is_empty() && w < fit),
+                    "menu at {w}"
+                );
             });
         }
     }

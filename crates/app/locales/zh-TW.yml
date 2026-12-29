@@ -640,7 +640,6 @@ stats:
   truncated: 已在記憶體上限停止
   footer: "%{phase} · %{elapsed}"
 explain:
-  button: Explain
   tooltip: "顯示游標所在語句的查詢計畫"
   menu: Explain
   menu_analyze: Explain Analyze

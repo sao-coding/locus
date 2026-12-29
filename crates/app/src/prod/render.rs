@@ -1,7 +1,7 @@
 use super::*;
 
 impl Locus {
-    fn chip_text(&self, c: &SavedConnection) -> String {
+    pub(crate) fn chip_text(&self, c: &SavedConnection) -> String {
         if c.refuses_writes() {
             return t!("wavea.chip_ro").into_owned();
         }
@@ -22,9 +22,11 @@ impl Locus {
         }
     }
 
+    /// Read / write, or Production's lock. `short`: the icon, the words in the tooltip.
     pub(crate) fn render_mode_chip(
         &self,
         c: &SavedConnection,
+        short: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -41,35 +43,44 @@ impl Locus {
             (alpha(t.yel, 0.14), t.yel_text, "unlock")
         };
         let id = c.id.clone();
+        let text = self.chip_text(c);
+        let hint = prod.then(|| {
+            if locked {
+                t!("prod.chip_tip_locked")
+            } else {
+                t!("prod.chip_tip_unlocked")
+            }
+            .into_owned()
+        });
+        let tooltip = match (short, &hint) {
+            (true, Some(h)) => Some(format!("{text}\n{h}")),
+            (true, None) => Some(text.clone()),
+            (false, _) => hint,
+        };
         h_flex()
             .id("mode-chip")
             .flex_none()
             .h(px(crate::shell::scale::H_CONTROL))
-            .px(px(crate::shell::scale::S4))
+            .when(short, |d| {
+                d.w(px(crate::shell::scale::H_CONTROL)).justify_center()
+            })
+            .when(!short, |d| d.px(px(crate::shell::scale::S4)))
             .gap(px(crate::shell::scale::S3))
             .items_center()
             .rounded(px(crate::shell::scale::R_CONTROL))
             .bg(bg)
             .text_color(fg)
             .font_weight(FontWeight::MEDIUM)
+            .when_some(tooltip, |d, text| d.tooltip(tip(text)))
             .when(prod, |d| {
-                d.cursor_pointer()
-                    .tooltip(tip(if locked {
-                        t!("prod.chip_tip_locked")
-                    } else {
-                        t!("prod.chip_tip_unlocked")
-                    }
-                    .into_owned()))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.toggle_prod_lock(&id, window, cx)
-                    }))
+                d.cursor_pointer().on_click(
+                    cx.listener(move |this, _, window, cx| this.toggle_prod_lock(&id, window, cx)),
+                )
             })
             .child(crate::shell::icons::icon(icon).size(px(12.)))
-            .child(crate::shell::bar_text(
-                self.chip_text(c),
-                crate::shell::scale::TX_SM,
-                cx,
-            ))
+            .when(!short, |d| {
+                d.child(crate::shell::bar_text(text, crate::shell::scale::TX_SM, cx))
+            })
             .test_support()
             .into_any_element()
     }

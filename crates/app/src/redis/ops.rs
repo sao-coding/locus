@@ -293,15 +293,7 @@ impl Locus {
             .as_ref()
             .map(|c| format!("{} · {}", c.name, c.subtitle()))
             .unwrap_or_default();
-        h_flex()
-            .id("card-header")
-            .flex_none()
-            .h(px(H_TAB + S2))
-            .pl(px(S6))
-            .pr(px(S5))
-            .gap(px(S5))
-            .items_center()
-            .border_b_1()
+        crate::shell::header::header_bar()
             .border_color(t.ln)
             .child(self.sidebar_toggle(cx))
             .child(
@@ -311,7 +303,7 @@ impl Locus {
             )
             .child(
                 div()
-                    .flex_none()
+                    .min_w_0()
                     .max_w(px(420.))
                     .truncate()
                     .text_size(text_rem(TX_MD))
@@ -348,6 +340,7 @@ impl Locus {
                     )
                 },
             )
+            .test_support()
             .into_any_element()
     }
 
