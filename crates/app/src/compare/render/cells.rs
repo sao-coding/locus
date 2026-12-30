@@ -56,6 +56,18 @@ pub(super) fn tokens_el(
         .into_any_element()
 }
 
+/// ON UPDATE or a generated expression, without MySQL's markers for facts shown elsewhere.
+fn extra_text(c: &StructColumn) -> String {
+    let words = c.extra.as_deref().unwrap_or_default().split_whitespace();
+    words
+        .filter(|w| {
+            !w.eq_ignore_ascii_case("DEFAULT_GENERATED")
+                && !w.eq_ignore_ascii_case("auto_increment")
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[expect(clippy::too_many_arguments, reason = "explicit diff highlight flags")]
 fn column_parts(
     c: &StructColumn,
@@ -80,20 +92,20 @@ fn column_parts(
     if c.auto_increment {
         out.push(("AUTO".to_string(), cmp && auto_diff));
     }
+    let extra = extra_text(c);
+    // The expression of a generated column is also read as its default.
+    let generated = extra.to_ascii_uppercase().starts_with("GENERATED ALWAYS");
     if let Some(d) = c
         .default
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && !generated)
     {
         out.push((format!("DEFAULT {d}"), cmp && default_diff));
     }
-    // ON UPDATE or a generated expression, which nothing above shows.
-    if let Some(e) = c.extra.as_deref().map(str::trim).filter(|e| !e.is_empty())
-        && cmp
-        && extra_diff
-    {
-        out.push((e.to_string(), true));
+    if !extra.is_empty() {
+        let changed = cmp && (extra_diff || (generated && default_diff));
+        out.push((extra, changed));
     }
     if let Some(cm) = c
         .comment
@@ -258,4 +270,41 @@ fn both<T>(
     let side =
         |a: &Option<T>, b: &Option<T>| a.as_ref().map(|x| parts(x, b.as_ref())).unwrap_or_default();
     (side(source, target), side(target, source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StructColumn, column_parts};
+
+    fn shown(default: Option<&str>, extra: &str) -> Vec<String> {
+        let c = StructColumn {
+            name: "c".into(),
+            type_name: "int".into(),
+            nullable: true,
+            default: default.map(str::to_string),
+            primary_key: false,
+            auto_increment: false,
+            comment: None,
+            extra: Some(extra.into()),
+        };
+        column_parts(&c, None, false, false, false, false, false, false, false)
+            .into_iter()
+            .skip(2)
+            .map(|p| p.0)
+            .collect()
+    }
+
+    #[test]
+    fn extra_shows_the_clause_and_not_server_markers() {
+        assert_eq!(
+            shown(Some("(a * 2)"), "GENERATED ALWAYS AS (a * 2) STORED"),
+            ["GENERATED ALWAYS AS (a * 2) STORED"]
+        );
+        assert_eq!(
+            shown(Some("NOW()"), "DEFAULT_GENERATED on update NOW()"),
+            ["DEFAULT NOW()", "on update NOW()"]
+        );
+        assert!(shown(None, "DEFAULT_GENERATED").is_empty());
+        assert!(shown(None, "auto_increment").is_empty());
+    }
 }
