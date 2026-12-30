@@ -414,3 +414,169 @@ func TestLiveTransaction(t *testing.T) {
 		t.Errorf("commit: other session sees %s rows", n)
 	}
 }
+
+func TestImplementsReadOnlySetter(t *testing.T) {
+	var d db
+	var _ backend.ReadOnlySetter = &d
+	if d.readOnly.Load() {
+		t.Fatal("default must be read-write")
+	}
+	d.SetReadOnly(true)
+	if !d.readOnly.Load() {
+		t.Fatal("expected read-only true")
+	}
+	d.SetReadOnly(false)
+	if d.readOnly.Load() {
+		t.Fatal("expected read-only false")
+	}
+}
+
+// TestLiveReadOnly checks Oracle's SET TRANSACTION READ ONLY guard on both
+// pooled and pinned sessions, including DBMS_OUTPUT, DBMS_METADATA.GET_DDL,
+// snapshot freshness, unlocking without reconnect, and leaving open user
+// transactions untouched. Uses only LOCUS_W_PRODRO_GO and drops it afterwards.
+func TestLiveReadOnly(t *testing.T) {
+	host := os.Getenv("ORACLE_TEST_HOST")
+	if host == "" || os.Getenv("ORACLE_TEST_WRITE") != "1" {
+		t.Skip("ORACLE_TEST_HOST / ORACLE_TEST_WRITE=1 not set")
+	}
+	port, _ := strconv.Atoi(os.Getenv("ORACLE_TEST_PORT"))
+	cfg := backend.Config{Host: host, Port: port, Database: os.Getenv("ORACLE_TEST_SERVICE"),
+		User: os.Getenv("ORACLE_TEST_USER"), Password: os.Getenv("ORACLE_TEST_PASSWORD")}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	be, err := Open(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer be.Close()
+	ro := be.(backend.ReadOnlySetter)
+
+	const tbl = "LOCUS_W_PRODRO_GO"
+	setup, err := be.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, setup, ctx, "BEGIN EXECUTE IMMEDIATE 'DROP TABLE "+tbl+" PURGE'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;")
+	exec(t, setup, ctx, "CREATE TABLE "+tbl+" (ID NUMBER PRIMARY KEY, V VARCHAR2(50))")
+	exec(t, setup, ctx, "INSERT INTO "+tbl+" VALUES (1, 'init')")
+	exec(t, setup, ctx, "COMMIT")
+	setup.Close(false)
+	defer func() {
+		ro.SetReadOnly(false)
+		c, err := be.Acquire(ctx)
+		if err != nil {
+			t.Errorf("cleanup acquire: %v", err)
+			return
+		}
+		defer c.Close(true)
+		exec(t, c, ctx, "DROP TABLE "+tbl+" PURGE")
+		if n := count(t, c, ctx, "SELECT COUNT(*) FROM ALL_OBJECTS WHERE OBJECT_NAME = '"+tbl+"'"); n != "0" {
+			t.Errorf("%s still in ALL_OBJECTS", tbl)
+		}
+	}()
+	// Wait past Oracle's 1-second LAST_DDL_TIME granularity so SET TRANSACTION READ ONLY
+	// does not hit ORA-01466 on the table we just created.
+	time.Sleep(2 * time.Second)
+
+	expectRO := func(s backend.Session, q string, params ...proto.Param) {
+		t.Helper()
+		rows, err := s.Query(ctx, q, params)
+		if err != nil {
+			t.Fatalf("%q: unexpected Query error: %v", q, err)
+		}
+		for rows.NextResult() {
+		}
+		err = rows.Err()
+		rows.Close()
+		if f := Classify(err); f.Code != 1456 {
+			t.Fatalf("%q: want ORA-01456, got %v (classified %+v)", q, err, f)
+		}
+	}
+
+	ro.SetReadOnly(true)
+	// Pooled DML refused; reads and DBMS_METADATA.GET_DDL work.
+	for _, stmt := range []string{
+		"INSERT INTO " + tbl + " VALUES (2, 'a')",
+		"UPDATE " + tbl + " SET V = 'x' WHERE ID = 1",
+		"DELETE FROM " + tbl + " WHERE ID = 1",
+		"MERGE INTO " + tbl + " t USING (SELECT 1 ID, 'm' V FROM DUAL) s ON (t.ID = s.ID) WHEN MATCHED THEN UPDATE SET t.V = s.V",
+	} {
+		p, err := be.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectRO(p, stmt)
+		p.Close(false)
+	}
+	p, err := be.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, p, ctx, "SELECT COUNT(*) FROM "+tbl); n != "1" {
+		t.Fatalf("count = %s", n)
+	}
+	p.Close(false)
+
+	p, err = be.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = count(t, p, ctx, "SELECT DBMS_METADATA.GET_DDL('TABLE', '"+tbl+"') FROM DUAL")
+	p.Close(false)
+
+	// Pinned session: DBMS_OUTPUT must not escape read-only; unlock restores writes.
+	pin, err := be.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pin.Close(true)
+	sid, err := pin.ID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := pin.Query(ctx, "BEGIN DBMS_OUTPUT.PUT_LINE('ro_go'); END;", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var printed []string
+	rows.(backend.Noticer).OnNotice(func(_ bool, text string) { printed = append(printed, text) }, false)
+	for rows.NextResult() {
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	rows.Close()
+	if len(printed) != 1 || printed[0] != "ro_go" {
+		t.Fatalf("printed = %q", printed)
+	}
+	// Still read-only right after DBMS_OUTPUT.GET_LINE!
+	expectRO(pin, "INSERT INTO "+tbl+" VALUES (3, 'after_out')")
+
+	// Unlock on the already-open pinned session (same SID, no reconnect).
+	ro.SetReadOnly(false)
+	exec(t, pin, ctx, "INSERT INTO "+tbl+" VALUES (4, 'unlocked')")
+	if sid2, _ := pin.ID(ctx); sid2 != sid {
+		t.Fatalf("session changed across unlock: %d -> %d", sid, sid2)
+	}
+	// Open user transaction survives relock without commit or rollback.
+	obs, err := be.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer obs.Close(true)
+	exec(t, pin, ctx, "START TRANSACTION")
+	exec(t, pin, ctx, "INSERT INTO "+tbl+" VALUES (5, 'dirty')")
+	ro.SetReadOnly(true)
+	if n := count(t, obs, ctx, "SELECT COUNT(*) FROM "+tbl); n != "2" {
+		t.Fatalf("relock committed open user tx: obs sees %s", n)
+	}
+	if n := count(t, pin, ctx, "SELECT COUNT(*) FROM "+tbl); n != "3" {
+		t.Fatalf("relock rolled back open user tx: pin sees %s", n)
+	}
+	exec(t, pin, ctx, "ROLLBACK")
+	expectRO(pin, "INSERT INTO "+tbl+" VALUES (6, 'relocked')")
+	if n := count(t, obs, ctx, "SELECT COUNT(*) FROM "+tbl); n != "2" {
+		t.Fatalf("final row count = %s, want 2", n)
+	}
+}

@@ -117,6 +117,17 @@ func (s *Server) Run(in io.Reader, out io.Writer) {
 			s.openSession(f.QID)
 		case proto.TypeCloseSession:
 			s.closeSession(f.QID)
+		case proto.TypeSetReadOnly:
+			on, err := proto.DecodeReadOnly(f.Payload)
+			if err != nil {
+				s.sendErr(f.QID, proto.KindInternal, 0, "bad set-read-only frame")
+				continue
+			}
+			// Handled synchronously on the reader goroutine so every frame
+			// decoded after this one sees the updated mode.
+			if ro, ok := s.be.(backend.ReadOnlySetter); ok {
+				ro.SetReadOnly(on)
+			}
 		case proto.TypeCancel:
 			if q != nil {
 				q.cancelAt.CompareAndSwap(0, time.Now().UnixNano())

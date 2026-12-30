@@ -23,6 +23,9 @@ const (
 	// the session id. TypeCloseSession (same qid) rolls back and closes it.
 	TypeOpenSession  byte = 6
 	TypeCloseSession byte = 7
+	// TypeSetReadOnly toggles server-side read-only mode on backends that
+	// implement backend.ReadOnlySetter (payload: u8, 0 = off, 1 = on).
+	TypeSetReadOnly byte = 8
 )
 
 // Frame types, sidecar -> host.
@@ -45,7 +48,8 @@ const (
 
 // Version is the protocol version reported in the hello and ready frames.
 // 2: the hello frame. 3: the notice frame and the flags of TypeRun.
-const Version uint16 = 3
+// 4: the set_read_only frame.
+const Version uint16 = 4
 
 // RunOutput is the TypeRun flag for Run.Output.
 const RunOutput byte = 1
@@ -249,6 +253,22 @@ func DecodeU64(p []byte) (uint64, error) {
 		return 0, ErrShort
 	}
 	return le.Uint64(p), nil
+}
+
+// EncodeReadOnly builds a TypeSetReadOnly payload: u8 (0 = off, 1 = on).
+func EncodeReadOnly(on bool) []byte {
+	if on {
+		return []byte{1}
+	}
+	return []byte{0}
+}
+
+// DecodeReadOnly decodes a TypeSetReadOnly payload.
+func DecodeReadOnly(p []byte) (bool, error) {
+	if len(p) < 1 {
+		return false, ErrShort
+	}
+	return p[0] != 0, nil
 }
 
 // ---- columns ----
