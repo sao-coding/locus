@@ -82,6 +82,7 @@ GRANT ALL ON bench.* TO bench@'127.0.0.1';
 GRANT ALL ON erfk.* TO bench@'127.0.0.1';
 GRANT ALL ON wbimport.* TO bench@'127.0.0.1';
 GRANT ALL ON wbexport.* TO bench@'127.0.0.1';
+GRANT ALL ON \`locus\_cmp\_%\`.* TO bench@'127.0.0.1';
 GRANT PROCESS ON *.* TO bench@'127.0.0.1';
 $3
 SQL
