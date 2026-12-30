@@ -6,7 +6,9 @@
 use super::load::LoadedCompare;
 use super::*;
 use crate::shell::ui_inspect::{assert_clean, assert_v_centers_aligned, bounds, dump_to_file};
-use crate::shell::ui_tests::{frame, in_window, locus, sqlite};
+use crate::shell::ui_tests::{
+    frame, in_window, locus, painted_baseline, sqlite, text_named, with_fallback_text,
+};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use locus_core::connection::db::{StructColumn, StructForeignKey, StructIndex};
@@ -629,4 +631,69 @@ fn bug_2_closing_tab_cancels_running_read(cx: &mut TestAppContext) {
         cancel.load(std::sync::atomic::Ordering::Relaxed),
         "closing a compare tab must cancel its running read"
     );
+}
+
+/// One changed column, shown on the open page.
+fn show_changed_column(cx: &mut TestAppContext, page: &Entity<ComparePage>) {
+    let side = |ty: &str| SchemaSnapshot {
+        schema: "shop".into(),
+        tables: vec![tbl("orders", vec![col("amount", ty, false, None, false)])],
+        dialect: Some(locus_core::util::copyfmt::Dialect::Mysql),
+        ..Default::default()
+    };
+    page.update(cx, |p, cx| {
+        p.set_side(PickerSide::Target, ("c2".into(), "shop".into()), cx);
+        let loaded = LoadedCompare {
+            source_kind: DbKind::Mysql,
+            target_kind: DbKind::Mysql,
+            target_version: Some("8.4.13".into()),
+            source: side("bigint"),
+            target: side("int"),
+        };
+        p.apply_loaded(p.read_id, Ok(loaded), cx);
+    });
+}
+
+/// The boxes of a row can line up while the text in them does not.
+#[test]
+fn name_and_types_share_one_text_baseline() {
+    with_fallback_text(|cx| {
+        let (h, _l, page) = open_compare(cx, 1180.);
+        show_changed_column(cx, &page);
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+        in_window(cx, h, |window, cx| {
+            let base = |text: &str| {
+                let found = text_named(window, text);
+                let t = found.last().unwrap_or_else(|| panic!("{text:?} not shown"));
+                painted_baseline(window, t, crate::shell::scale::TX_MONO, true, cx)
+            };
+            let name = base("amount");
+            for ty in ["bigint", "int", "NOT NULL"] {
+                assert!(
+                    (base(ty) - name).abs() < 0.01,
+                    "{ty}: {} vs {name}",
+                    base(ty)
+                );
+            }
+        });
+    });
+}
+
+#[gpui_kit::test]
+fn view_mode_is_not_cut_off_in_a_narrow_page(cx: &mut TestAppContext) {
+    for width in [820., 760.] {
+        let (h, _l, page) = open_compare(cx, width);
+        show_changed_column(cx, &page);
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            let head = bounds(w, "cmp-table-head");
+            let mode = bounds(w, "cmp-view");
+            assert!(mode.right() <= head.right(), "{mode:?} leaves {head:?}");
+            assert!(bounds(w, "cmp-table-name").size.width >= px(30.));
+        });
+    }
 }

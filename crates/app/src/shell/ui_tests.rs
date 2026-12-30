@@ -514,7 +514,13 @@ fn seg_folds_only_when_it_does_not_fit(cx: &mut TestAppContext) {
 /// Where GPUI draws the baseline of a one-line label: the line box top, plus
 /// half the leading, plus the ascent, rounded to the device pixel (Windows has one
 /// vertical glyph position per pixel).
-fn painted_baseline(window: &Window, t: &TextSnapshot, size: f32, mono: bool, cx: &App) -> f32 {
+pub(crate) fn painted_baseline(
+    window: &Window,
+    t: &TextSnapshot,
+    size: f32,
+    mono: bool,
+    cx: &App,
+) -> f32 {
     let family = if mono {
         crate::shell::theme::ui_mono(cx)
     } else {

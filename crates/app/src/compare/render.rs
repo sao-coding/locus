@@ -1,5 +1,4 @@
-//! Rendering for the "Compare structure" page tab, matching the approved demo
-//! (`schema-compare-26.html`) using Locus design tokens, radii, and controls.
+//! Rendering for the "Compare structure" page tab.
 
 use super::{CachedSqlLine, ComparePage, FilterMode, PickerSide, SchemaListState};
 use crate::shell::bartext::{bar_mono, bar_text};
@@ -84,11 +83,9 @@ fn tokens_el(
             .h(px(CELL_LH))
             .line_height(px(CELL_LH))
             .text_color(t.tx3)
-            .text_size(text_rem(TX_XS))
             .flex()
             .items_center()
-            .whitespace_nowrap()
-            .child(empty_label.to_string())
+            .child(bar_text(empty_label.to_string(), TX_XS, cx))
             .into_any_element();
     }
     h_flex()
@@ -106,12 +103,12 @@ fn tokens_el(
                 .max_w_full()
                 .min_w_0()
                 .h(px(CELL_LH))
-                .line_height(px(CELL_LH))
+                .flex()
+                .items_center()
                 .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
                 .tooltip(crate::shell::style::tip(text.clone()))
-                .child(text);
+                // On the same baseline as the name beside it.
+                .child(bar_mono(text, TX_MONO, cx).min_w_0().truncate());
             if changed {
                 d = d.text_color(t.yel_text).font_weight(FontWeight::BOLD);
             }
@@ -836,7 +833,6 @@ impl ComparePage {
             .flex_none()
             .min_h_0()
             .h_full()
-            .bg(t.main)
             .border_r_1()
             .border_color(t.ln)
             .p(px(S4))
@@ -1402,7 +1398,6 @@ impl ComparePage {
                 .items_center()
                 .border_b_1()
                 .border_color(t.ln)
-                .bg(t.main)
                 .text_color(t.tx3)
                 .child(div().w(px(GRID_CHK_W)).flex_none())
                 .child(div().w(px(GRID_MARK_W)).flex_none())
@@ -1449,6 +1444,80 @@ impl ComparePage {
                 )
         });
 
+        let title = h_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(px(S4))
+            .items_center()
+            .child(mark_el(tb.status, &t, cx))
+            .child(
+                div()
+                    .id("cmp-table-name")
+                    .test_support()
+                    .flex_shrink_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(t.tx1)
+                    .tooltip(crate::shell::style::tip(tb.name.clone()))
+                    .child(bar_text(tb.name.clone(), TX_BASE, cx).min_w_0().truncate()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(t.tx3)
+                    .child(bar_text(subtitle, TX_XS, cx)),
+            );
+        let controls = h_flex()
+            .flex_none()
+            .max_w_full()
+            .gap(px(S4))
+            .items_center()
+            .when(tb.status == DiffStatus::Changed, |d| {
+                d.child(
+                    toggle::checkbox("cmp-show-same")
+                        .label(t!("schema_compare.show_same").to_string())
+                        .checked(self.show_same_items)
+                        .on_change(move |next, _, cx| {
+                            me.update(cx, |p, cx| {
+                                p.show_same_items = *next;
+                                cx.notify();
+                            });
+                        }),
+                )
+            })
+            .child({
+                let e_t = cx.entity();
+                let e_p = cx.entity();
+                let modes = seg(
+                    vec![
+                        SegItem::new(
+                            "cmp-view-tinted",
+                            t!("schema_compare.view_tinted").into_owned(),
+                            !self.plain_mode,
+                            Rc::new(move |_, _, cx| {
+                                e_t.update(cx, |p, cx| p.set_plain_mode(false, cx));
+                            }),
+                        ),
+                        SegItem::new(
+                            "cmp-view-plain",
+                            t!("schema_compare.view_plain").into_owned(),
+                            self.plain_mode,
+                            Rc::new(move |_, _, cx| {
+                                e_p.update(cx, |p, cx| p.set_plain_mode(true, cx));
+                            }),
+                        ),
+                    ],
+                    cx,
+                );
+                div().id("cmp-view").min_w_0().test_support().child(modes)
+            });
+        // One line where both fit; a narrow page gives the name a line of its own.
+        let head = if stacked {
+            v_flex().py(px(S3)).gap(px(S3))
+        } else {
+            h_flex().h(px(H_TAB)).gap(px(S4)).items_center()
+        };
+
         v_flex()
             .id("cmp-detail")
             .flex_1()
@@ -1457,74 +1526,14 @@ impl ComparePage {
             .h_full()
             .test_support()
             .child(
-                h_flex()
-                    .id("cmp-table-head")
+                head.id("cmp-table-head")
                     .flex_none()
-                    .h(px(H_TAB))
                     .px(px(S5))
-                    .gap(px(S4))
-                    .items_center()
                     .border_b_1()
                     .border_color(t.ln)
                     .test_support()
-                    .child(mark_el(tb.status, &t, cx))
-                    .child(
-                        div()
-                            .id("cmp-table-name")
-                            .flex_shrink_1()
-                            .min_w(px(64.))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(t.tx1)
-                            .tooltip(crate::shell::style::tip(tb.name.clone()))
-                            .child(bar_text(tb.name.clone(), TX_BASE, cx).min_w_0().truncate()),
-                    )
-                    .when(!stacked, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .text_color(t.tx3)
-                                .child(bar_text(subtitle, TX_XS, cx)),
-                        )
-                    })
-                    .child(div().flex_1().min_w(px(S2)))
-                    .when(tb.status == DiffStatus::Changed, |d| {
-                        d.child(
-                            toggle::checkbox("cmp-show-same")
-                                .label(t!("schema_compare.show_same").to_string())
-                                .checked(self.show_same_items)
-                                .on_change(move |next, _, cx| {
-                                    me.update(cx, |p, cx| {
-                                        p.show_same_items = *next;
-                                        cx.notify();
-                                    });
-                                }),
-                        )
-                    })
-                    .child({
-                        let e_t = cx.entity();
-                        let e_p = cx.entity();
-                        seg(
-                            vec![
-                                SegItem::new(
-                                    "cmp-view-tinted",
-                                    t!("schema_compare.view_tinted").into_owned(),
-                                    !self.plain_mode,
-                                    Rc::new(move |_, _, cx| {
-                                        e_t.update(cx, |p, cx| p.set_plain_mode(false, cx));
-                                    }),
-                                ),
-                                SegItem::new(
-                                    "cmp-view-plain",
-                                    t!("schema_compare.view_plain").into_owned(),
-                                    self.plain_mode,
-                                    Rc::new(move |_, _, cx| {
-                                        e_p.update(cx, |p, cx| p.set_plain_mode(true, cx));
-                                    }),
-                                ),
-                            ],
-                            cx,
-                        )
-                    }),
+                    .child(title.when(stacked, |d| d.flex_none()))
+                    .child(controls),
             )
             .children(col_head)
             .child(
@@ -1589,7 +1598,6 @@ impl ComparePage {
             .w_full()
             .border_t_1()
             .border_color(t.ln)
-            .bg(t.main)
             .overflow_y_scroll()
             .track_scroll(&self.sql_scroll)
             .p(px(S5))
@@ -1675,7 +1683,6 @@ impl ComparePage {
             .items_center()
             .border_t_1()
             .border_color(t.ln)
-            .bg(t.main)
             .test_support()
             .child(summary_el)
             .child(
