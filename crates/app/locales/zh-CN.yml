@@ -1974,6 +1974,7 @@ schema_compare:
   warn_drop_fk: 会删除这个外键
   warn_drop_check: 会删除这个检查约束
   warn_narrow_type: 长度变短：超出的数据会被截断，或执行失败
+  warn_change_type_family: 类型不同：现有数据可能无法转换
   warn_not_null: 改为 NOT NULL：现有数据如果有 NULL 会失败
   warn_unique_idx: 唯一索引：现有数据如果重复会失败
   warn_required_no_default: 必填字段没有默认值：表已有数据时会失败
@@ -1988,11 +1989,25 @@ schema_compare:
   footer_risky: "，%{n} 条有风险"
   cross_engine: "不同数据库引擎（%{source} → %{target}）：仅显示差异，不生成同步 SQL。"
   cross_engine_non_sql: 仅 SQL 数据库支持生成同步 SQL。
+  unsup_incomplete_detail: 此表详情未完整读取，无法安全生成同步 SQL。
+  unsup_pk_in_indexes: 主键变更请在“索引”区块处理。
+  unsup_generated_col: 生成列／计算列无法自动同步。
+  unsup_comment_kept: 来源无注释时会保留目标原有注释。
   unsup_sqlite_alter: SQLite 无法直接修改此字段定义，需要重建表。
   unsup_sqlite_add_pk: SQLite 无法用 ALTER TABLE 添加主键或自增字段。
+  unsup_sqlite_add_required: SQLite 无法添加没有默认值的 NOT NULL 字段。
+  unsup_sqlite_add_expr_default: SQLite 无法添加带非常量默认表达式的字段。
+  unsup_sqlite_drop_pk: SQLite 无法用 ALTER TABLE 删除主键字段。
+  unsup_sqlite_drop_indexed: SQLite 无法直接删除属于索引或 UNIQUE 约束的字段。
   unsup_sqlite_autoindex: SQLite 无法直接添加或删除主键／UNIQUE 约束索引，需要重建表。
   unsup_sqlite_fk: SQLite 无法直接添加、删除或修改外键，需要重建表。
   unsup_sqlite_check: SQLite 无法直接添加、删除或修改检查约束，需要重建表。
+  unsup_unique_constraint_idx: 无法判断此唯一索引是否属于 UNIQUE 约束，请手动处理。
+  unsup_expr_index: 表达式索引无法自动同步。
+  unsup_partial_index: 部分／筛选索引无法自动同步。
+  unsup_idx_kind: "不支持自动同步索引类型“%{kind}”。"
+  note_omitted_generated: "建表时会略过生成列“%{name}”"
+  note_omitted_index: "建表时会略过索引“%{name}”（%{reason}）"
   truncated_src: 来源读取被截断：目标多出的表无法确认，不会生成删除 SQL。
   truncated_tgt: 目标读取被截断：目标缺少的表无法确认，不会生成创建 SQL。
   table_truncated: 此表的部分结构超出读取上限，已跳过索引、外键和检查约束比对。

@@ -228,8 +228,11 @@ pub(crate) async fn read_side(
                     td.detail_loaded = true;
                     td.fks_loaded = true;
                 }
-                Err(e) if e.kind == ErrorKind::Internal => {
-                    // Driver does not implement `structure()`.
+                Err(e)
+                    if e.kind == ErrorKind::Internal
+                        && e.message.to_ascii_lowercase().contains("not supported") =>
+                {
+                    // Only treat explicit "not supported" as driver-wide lack of `structure()`.
                     unsup.store(true, Ordering::Relaxed);
                     if let Some(fks) = fk_fallback {
                         td.foreign_keys = fks;
@@ -265,6 +268,11 @@ pub(crate) async fn read_side(
     let tables: Vec<TableDef> = indexed.into_iter().map(|(_, t)| t).collect();
 
     let no_struct = struct_unsupported.load(Ordering::Relaxed);
+    let dialect = locus_core::connection::engine::spec(s.conn.kind).copy_dialect;
+    let is_mariadb = s
+        .version
+        .as_deref()
+        .is_some_and(|v| v.to_ascii_lowercase().contains("mariadb"));
     let caps = if no_struct {
         SchemaCaps {
             defaults: false,
@@ -272,9 +280,13 @@ pub(crate) async fn read_side(
             indexes: false,
             foreign_keys: fk_map.is_some(),
             checks: false,
+            comments: false,
         }
     } else {
-        SchemaCaps::default()
+        SchemaCaps {
+            comments: dialect != locus_core::util::copyfmt::Dialect::Sqlite,
+            ..SchemaCaps::default()
+        }
     };
     let note = no_struct.then(|| t!("schema_compare.no_detail_support").into_owned());
 
@@ -283,6 +295,8 @@ pub(crate) async fn read_side(
             schema: s.schema.clone(),
             tables,
             caps,
+            dialect: Some(dialect),
+            is_mariadb,
             truncated: sc.truncated,
             fk_error,
             note,

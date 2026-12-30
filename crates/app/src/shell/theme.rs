@@ -21,8 +21,8 @@ fn ink(c: Hsla) -> Hsla {
     hsla(c.h, (c.s + 0.1).min(1.0), c.l * 0.6, 1.0)
 }
 
-const TAB_COLORS: [u32; 8] = [
-    0xb7aea1, 0x8fa7b3, 0xa79bbd, 0xa8a090, 0xbfa27a, 0x9fb58f, 0xc19585, 0x9aa3ad,
+const TAB_COLORS: [u32; 9] = [
+    0xb7aea1, 0x8fa7b3, 0xa79bbd, 0xa8a090, 0xbfa27a, 0x9fb58f, 0xc19585, 0x9aa3ad, 0x8fa7b3,
 ];
 const DB_COLORS: [u32; 7] = [
     0xb98a62, 0xc79a5b, 0x7d96b4, 0xc46b5a, 0xa68fb0, 0x86a8a4, 0xbf7a7a,
@@ -158,6 +158,7 @@ pub enum TabKind {
     Script,
     Analysis,
     Settings,
+    Compare,
 }
 
 impl TabKind {
@@ -177,6 +178,7 @@ impl TabKind {
             TabKind::Script => "app/script.svg",
             TabKind::Analysis => "app/analysis.svg",
             TabKind::Settings => "app/gear.svg",
+            TabKind::Compare => "app/arrow-left-right.svg",
         }
     }
 }

@@ -11,6 +11,7 @@
 //! it matches `source`. Unread or truncated tables/sections are marked clearly
 //! and are never reported as missing.
 
+use crate::util::copyfmt::{Dialect, is_numeric_type};
 use db_core::ColumnInfo;
 use db_core::structure::{StructCheck, StructColumn, StructForeignKey, StructIndex, bare_check};
 use rust_i18n::t;
@@ -24,6 +25,7 @@ pub struct SchemaCaps {
     pub indexes: bool,
     pub foreign_keys: bool,
     pub checks: bool,
+    pub comments: bool,
 }
 
 impl Default for SchemaCaps {
@@ -34,6 +36,7 @@ impl Default for SchemaCaps {
             indexes: true,
             foreign_keys: true,
             checks: true,
+            comments: true,
         }
     }
 }
@@ -92,6 +95,10 @@ pub struct SchemaSnapshot {
     pub schema: String,
     pub tables: Vec<TableDef>,
     pub caps: SchemaCaps,
+    /// Engine dialect hint (used for MySQL 8 vs MariaDB default normalization).
+    pub dialect: Option<Dialect>,
+    /// True when the MySQL-family server is MariaDB (string defaults already quoted).
+    pub is_mariadb: bool,
     /// True when the bulk table/column read was cut short.
     pub truncated: bool,
     /// Warning note when `Catalog::foreign_keys` failed at the schema level.
@@ -131,6 +138,7 @@ pub enum RiskKind {
     DropForeignKey,
     DropCheck,
     NarrowType,
+    ChangeTypeFamily,
     NotNull,
     UniqueIndex,
     RequiredNoDefault,
@@ -145,6 +153,7 @@ impl RiskKind {
             RiskKind::DropForeignKey => "schema_compare.warn_drop_fk",
             RiskKind::DropCheck => "schema_compare.warn_drop_check",
             RiskKind::NarrowType => "schema_compare.warn_narrow_type",
+            RiskKind::ChangeTypeFamily => "schema_compare.warn_change_type_family",
             RiskKind::NotNull => "schema_compare.warn_not_null",
             RiskKind::UniqueIndex => "schema_compare.warn_unique_idx",
             RiskKind::RequiredNoDefault => "schema_compare.warn_required_no_default",
@@ -165,6 +174,9 @@ pub enum ItemData {
         pk_diff: bool,
         default_diff: bool,
         auto_diff: bool,
+        comment_diff: bool,
+        on_update_diff: bool,
+        generated_diff: bool,
     },
     Index {
         source: Option<StructIndex>,
@@ -172,6 +184,7 @@ pub enum ItemData {
         unique_diff: bool,
         cols_diff: bool,
         primary_diff: bool,
+        kind_diff: bool,
     },
     ForeignKey {
         source: Option<StructForeignKey>,
@@ -245,6 +258,10 @@ impl TableCompare {
 pub struct SchemaCompare {
     pub source_schema: String,
     pub target_schema: String,
+    pub source_is_mariadb: bool,
+    pub target_is_mariadb: bool,
+    /// True when both sides loaded indexes (so PK changes are carried by PRIMARY index).
+    pub indexes_compared: bool,
     pub tables: Vec<TableCompare>,
     pub warnings: Vec<String>,
     pub source_truncated: bool,
@@ -414,7 +431,13 @@ pub fn format_index(i: &StructIndex) -> String {
     } else {
         ""
     };
-    format!("{prefix}({})", i.columns.join(", "))
+    let kind = norm_idx_kind(&i.kind);
+    let suffix = if kind != "btree" {
+        format!(" [{}]", i.kind.trim())
+    } else {
+        String::new()
+    };
+    format!("{prefix}({}){suffix}", i.columns.join(", "))
 }
 
 pub fn format_fk(f: &StructForeignKey) -> String {
@@ -581,13 +604,12 @@ pub fn is_auto_generated_name(name: &str) -> bool {
 
 #[derive(PartialEq, Eq)]
 enum Dim {
-    Nums(Vec<u64>),
+    Nums(Vec<i64>),
     Max,
 }
 
 fn parse_type_dim(ty: &str) -> (String, Option<Dim>) {
     let norm = norm_type(ty);
-    // Strip trailing `unsigned` / `zerofill` / `char` qualifiers inside comparison carefully.
     let base_raw = norm
         .split_once('(')
         .map_or(norm.as_str(), |(b, _)| b.trim());
@@ -618,7 +640,7 @@ fn parse_type_dim(ty: &str) -> (String, Option<Dim>) {
         .map_or(inner, str::trim);
     let mut nums = Vec::new();
     for part in inner.split(',') {
-        let Ok(n) = part.trim().parse::<u64>() else {
+        let Ok(n) = part.trim().parse::<i64>() else {
             return (base, None);
         };
         nums.push(n);
@@ -668,46 +690,148 @@ fn blob_rank(base: &str) -> Option<u8> {
     }
 }
 
-/// True when changing target column type `from` to source column type `to`
-/// may truncate data or fail conversion.
-pub fn is_narrowing_type(from: &str, to: &str) -> bool {
+/// Risk of changing target column type `from` to source column type `to`:
+/// `NarrowType` when the same family shrinks, `ChangeTypeFamily` when crossing
+/// type families (e.g. `INTEGER` -> `REAL`, `VARCHAR` -> `INT`).
+pub fn type_change_risk(from: &str, to: &str) -> Option<RiskKind> {
     if norm_type(from) == norm_type(to) {
-        return false;
+        return None;
     }
     let (b1, d1) = parse_type_dim(from);
     let (b2, d2) = parse_type_dim(to);
     if b1 == b2 {
-        return match (d1, d2) {
+        let narrowed = match (d1, d2) {
             (_, Some(Dim::Max)) => false,
             (Some(Dim::Max), Some(Dim::Nums(_))) => true,
             (Some(Dim::Nums(a)), Some(Dim::Nums(b))) => match (a.as_slice(), b.as_slice()) {
                 ([n1], [n2]) => n2 < n1,
-                ([p1, s1], [p2, s2]) => p2 < p1 || s2 < s1 || p2 - s2 < p1 - s1,
+                ([p1, s1], [p2, s2]) => {
+                    // Use signed arithmetic so Oracle NUMBER(5,10) and negative scales never underflow.
+                    p2 < p1 || s2 < s1 || p2.saturating_sub(*s2) < p1.saturating_sub(*s1)
+                }
                 _ => true,
             },
             (None, Some(_)) | (Some(_), None) => true,
             (None, None) => false,
         };
+        return narrowed.then_some(RiskKind::NarrowType);
     }
     if let (Some(r1), Some(r2)) = (int_rank(&b1), int_rank(&b2)) {
-        return r2 < r1;
+        return (r2 < r1).then_some(RiskKind::NarrowType);
     }
     if let (Some(r1), Some(r2)) = (float_rank(&b1), float_rank(&b2)) {
-        return r2 < r1;
+        return (r2 < r1).then_some(RiskKind::NarrowType);
     }
     if let (Some(r1), Some(r2)) = (text_rank(&b1), text_rank(&b2)) {
-        return r2 < r1;
+        return (r2 < r1).then_some(RiskKind::NarrowType);
     }
     if let (Some(r1), Some(r2)) = (blob_rank(&b1), blob_rank(&b2)) {
-        return r2 < r1;
+        return (r2 < r1).then_some(RiskKind::NarrowType);
     }
     // varchar/char/nvarchar -> unbounded text is widening; reverse is narrowing.
     if matches!(b1.as_str(), "varchar" | "char" | "nvarchar" | "nchar") && text_rank(&b2).is_some()
     {
-        return false;
+        return None;
     }
-    // Different type families: could lose precision or fail conversion.
-    true
+    if matches!(b2.as_str(), "varchar" | "char" | "nvarchar" | "nchar") && text_rank(&b1).is_some()
+    {
+        return Some(RiskKind::NarrowType);
+    }
+    Some(RiskKind::ChangeTypeFamily)
+}
+
+/// True when changing target column type `from` to source column type `to`
+/// may truncate data or fail conversion.
+pub fn is_narrowing_type(from: &str, to: &str) -> bool {
+    type_change_risk(from, to).is_some()
+}
+
+/// True when a column default is a PostgreSQL sequence `nextval(...)` expression.
+pub fn is_pg_nextval(def: Option<&str>) -> bool {
+    def.is_some_and(|d| d.to_ascii_lowercase().contains("nextval("))
+}
+
+fn norm_idx_kind(kind: &str) -> String {
+    let k = kind.trim().to_ascii_lowercase();
+    let k = k.split_whitespace().collect::<Vec<_>>().join(" ");
+    match k.as_str() {
+        "" | "btree" | "normal" => "btree".to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn norm_on_update(extra: Option<&str>) -> Option<String> {
+    let e = extra?.trim();
+    let lower = e.to_ascii_lowercase();
+    let idx = lower.find("on update ")?;
+    let rest = e[idx + "on update ".len()..].trim_start();
+    if rest.is_empty() {
+        return None;
+    }
+    let mut end = 0usize;
+    let mut depth = 0usize;
+    for (i, ch) in rest.char_indices() {
+        match ch {
+            '(' => {
+                depth += 1;
+                end = i + 1;
+            }
+            ')' => {
+                depth = depth.saturating_sub(1);
+                end = i + 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            c if depth == 0 && c.is_ascii_whitespace() => break,
+            c => end = i + c.len_utf8(),
+        }
+    }
+    let expr = rest[..end].trim();
+    (!expr.is_empty()).then(|| norm_expr(expr))
+}
+
+fn norm_is_generated(extra: Option<&str>) -> bool {
+    let Some(e) = extra else {
+        return false;
+    };
+    let lower = e.to_ascii_lowercase();
+    let stripped = lower.replace("default_generated", "");
+    stripped.contains("generated") || e.trim_start().to_ascii_uppercase().starts_with("AS ")
+}
+
+fn norm_col_default_for_side(
+    c: &StructColumn,
+    dialect: Option<Dialect>,
+    is_mariadb: bool,
+) -> Option<String> {
+    let raw = c
+        .default
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    if dialect == Some(Dialect::Mysql) && !is_mariadb {
+        let lower = raw.to_ascii_lowercase();
+        let is_quoted = raw.starts_with('\'') && raw.ends_with('\'') && raw.len() >= 2;
+        let is_temporal = lower.starts_with("current_timestamp")
+            || lower.starts_with("localtime")
+            || lower.starts_with("localtimestamp")
+            || lower == "current_date"
+            || lower == "current_time";
+        let is_default_gen = c.extra.as_deref().is_some_and(|e| {
+            e.split_whitespace()
+                .any(|tok| tok.eq_ignore_ascii_case("DEFAULT_GENERATED"))
+        });
+        let is_num = is_numeric_type(&c.type_name)
+            && raw
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'+' | b'-' | b'e' | b'E'));
+        if lower != "null" && !is_quoted && !is_temporal && !is_default_gen && !is_num {
+            let quoted = format!("'{}'", raw.replace('\'', "''"));
+            return norm_default(Some(&quoted), c.nullable);
+        }
+    }
+    norm_default(Some(raw), c.nullable)
 }
 
 fn by_name<T>(items: impl IntoIterator<Item = (String, T)>) -> BTreeMap<String, (String, T)> {
@@ -730,12 +854,21 @@ fn fk_ref_key(fk: &StructForeignKey, side_schema: &str) -> String {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "comparison flags are explicit per capability"
+)]
 fn compare_columns(
     table: &str,
     src_cols: &[StructColumn],
     tgt_cols: &[StructColumn],
+    src_dialect: Option<Dialect>,
+    tgt_dialect: Option<Dialect>,
+    src_is_mariadb: bool,
+    tgt_is_mariadb: bool,
     cmp_defaults: bool,
     cmp_auto: bool,
+    cmp_comments: bool,
 ) -> Vec<DiffItem> {
     let src_map = by_name(src_cols.iter().map(|c| (c.name.clone(), c)));
     let tgt_map = by_name(tgt_cols.iter().map(|c| (c.name.clone(), c)));
@@ -760,6 +893,9 @@ fn compare_columns(
                         pk_diff: false,
                         default_diff: false,
                         auto_diff: false,
+                        comment_diff: false,
+                        on_update_diff: false,
+                        generated_diff: false,
                     },
                     risk,
                     uncertain: false,
@@ -769,15 +905,43 @@ fn compare_columns(
                 let type_diff = norm_type(&s.type_name) != norm_type(&tg.type_name);
                 let null_diff = s.nullable != tg.nullable;
                 let pk_diff = s.primary_key != tg.primary_key;
-                let default_diff = cmp_defaults
-                    && norm_default(s.default.as_deref(), s.nullable)
-                        != norm_default(tg.default.as_deref(), tg.nullable);
                 let auto_diff = cmp_auto && s.auto_increment != tg.auto_increment;
-                let differs = type_diff || null_diff || pk_diff || default_diff || auto_diff;
+                // Do not report differing PG sequence names on serial columns.
+                let pg_serial_pair = s.auto_increment
+                    && tg.auto_increment
+                    && (is_pg_nextval(s.default.as_deref())
+                        || is_pg_nextval(tg.default.as_deref()));
+                let default_diff = cmp_defaults
+                    && !pg_serial_pair
+                    && norm_col_default_for_side(s, src_dialect, src_is_mariadb)
+                        != norm_col_default_for_side(tg, tgt_dialect, tgt_is_mariadb);
+                let comment_diff = cmp_comments
+                    && s.comment
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|x| !x.is_empty())
+                        != tg
+                            .comment
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|x| !x.is_empty());
+                let on_update_diff = cmp_defaults
+                    && norm_on_update(s.extra.as_deref()) != norm_on_update(tg.extra.as_deref());
+                let generated_diff = cmp_defaults
+                    && norm_is_generated(s.extra.as_deref())
+                        != norm_is_generated(tg.extra.as_deref());
+                let differs = type_diff
+                    || null_diff
+                    || pk_diff
+                    || default_diff
+                    || auto_diff
+                    || comment_diff
+                    || on_update_diff
+                    || generated_diff;
                 let risk = if null_diff && tg.nullable && !s.nullable {
                     Some(RiskKind::NotNull)
-                } else if type_diff && is_narrowing_type(&tg.type_name, &s.type_name) {
-                    Some(RiskKind::NarrowType)
+                } else if type_diff {
+                    type_change_risk(&tg.type_name, &s.type_name)
                 } else {
                     None
                 };
@@ -798,6 +962,9 @@ fn compare_columns(
                         pk_diff,
                         default_diff,
                         auto_diff,
+                        comment_diff,
+                        on_update_diff,
+                        generated_diff,
                     },
                     risk,
                     uncertain: false,
@@ -821,6 +988,9 @@ fn compare_columns(
                     pk_diff: false,
                     default_diff: false,
                     auto_diff: false,
+                    comment_diff: false,
+                    on_update_diff: false,
+                    generated_diff: false,
                 },
                 risk: Some(RiskKind::DropColumn),
                 uncertain: false,
@@ -862,14 +1032,19 @@ fn pair_indexes(table: &str, src_idx: &[StructIndex], tgt_idx: &[StructIndex]) -
         }
     }
 
-    // 3. Remaining non-primary: identical content `(unique, columns)`.
+    // 3. Remaining non-primary: identical content `(unique, columns, kind)`.
     for (si, s) in src_idx.iter().enumerate() {
         if s_used[si] || s.primary {
             continue;
         }
         let sc = cols_key(&s.columns);
+        let sk = norm_idx_kind(&s.kind);
         if let Some(ti) = tgt_idx.iter().enumerate().position(|(ti, t)| {
-            !t_used[ti] && !t.primary && t.unique == s.unique && cols_key(&t.columns) == sc
+            !t_used[ti]
+                && !t.primary
+                && t.unique == s.unique
+                && cols_key(&t.columns) == sc
+                && norm_idx_kind(&t.kind) == sk
         }) {
             s_used[si] = true;
             t_used[ti] = true;
@@ -927,6 +1102,7 @@ fn pair_indexes(table: &str, src_idx: &[StructIndex], tgt_idx: &[StructIndex]) -
                         unique_diff: false,
                         cols_diff: false,
                         primary_diff: false,
+                        kind_diff: false,
                     },
                     risk: (s.unique && !s.primary).then_some(RiskKind::UniqueIndex),
                     uncertain: false,
@@ -942,6 +1118,7 @@ fn pair_indexes(table: &str, src_idx: &[StructIndex], tgt_idx: &[StructIndex]) -
                         unique_diff: false,
                         cols_diff: false,
                         primary_diff: false,
+                        kind_diff: false,
                     },
                     risk: Some(RiskKind::DropIndex),
                     uncertain: false,
@@ -950,7 +1127,8 @@ fn pair_indexes(table: &str, src_idx: &[StructIndex], tgt_idx: &[StructIndex]) -
                     let unique_diff = s.unique != tg.unique;
                     let cols_diff = cols_key(&s.columns) != cols_key(&tg.columns);
                     let primary_diff = s.primary != tg.primary;
-                    let differs = unique_diff || cols_diff || primary_diff;
+                    let kind_diff = norm_idx_kind(&s.kind) != norm_idx_kind(&tg.kind);
+                    let differs = unique_diff || cols_diff || primary_diff || kind_diff;
                     let risk = (unique_diff && s.unique && !tg.unique && !s.primary)
                         .then_some(RiskKind::UniqueIndex);
                     DiffItem {
@@ -968,6 +1146,7 @@ fn pair_indexes(table: &str, src_idx: &[StructIndex], tgt_idx: &[StructIndex]) -
                             unique_diff,
                             cols_diff,
                             primary_diff,
+                            kind_diff,
                         },
                         risk,
                         uncertain: false,
@@ -1246,14 +1425,19 @@ fn dedup_keys(items: &mut [DiffItem]) {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "explicit per-side metadata")]
 fn compare_table_pair(
     source_schema: &str,
     target_schema: &str,
+    src_dialect: Option<Dialect>,
+    tgt_dialect: Option<Dialect>,
+    src_is_mariadb: bool,
+    tgt_is_mariadb: bool,
     src_caps: SchemaCaps,
     tgt_caps: SchemaCaps,
     src: &TableDef,
     tgt: &TableDef,
-) -> TableCompare {
+) -> (TableCompare, bool) {
     let mut warnings = Vec::new();
     let mut skipped_sections = Vec::new();
     if let Some(err) = &src.detail_error {
@@ -1269,6 +1453,7 @@ fn compare_table_pair(
     let both_detail = src.detail_loaded && tgt.detail_loaded;
     let cmp_defaults = both_detail && src_caps.defaults && tgt_caps.defaults;
     let cmp_auto = both_detail && src_caps.auto_increment && tgt_caps.auto_increment;
+    let cmp_comments = both_detail && src_caps.comments && tgt_caps.comments;
     let cmp_indexes = both_detail
         && src_caps.indexes
         && tgt_caps.indexes
@@ -1300,8 +1485,13 @@ fn compare_table_pair(
         &src.name,
         &src.columns,
         &tgt.columns,
+        src_dialect,
+        tgt_dialect,
+        src_is_mariadb,
+        tgt_is_mariadb,
         cmp_defaults,
         cmp_auto,
+        cmp_comments,
     );
     if cmp_indexes {
         items.extend(pair_indexes(&src.name, &src.indexes, &tgt.indexes));
@@ -1320,33 +1510,37 @@ fn compare_table_pair(
     }
 
     let has_diff = items.iter().any(DiffItem::is_diff);
-    let uncertain = src.detail_error.is_some()
+    let uncertain = !both_detail
+        || src.detail_error.is_some()
         || tgt.detail_error.is_some()
         || src.detail_truncated
         || tgt.detail_truncated;
     if uncertain && has_diff {
         for it in &mut items {
-            if it.is_diff() && it.section != ItemSection::Column {
+            if it.is_diff() {
                 it.uncertain = true;
             }
         }
     }
 
-    TableCompare {
-        name: src.name.clone(),
-        status: if has_diff {
-            DiffStatus::Changed
-        } else {
-            DiffStatus::Same
+    (
+        TableCompare {
+            name: src.name.clone(),
+            status: if has_diff {
+                DiffStatus::Changed
+            } else {
+                DiffStatus::Same
+            },
+            source: Some(src.clone()),
+            target: Some(tgt.clone()),
+            items,
+            risk: None,
+            uncertain,
+            warnings,
+            skipped_sections,
         },
-        source: Some(src.clone()),
-        target: Some(tgt.clone()),
-        items,
-        risk: None,
-        uncertain,
-        warnings,
-        skipped_sections,
-    }
+        cmp_indexes,
+    )
 }
 
 fn single_side_items(table: &TableDef, status: DiffStatus, uncertain: bool) -> Vec<DiffItem> {
@@ -1365,6 +1559,9 @@ fn single_side_items(table: &TableDef, status: DiffStatus, uncertain: bool) -> V
                 pk_diff: false,
                 default_diff: false,
                 auto_diff: false,
+                comment_diff: false,
+                on_update_diff: false,
+                generated_diff: false,
             },
             risk: None,
             uncertain,
@@ -1382,6 +1579,7 @@ fn single_side_items(table: &TableDef, status: DiffStatus, uncertain: bool) -> V
                 unique_diff: false,
                 cols_diff: false,
                 primary_diff: false,
+                kind_diff: false,
             },
             risk: None,
             uncertain,
@@ -1453,14 +1651,18 @@ pub fn compare_schemas(source: &SchemaSnapshot, target: &SchemaSnapshot) -> Sche
     keys.dedup();
 
     let mut tables = Vec::with_capacity(keys.len());
+    let mut any_indexes_compared = false;
     for key in keys {
         match (sa.get(&key), tb.get(&key)) {
             (Some((_, s)), None) => {
-                // If target was truncated, this table might actually exist on target.
-                let uncertain = target.truncated || s.detail_error.is_some();
+                // If target was truncated or source details were not loaded, cannot create safely.
+                let uncertain = target.truncated || !s.detail_loaded || s.detail_error.is_some();
                 let mut tw = Vec::new();
                 if target.truncated {
                     tw.push(t!("schema_compare.truncated_tgt").into_owned());
+                }
+                if !s.detail_loaded && s.detail_error.is_none() {
+                    tw.push(t!("schema_compare.unsup_incomplete_detail").into_owned());
                 }
                 if let Some(err) = &s.detail_error {
                     tw.push(t!("schema_compare.table_unread_src", msg = err).into_owned());
@@ -1478,11 +1680,17 @@ pub fn compare_schemas(source: &SchemaSnapshot, target: &SchemaSnapshot) -> Sche
                 });
             }
             (None, Some((_, tg))) => {
-                // If source was truncated, this table might actually exist on source.
-                let uncertain = source.truncated;
+                // If source was truncated or target details were not loaded, cannot drop safely.
+                let uncertain = source.truncated || !tg.detail_loaded || tg.detail_error.is_some();
                 let mut tw = Vec::new();
                 if source.truncated {
                     tw.push(t!("schema_compare.truncated_src").into_owned());
+                }
+                if !tg.detail_loaded && tg.detail_error.is_none() {
+                    tw.push(t!("schema_compare.unsup_incomplete_detail").into_owned());
+                }
+                if let Some(err) = &tg.detail_error {
+                    tw.push(t!("schema_compare.table_unread_tgt", msg = err).into_owned());
                 }
                 tables.push(TableCompare {
                     name: tg.name.clone(),
@@ -1497,14 +1705,22 @@ pub fn compare_schemas(source: &SchemaSnapshot, target: &SchemaSnapshot) -> Sche
                 });
             }
             (Some((_, s)), Some((_, tg))) => {
-                tables.push(compare_table_pair(
+                let (tc, idx_cmp) = compare_table_pair(
                     &source.schema,
                     &target.schema,
+                    source.dialect,
+                    target.dialect,
+                    source.is_mariadb,
+                    target.is_mariadb,
                     source.caps,
                     target.caps,
                     s,
                     tg,
-                ));
+                );
+                if idx_cmp {
+                    any_indexes_compared = true;
+                }
+                tables.push(tc);
             }
             (None, None) => unreachable!(),
         }
@@ -1513,6 +1729,9 @@ pub fn compare_schemas(source: &SchemaSnapshot, target: &SchemaSnapshot) -> Sche
     SchemaCompare {
         source_schema: source.schema.clone(),
         target_schema: target.schema.clone(),
+        source_is_mariadb: source.is_mariadb,
+        target_is_mariadb: target.is_mariadb,
+        indexes_compared: any_indexes_compared,
         tables,
         warnings,
         source_truncated: source.truncated,
@@ -1801,5 +2020,99 @@ mod tests {
         assert!(text.contains("+ coupons"));
         assert!(text.contains("~ orders"));
         assert!(text.contains("- old_orders"));
+    }
+
+    #[test]
+    fn bug_12_narrowing_type_handles_scale_gt_precision_without_panic() {
+        assert!(!is_narrowing_type("NUMBER(5,10)", "NUMBER(6,10)"));
+        assert!(is_narrowing_type("NUMBER(6,10)", "NUMBER(5,10)"));
+        assert!(!is_narrowing_type("NUMBER(10,-2)", "NUMBER(12,-2)"));
+    }
+
+    #[test]
+    fn bug_7_index_kind_differences_are_detected() {
+        let mut s = tbl("docs", vec![pk("id", "int"), col("body", "text")]);
+        s.indexes = vec![StructIndex {
+            name: "ix_body".into(),
+            columns: vec!["body".into()],
+            unique: false,
+            primary: false,
+            kind: "FULLTEXT".into(),
+        }];
+        let mut t = tbl("docs", vec![pk("id", "int"), col("body", "text")]);
+        t.indexes = vec![StructIndex {
+            name: "ix_body".into(),
+            columns: vec!["body".into()],
+            unique: false,
+            primary: false,
+            kind: "BTREE".into(),
+        }];
+        let res = compare_schemas(&snap("s", vec![s]), &snap("t", vec![t]));
+        let tb = res.table("docs").unwrap();
+        assert_eq!(tb.status, DiffStatus::Changed);
+    }
+
+    #[test]
+    fn bug_5_pg_serial_nextval_sequence_names_do_not_diff() {
+        let mut s_id = pk("id", "integer");
+        s_id.auto_increment = true;
+        s_id.default = Some("nextval('src_orders_id_seq'::regclass)".into());
+        let mut t_id = pk("id", "integer");
+        t_id.auto_increment = true;
+        t_id.default = Some("nextval('tgt_orders_id_seq'::regclass)".into());
+        let res = compare_schemas(
+            &snap("src", vec![tbl("orders", vec![s_id])]),
+            &snap("tgt", vec![tbl("orders", vec![t_id])]),
+        );
+        assert_eq!(res.diff_table_count(), 0);
+    }
+
+    #[test]
+    fn bug_14_column_comments_are_compared() {
+        let mut s_c = col("note", "text");
+        s_c.comment = Some("new note".into());
+        let mut t_c = col("note", "text");
+        t_c.comment = Some("old note".into());
+        let res = compare_schemas(
+            &snap("s", vec![tbl("t", vec![s_c])]),
+            &snap("t", vec![tbl("t", vec![t_c])]),
+        );
+        assert_eq!(res.table("t").unwrap().status, DiffStatus::Changed);
+    }
+
+    #[test]
+    fn bug_3_mysql_vs_mariadb_defaults_compare_equal() {
+        let mut s_c = col("status", "varchar(20)");
+        s_c.default = Some("pending".into());
+        let mut t_c = col("status", "varchar(20)");
+        t_c.default = Some("'pending'".into());
+        let mut src = snap("s", vec![tbl("t", vec![s_c])]);
+        src.dialect = Some(Dialect::Mysql);
+        src.is_mariadb = false;
+        let mut tgt = snap("t", vec![tbl("t", vec![t_c])]);
+        tgt.dialect = Some(Dialect::Mysql);
+        tgt.is_mariadb = true;
+        let res = compare_schemas(&src, &tgt);
+        assert_eq!(
+            res.diff_table_count(),
+            0,
+            "MySQL unquoted 'pending' and MariaDB quoted ''pending'' should match"
+        );
+    }
+
+    #[test]
+    fn bug_16_type_family_change_uses_distinct_warning() {
+        assert_eq!(
+            type_change_risk("INTEGER", "REAL"),
+            Some(RiskKind::ChangeTypeFamily)
+        );
+        assert_eq!(
+            type_change_risk("VARCHAR(200)", "VARCHAR(50)"),
+            Some(RiskKind::NarrowType)
+        );
+        assert_ne!(
+            RiskKind::ChangeTypeFamily.warning_text(),
+            RiskKind::NarrowType.warning_text()
+        );
     }
 }

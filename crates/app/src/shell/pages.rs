@@ -390,7 +390,7 @@ impl Locus {
                 t!("git.diff_subtitle"),
             ),
             TabPage::SchemaCompare => (
-                crate::shell::theme::TabKind::Schema,
+                crate::shell::theme::TabKind::Compare,
                 t!("schema_compare.title"),
                 t!("schema_compare.title"),
             ),

@@ -666,7 +666,7 @@ fn has_mysql_default_generated(extra: Option<&str>) -> bool {
 /// `DEFAULT_GENERATED`) without their outer parentheses (`uuid()`), whereas
 /// MariaDB quotes string defaults (`'abc'`) so any unquoted value is already an
 /// expression, number, or `NULL`.
-fn seed_default(
+pub(crate) fn seed_default(
     d: Dialect,
     flavor: MysqlFlavor,
     type_name: &str,
@@ -693,7 +693,7 @@ fn seed_default(
     }
 }
 
-fn is_mysql_generated_extra(extra: Option<&str>) -> bool {
+pub(crate) fn is_mysql_generated_extra(extra: Option<&str>) -> bool {
     let Some(e) = extra else {
         return false;
     };
@@ -703,7 +703,7 @@ fn is_mysql_generated_extra(extra: Option<&str>) -> bool {
     stripped.contains("generated")
 }
 
-fn mysql_on_update_clause(extra: Option<&str>) -> Option<String> {
+pub(crate) fn mysql_on_update_clause(extra: Option<&str>) -> Option<String> {
     let e = extra?.trim();
     let lower = e.to_ascii_lowercase();
     let idx = lower.find("on update ")?;

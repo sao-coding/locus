@@ -314,3 +314,142 @@ fn restored_tab_with_both_sides_does_not_auto_connect(cx: &mut TestAppContext) {
         assert_clean(w, "compare-restored");
     });
 }
+
+#[gpui_kit::test]
+fn bug_1_changing_side_or_failed_read_clears_stale_result_and_blocks_sql(cx: &mut TestAppContext) {
+    let (h, locus_ent, page) = open_compare(cx, 1180.);
+    page.update(cx, |p, cx| {
+        p.set_side(PickerSide::Target, ("c2".into(), "shop".into()), cx);
+        let rid = p.read_id;
+        p.apply_loaded(rid, Ok(sample_loaded(DbKind::Mysql, DbKind::Mysql)), cx);
+    });
+    for _ in 0..2 {
+        frame(cx, h);
+    }
+    // Change target to another schema: old result MUST be cleared immediately.
+    page.update(cx, |p, cx| {
+        p.set_side(PickerSide::Target, ("c2".into(), "other".into()), cx);
+        assert!(
+            p.result.is_none(),
+            "stale result must be cleared on side change"
+        );
+        assert!(
+            p.sync_plan().statements.is_empty(),
+            "stale SQL must not be offered while loading"
+        );
+    });
+    let tabs_before = locus_ent.read_with(cx, |l, _| l.space().tabs.len());
+    page.update(cx, |p, cx| p.open_sql(cx));
+    assert_eq!(
+        locus_ent.read_with(cx, |l, _| l.space().tabs.len()),
+        tabs_before
+    );
+
+    // Failed read leaves no stale result.
+    page.update(cx, |p, cx| {
+        let rid = p.read_id;
+        p.apply_loaded(rid, Err("boom".into()), cx);
+        assert!(p.error.is_some());
+        assert!(p.result.is_none());
+    });
+
+    // Swap clears stale result immediately.
+    page.update(cx, |p, cx| {
+        let rid = p.read_id;
+        p.apply_loaded(rid, Ok(sample_loaded(DbKind::Mysql, DbKind::Mysql)), cx);
+        assert!(p.current_result().is_some());
+        p.swap(cx);
+        assert!(p.result.is_none());
+        assert!(p.current_result().is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn bug_19_plan_is_cached_and_500_tables_render_cleanly(cx: &mut TestAppContext) {
+    let (h, _locus_ent, page) = open_compare(cx, 1180.);
+    let mut s_tables = Vec::with_capacity(500);
+    let mut t_tables = Vec::with_capacity(500);
+    for i in 0..500 {
+        let name = format!("tbl_{i:03}");
+        s_tables.push(tbl(
+            &name,
+            vec![
+                col("id", "bigint", false, None, true),
+                col("v", "varchar(100)", true, None, false),
+            ],
+        ));
+        t_tables.push(tbl(
+            &name,
+            vec![
+                col("id", "bigint", false, None, true),
+                col(
+                    "v",
+                    if i % 2 == 0 {
+                        "varchar(50)"
+                    } else {
+                        "varchar(100)"
+                    },
+                    true,
+                    None,
+                    false,
+                ),
+            ],
+        ));
+    }
+    let loaded = LoadedCompare {
+        source_kind: DbKind::Mysql,
+        target_kind: DbKind::Mysql,
+        target_version: Some("8.4.0".into()),
+        source: SchemaSnapshot {
+            schema: "s".into(),
+            tables: s_tables,
+            ..Default::default()
+        },
+        target: SchemaSnapshot {
+            schema: "t".into(),
+            tables: t_tables,
+            ..Default::default()
+        },
+    };
+    let t0 = std::time::Instant::now();
+    page.update(cx, |p, cx| {
+        p.set_side(PickerSide::Target, ("c2".into(), "t".into()), cx);
+        let rid = p.read_id;
+        p.apply_loaded(rid, Ok(loaded), cx);
+    });
+    for _ in 0..3 {
+        frame(cx, h);
+    }
+    let render_ms = t0.elapsed().as_millis();
+    page.read_with(cx, |p, _| {
+        assert!(!p.plan_dirty, "plan should stay cached after rendering");
+        assert!(!p.cached_plan.statements.is_empty());
+    });
+    page.update(cx, |p, cx| {
+        p.toggle_item("tbl_000/col/v", cx);
+        assert!(p.plan_dirty, "toggle_item should invalidate cached plan");
+    });
+    frame(cx, h);
+    page.read_with(cx, |p, _| {
+        assert!(!p.plan_dirty, "next render refreshes cached plan");
+    });
+    println!("500-table compare load + 3 renders elapsed: {render_ms} ms");
+}
+
+#[gpui_kit::test]
+fn bug_2_closing_tab_cancels_running_read(cx: &mut TestAppContext) {
+    let (h, locus_ent, page) = open_compare(cx, 1180.);
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    page.update(cx, |p, _| {
+        p.loading = true;
+        p.cancel = Some(cancel.clone());
+    });
+    let tab_id = locus_ent.read_with(cx, |l, cx| l.active_tab(cx).read(cx).id.clone());
+    in_window(cx, h, |window, cx| {
+        locus_ent.update(cx, |l, cx| l.close_tab_now(&tab_id, window, cx));
+    });
+    assert!(
+        cancel.load(std::sync::atomic::Ordering::Relaxed),
+        "closing a compare tab must cancel its running read"
+    );
+}

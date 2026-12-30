@@ -100,10 +100,14 @@ pub(crate) struct ComparePage {
     pub(crate) cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub(crate) load_task: Option<Task<()>>,
     pub(crate) result: Option<SchemaCompare>,
+    /// The exact `(source, target)` pair `result` was read for.
+    pub(crate) result_pair: Option<((String, String), (String, String))>,
     pub(crate) source_kind: Option<DbKind>,
     pub(crate) target_kind: Option<DbKind>,
     pub(crate) target_mysql_caps: MysqlCaps,
     pub(crate) selected: HashSet<String>,
+    pub(crate) cached_plan: SyncPlan,
+    pub(crate) plan_dirty: bool,
     pub(crate) current_table: Option<String>,
     pub(crate) filter: FilterMode,
     pub(crate) search: Entity<InputState>,
@@ -112,11 +116,19 @@ pub(crate) struct ComparePage {
     pub(crate) show_sql: bool,
     pub(crate) picker: Option<PickerSide>,
     pub(crate) picker_conn: Option<String>,
-    pub(crate) rows_scroll: ScrollHandle,
+    pub(crate) rows_scroll: UniformListScrollHandle,
     pub(crate) grid_scroll: ScrollHandle,
     pub(crate) sql_scroll: ScrollHandle,
     pub(crate) focus: FocusHandle,
     _subs: Vec<Subscription>,
+}
+
+impl Drop for ComparePage {
+    fn drop(&mut self) {
+        if let Some(c) = self.cancel.take() {
+            c.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 impl EventEmitter<CompareEvent> for ComparePage {}
@@ -153,10 +165,13 @@ impl ComparePage {
             cancel: None,
             load_task: None,
             result: None,
+            result_pair: None,
             source_kind: None,
             target_kind: None,
             target_mysql_caps: MysqlCaps::default(),
             selected: HashSet::new(),
+            cached_plan: SyncPlan::default(),
+            plan_dirty: true,
             current_table: None,
             filter: FilterMode::Diff,
             search,
@@ -165,7 +180,7 @@ impl ComparePage {
             show_sql: false,
             picker: None,
             picker_conn: None,
-            rows_scroll: ScrollHandle::new(),
+            rows_scroll: UniformListScrollHandle::new(),
             grid_scroll: ScrollHandle::new(),
             sql_scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
@@ -209,6 +224,32 @@ impl ComparePage {
         }
     }
 
+    /// Returns the loaded comparison ONLY when it matches the currently picked pair
+    /// and no read is currently in flight.
+    pub fn current_result(&self) -> Option<&SchemaCompare> {
+        if self.loading {
+            return None;
+        }
+        let (src, tgt) = (self.source.as_ref()?, self.target.as_ref()?);
+        let (rs, rt) = self.result_pair.as_ref()?;
+        (rs == src && rt == tgt).then_some(self.result.as_ref()?)
+    }
+
+    fn clear_result(&mut self) {
+        self.result = None;
+        self.result_pair = None;
+        self.selected.clear();
+        self.current_table = None;
+        self.source_kind = None;
+        self.target_kind = None;
+        self.cached_plan = SyncPlan::default();
+        self.plan_dirty = false;
+    }
+
+    fn invalidate_plan(&mut self) {
+        self.plan_dirty = true;
+    }
+
     pub fn spec_json(&self) -> String {
         CompareSpec {
             source: self.source.clone(),
@@ -247,7 +288,8 @@ impl ComparePage {
         cx.emit(CompareEvent::TitleChanged(self.tab_title()));
     }
 
-    /// Cancels any active read without clearing the last shown result.
+    /// Cancels any active read. If `result_pair` does not match the current pair,
+    /// clears stale data as well.
     pub fn cancel_load(&mut self, cx: &mut Context<Self>) {
         self.read_id = self.read_id.wrapping_add(1);
         if let Some(c) = self.cancel.take() {
@@ -255,6 +297,13 @@ impl ComparePage {
         }
         self.load_task = None;
         self.loading = false;
+        let matches = match (&self.source, &self.target, &self.result_pair) {
+            (Some(s), Some(t), Some((rs, rt))) => s == rs && t == rt,
+            _ => false,
+        };
+        if !matches {
+            self.clear_result();
+        }
         cx.notify();
     }
 
@@ -274,6 +323,7 @@ impl ComparePage {
         self.error = None;
         self.progress_src = (0, 0);
         self.progress_tgt = (0, 0);
+        self.invalidate_plan();
         cx.emit(CompareEvent::Load {
             read_id,
             source: src,
@@ -283,12 +333,20 @@ impl ComparePage {
     }
 
     pub fn set_side(&mut self, side: PickerSide, val: (String, String), cx: &mut Context<Self>) {
+        let changed = match side {
+            PickerSide::Source => self.source.as_ref() != Some(&val),
+            PickerSide::Target => self.target.as_ref() != Some(&val),
+        };
         match side {
             PickerSide::Source => self.source = Some(val),
             PickerSide::Target => self.target = Some(val),
         }
         self.picker = None;
         self.picker_conn = None;
+        if changed {
+            self.clear_result();
+            self.error = None;
+        }
         self.emit_meta(cx);
         if self.source.is_some() && self.target.is_some() {
             self.refresh(cx);
@@ -303,13 +361,12 @@ impl ComparePage {
         }
         std::mem::swap(&mut self.source, &mut self.target);
         self.picker = None;
+        self.clear_result();
+        self.error = None;
         self.emit_meta(cx);
         if self.source.is_some() && self.target.is_some() {
             self.refresh(cx);
         } else {
-            self.result = None;
-            self.selected.clear();
-            self.current_table = None;
             cx.notify();
         }
     }
@@ -351,6 +408,11 @@ impl ComparePage {
         self.load_task = None;
         match res {
             Ok(data) => {
+                let Some((src, tgt)) = self.source.clone().zip(self.target.clone()) else {
+                    self.clear_result();
+                    cx.notify();
+                    return;
+                };
                 let cmp = locus_core::connection::schema_diff::compare_schemas(
                     &data.source,
                     &data.target,
@@ -360,7 +422,6 @@ impl ComparePage {
                 self.target_mysql_caps = MysqlCaps::from_version(data.target_version.as_deref());
                 let dialect = self.target_dialect();
                 self.selected = schema_sync::default_selection(dialect, &cmp);
-                // Keep the previously selected table if it still exists, else first diff table.
                 let keep = self
                     .current_table
                     .as_deref()
@@ -374,32 +435,48 @@ impl ComparePage {
                         .map(|t| t.name.clone())
                 });
                 self.result = Some(cmp);
+                self.result_pair = Some((src, tgt));
                 self.error = None;
+                self.invalidate_plan();
+                self.ensure_plan();
             }
             Err(msg) if msg == "cancelled" => {}
             Err(msg) => {
+                self.clear_result();
                 self.error = Some(msg);
             }
         }
         cx.notify();
     }
 
-    pub fn sync_plan(&self) -> SyncPlan {
-        let Some(cmp) = &self.result else {
-            return SyncPlan::default();
+    pub fn ensure_plan(&mut self) {
+        if !self.plan_dirty {
+            return;
+        }
+        self.plan_dirty = false;
+        let Some(cmp) = self.current_result() else {
+            self.cached_plan = SyncPlan::default();
+            return;
         };
         let (Some(sk), Some(tk)) = (self.source_kind, self.target_kind) else {
-            return SyncPlan::default();
+            self.cached_plan = SyncPlan::default();
+            return;
         };
         let spec = locus_core::connection::engine::spec(tk);
-        schema_sync::generate(
+        self.cached_plan = schema_sync::generate(
             sk,
             tk,
             self.target_mysql_caps,
             cmp,
             &self.selected,
             &|name| spec.quote_identifier(name),
-        )
+        );
+    }
+
+    #[cfg(test)]
+    pub fn sync_plan(&mut self) -> SyncPlan {
+        self.ensure_plan();
+        self.cached_plan.clone()
     }
 
     pub fn table_keys(&self, tb: &TableCompare) -> Vec<String> {
@@ -423,7 +500,7 @@ impl ComparePage {
     }
 
     pub fn toggle_table(&mut self, name: &str, cx: &mut Context<Self>) {
-        let Some(cmp) = &self.result else {
+        let Some(cmp) = self.current_result() else {
             return;
         };
         let Some(tb) = cmp.table(name) else {
@@ -441,6 +518,7 @@ impl ComparePage {
                 self.selected.insert(k);
             }
         }
+        self.invalidate_plan();
         cx.notify();
     }
 
@@ -448,26 +526,33 @@ impl ComparePage {
         if !self.selected.remove(key) {
             self.selected.insert(key.to_string());
         }
+        self.invalidate_plan();
         cx.notify();
     }
 
     pub fn open_sql(&mut self, cx: &mut Context<Self>) {
-        let (Some(src), Some(tgt)) = (&self.source, &self.target) else {
-            return;
-        };
-        let plan = self.sync_plan();
-        if !plan.can_sync || plan.statements.is_empty() {
+        if self.current_result().is_none() {
             return;
         }
-        let sql = plan.to_script(&self.side_label(src), &self.side_label(tgt));
+        let (Some(src), Some(tgt)) = (self.source.clone(), self.target.clone()) else {
+            return;
+        };
+        self.ensure_plan();
+        if !self.cached_plan.can_sync || self.cached_plan.statements.is_empty() {
+            return;
+        }
+        let sql = self
+            .cached_plan
+            .to_script(&self.side_label(&src), &self.side_label(&tgt));
         cx.emit(CompareEvent::OpenSql {
-            conn_id: tgt.0.clone(),
+            conn_id: tgt.0,
             sql,
         });
     }
 
     pub fn copy_report(&self, cx: &mut App) {
-        let (Some(cmp), Some(src), Some(tgt)) = (&self.result, &self.source, &self.target) else {
+        let (Some(cmp), Some(src), Some(tgt)) = (self.current_result(), &self.source, &self.target)
+        else {
             return;
         };
         let text = cmp.report(&self.side_label(src), &self.side_label(tgt));

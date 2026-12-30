@@ -15,12 +15,19 @@ use locus_core::query::schema_sync::{self, SyncPlan};
 use std::rc::Rc;
 
 const LIST_W: f32 = 236.0;
+const LIST_W_NARROW: f32 = 168.0;
 const SQL_H: f32 = 236.0;
 const FOOTER_H: f32 = 46.0;
 const ROW_H: f32 = 30.0;
 const PICKER_W: f32 = 290.0;
 const GRID_CHK_W: f32 = 20.0;
 const GRID_MARK_W: f32 = 16.0;
+
+#[derive(Clone)]
+enum ListRow {
+    Group(String),
+    Table(String),
+}
 
 fn status_mark(s: DiffStatus, t: &crate::shell::theme::Tokens) -> (&'static str, Hsla) {
     match s {
@@ -54,7 +61,8 @@ fn mark_el(s: DiffStatus, t: &crate::shell::theme::Tokens, cx: &App) -> AnyEleme
         .into_any_element()
 }
 
-/// Renders tokens of one side, highlighting those that differ in `t.yel_text` bold.
+/// Renders tokens of one side, keeping each word unbroken (`whitespace_nowrap`)
+/// and wrapping only between tokens.
 fn tokens_el(
     parts: Vec<(String, bool)>,
     empty_label: &str,
@@ -65,6 +73,7 @@ fn tokens_el(
         return div()
             .text_color(t.tx3)
             .text_size(text_rem(TX_XS))
+            .whitespace_nowrap()
             .child(empty_label.to_string())
             .into_any_element();
     }
@@ -75,7 +84,7 @@ fn tokens_el(
         .font_family(crate::shell::theme::ui_mono(cx))
         .text_size(text_rem(TX_MONO))
         .children(parts.into_iter().map(|(text, changed)| {
-            let mut d = div().min_w_0().child(text);
+            let mut d = div().flex_none().whitespace_nowrap().child(text);
             if changed {
                 d = d.text_color(t.yel_text).font_weight(FontWeight::BOLD);
             }
@@ -84,6 +93,7 @@ fn tokens_el(
         .into_any_element()
 }
 
+#[expect(clippy::too_many_arguments, reason = "explicit diff highlight flags")]
 fn column_parts(
     c: &locus_core::connection::db::StructColumn,
     other: Option<&locus_core::connection::db::StructColumn>,
@@ -92,6 +102,7 @@ fn column_parts(
     pk_diff: bool,
     default_diff: bool,
     auto_diff: bool,
+    comment_diff: bool,
 ) -> Vec<(String, bool)> {
     let cmp = other.is_some();
     let mut out = vec![(c.type_name.clone(), cmp && type_diff)];
@@ -113,6 +124,16 @@ fn column_parts(
     {
         out.push((format!("DEFAULT {d}"), cmp && default_diff));
     }
+    if let Some(cm) = c
+        .comment
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        && cmp
+        && comment_diff
+    {
+        out.push((format!("COMMENT '{cm}'"), true));
+    }
     out
 }
 
@@ -122,6 +143,7 @@ fn index_parts(
     unique_diff: bool,
     cols_diff: bool,
     primary_diff: bool,
+    kind_diff: bool,
 ) -> Vec<(String, bool)> {
     let cmp = other.is_some();
     let mut out = Vec::new();
@@ -129,6 +151,10 @@ fn index_parts(
         out.push(("PRIMARY".to_string(), cmp && primary_diff));
     } else if idx.unique {
         out.push(("UNIQUE".to_string(), cmp && unique_diff));
+    }
+    let k = idx.kind.trim();
+    if !k.is_empty() && !k.eq_ignore_ascii_case("btree") && !k.eq_ignore_ascii_case("normal") {
+        out.push((k.to_string(), cmp && kind_diff));
     }
     out.push((format!("({})", idx.columns.join(", ")), cmp && cols_diff));
     out
@@ -227,7 +253,7 @@ impl ComparePage {
 
         let can_swap = self.source.is_some() || self.target.is_some();
         let can_refresh = self.source.is_some() && self.target.is_some() && !self.loading;
-        let can_copy = self.result.is_some();
+        let can_copy = self.current_result().is_some();
 
         let e_swap = entity.clone();
         let e_ref = entity.clone();
@@ -442,9 +468,9 @@ impl ComparePage {
             )
         } else {
             (
-                t!("schema_compare.title").into_owned(),
+                t!("schema_compare.reading").into_owned(),
                 t!("schema_compare.no_target_hint").into_owned(),
-                true,
+                false,
                 false,
             )
         };
@@ -458,7 +484,7 @@ impl ComparePage {
             .p(px(S7))
             .test_support()
             .child(
-                crate::shell::icons::icon("columns-2")
+                crate::shell::icons::icon("arrow-left-right")
                     .size(px(28.))
                     .text_color(t.tx3),
             )
@@ -540,7 +566,12 @@ impl ComparePage {
             .into_any_element()
     }
 
-    fn render_left_list(&self, cmp: &SchemaCompare, cx: &mut Context<Self>) -> AnyElement {
+    fn render_left_list(
+        &self,
+        cmp: &SchemaCompare,
+        list_w: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let diff_n = cmp.diff_table_count();
         let same_n = cmp.same_table_count();
@@ -587,7 +618,7 @@ impl ComparePage {
             (DiffStatus::OnlyTarget, "schema_compare.group_extra"),
             (DiffStatus::Same, "schema_compare.group_same"),
         ];
-        let mut group_els = Vec::new();
+        let mut flat: Vec<ListRow> = Vec::new();
         for (st, key) in groups {
             let items: Vec<&TableCompare> = visible
                 .iter()
@@ -597,83 +628,139 @@ impl ComparePage {
             if items.is_empty() {
                 continue;
             }
-            group_els.push(
-                div()
-                    .px(px(S3))
-                    .pt(px(S4))
-                    .pb(px(S2))
-                    .text_size(text_rem(TX_XS))
-                    .text_color(t.tx3)
-                    .child(t!(key, n = items.len().to_string()).into_owned())
-                    .into_any_element(),
-            );
+            flat.push(ListRow::Group(
+                t!(key, n = items.len().to_string()).into_owned(),
+            ));
             for tb in items {
-                let active = self.current_table.as_deref() == Some(tb.name.as_str());
-                let (has_chk, all_on, mixed) = self.item_checkbox_state(tb);
-                let name_click = tb.name.clone();
-                let name_chk = tb.name.clone();
-                let count = tb.diff_count();
-                let row = h_flex()
-                    .id(SharedString::from(format!("cmp-tbl-{}", tb.name)))
-                    .h(px(ROW_H))
-                    .px(px(S3))
-                    .gap(px(S3))
-                    .items_center()
-                    .rounded(px(R_CONTROL))
-                    .cursor_pointer()
-                    .when(active, |d| d.bg(t.sel).text_color(t.tx1))
-                    .when(!active, |d| d.hover(|s| s.bg(t.hv)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.current_table = Some(name_click.clone());
-                        cx.notify();
-                    }))
-                    .child(if has_chk {
-                        toggle::checkbox(SharedString::from(format!("cmp-tchk-{}", tb.name)))
-                            .checked(all_on)
-                            .indeterminate(mixed)
-                            .on_change({
-                                let e = me.clone();
-                                move |_, _, cx| {
-                                    e.update(cx, |p, cx| p.toggle_table(&name_chk, cx));
-                                }
-                            })
-                            .into_any_element()
-                    } else {
-                        div().w(px(14.)).flex_none().into_any_element()
-                    })
-                    .child(mark_el(tb.status, &t, cx))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(bar_text(tb.name.clone(), TX_SM, cx).min_w_0().truncate()),
-                    )
-                    .when(tb.status == DiffStatus::Changed, |d| {
-                        d.child(div().flex_none().text_color(t.tx3).child(bar_text(
-                            count.to_string(),
-                            TX_XS,
-                            cx,
-                        )))
-                    })
-                    .test_support();
-                group_els.push(row.into_any_element());
+                flat.push(ListRow::Table(tb.name.clone()));
             }
         }
-        if group_els.is_empty() {
-            group_els.push(
-                div()
-                    .p(px(S6))
-                    .text_size(text_rem(TX_SM))
-                    .text_color(t.tx3)
-                    .child(t!("schema_compare.no_match").into_owned())
-                    .into_any_element(),
-            );
-        }
+        let n = flat.len();
+        let flat_rc = Rc::new(flat);
+        let list_body: AnyElement = if n == 0 {
+            div()
+                .p(px(S6))
+                .text_size(text_rem(TX_SM))
+                .text_color(t.tx3)
+                .child(t!("schema_compare.no_match").into_owned())
+                .into_any_element()
+        } else {
+            let rows_scroll = self.rows_scroll.clone();
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    uniform_list(
+                        "cmp-rows",
+                        n,
+                        cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                            let t = crate::shell::theme::tokens(cx);
+                            let me = cx.entity();
+                            range
+                                .filter_map(|ix| {
+                                    let row = flat_rc.get(ix)?;
+                                    match row {
+                                        ListRow::Group(label) => Some(
+                                            h_flex()
+                                                .h(px(ROW_H))
+                                                .px(px(S3))
+                                                .items_end()
+                                                .pb(px(S1))
+                                                .text_color(t.tx3)
+                                                .child(bar_text(label.clone(), TX_XS, cx))
+                                                .into_any_element(),
+                                        ),
+                                        ListRow::Table(name) => {
+                                            let cmp = this.current_result()?;
+                                            let tb = cmp.table(name)?;
+                                            let active = this.current_table.as_deref()
+                                                == Some(tb.name.as_str());
+                                            let (has_chk, all_on, mixed) =
+                                                this.item_checkbox_state(tb);
+                                            let name_click = tb.name.clone();
+                                            let name_chk = tb.name.clone();
+                                            let count = tb.diff_count();
+                                            let me = me.clone();
+                                            Some(
+                                                h_flex()
+                                                    .id(SharedString::from(format!(
+                                                        "cmp-tbl-{}",
+                                                        tb.name
+                                                    )))
+                                                    .h(px(ROW_H))
+                                                    .px(px(S3))
+                                                    .gap(px(S3))
+                                                    .items_center()
+                                                    .rounded(px(R_CONTROL))
+                                                    .cursor_pointer()
+                                                    .when(active, |d| d.bg(t.sel).text_color(t.tx1))
+                                                    .when(!active, |d| d.hover(|s| s.bg(t.hv)))
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.current_table =
+                                                            Some(name_click.clone());
+                                                        cx.notify();
+                                                    }))
+                                                    .child(if has_chk {
+                                                        toggle::checkbox(SharedString::from(
+                                                            format!("cmp-tchk-{}", tb.name),
+                                                        ))
+                                                        .checked(all_on)
+                                                        .indeterminate(mixed)
+                                                        .on_change({
+                                                            let e = me;
+                                                            move |_, _, cx| {
+                                                                e.update(cx, |p, cx| {
+                                                                    p.toggle_table(&name_chk, cx)
+                                                                });
+                                                            }
+                                                        })
+                                                        .into_any_element()
+                                                    } else {
+                                                        div()
+                                                            .w(px(14.))
+                                                            .flex_none()
+                                                            .into_any_element()
+                                                    })
+                                                    .child(mark_el(tb.status, &t, cx))
+                                                    .child(
+                                                        div().flex_1().min_w_0().truncate().child(
+                                                            bar_text(tb.name.clone(), TX_SM, cx)
+                                                                .min_w_0()
+                                                                .truncate(),
+                                                        ),
+                                                    )
+                                                    .when(tb.status == DiffStatus::Changed, |d| {
+                                                        d.child(
+                                                            div()
+                                                                .flex_none()
+                                                                .text_color(t.tx3)
+                                                                .child(bar_text(
+                                                                    count.to_string(),
+                                                                    TX_XS,
+                                                                    cx,
+                                                                )),
+                                                        )
+                                                    })
+                                                    .test_support()
+                                                    .into_any_element(),
+                                            )
+                                        }
+                                    }
+                                })
+                                .collect::<Vec<_>>()
+                        }),
+                    )
+                    .track_scroll(&rows_scroll)
+                    .size_full(),
+                )
+                .vertical_scrollbar(&rows_scroll)
+                .into_any_element()
+        };
 
         v_flex()
             .id("cmp-list")
-            .w(px(LIST_W))
+            .w(px(list_w))
             .flex_none()
             .min_h_0()
             .h_full()
@@ -685,15 +772,7 @@ impl ComparePage {
             .test_support()
             .child(input::search(&self.search))
             .child(flt)
-            .child(
-                div()
-                    .id("cmp-rows")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.rows_scroll)
-                    .child(v_flex().gap(px(S1)).children(group_els)),
-            )
+            .child(list_body)
             .into_any_element()
     }
 
@@ -701,6 +780,7 @@ impl ComparePage {
         &self,
         tb: &TableCompare,
         it: &DiffItem,
+        stacked: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
@@ -719,6 +799,8 @@ impl ComparePage {
                 pk_diff,
                 default_diff,
                 auto_diff,
+                comment_diff,
+                ..
             } => (
                 tokens_el(
                     source
@@ -732,6 +814,7 @@ impl ComparePage {
                                 *pk_diff,
                                 *default_diff,
                                 *auto_diff,
+                                *comment_diff,
                             )
                         })
                         .unwrap_or_default(),
@@ -751,6 +834,7 @@ impl ComparePage {
                                 *pk_diff,
                                 *default_diff,
                                 *auto_diff,
+                                *comment_diff,
                             )
                         })
                         .unwrap_or_default(),
@@ -765,12 +849,20 @@ impl ComparePage {
                 unique_diff,
                 cols_diff,
                 primary_diff,
+                kind_diff,
             } => (
                 tokens_el(
                     source
                         .as_ref()
                         .map(|s| {
-                            index_parts(s, target.as_ref(), *unique_diff, *cols_diff, *primary_diff)
+                            index_parts(
+                                s,
+                                target.as_ref(),
+                                *unique_diff,
+                                *cols_diff,
+                                *primary_diff,
+                                *kind_diff,
+                            )
                         })
                         .unwrap_or_default(),
                     &none,
@@ -787,6 +879,7 @@ impl ComparePage {
                                 *unique_diff,
                                 *cols_diff,
                                 *primary_diff,
+                                *kind_diff,
                             )
                         })
                         .unwrap_or_default(),
@@ -861,8 +954,108 @@ impl ComparePage {
                 ),
             ),
         };
-        let warn_msg = it.risk.map(schema_diff::RiskKind::warning_text);
+        // Unsupported items show only the muted reason, never a red risk warning too.
+        let warn_msg = if unsup.is_none() {
+            it.risk.map(schema_diff::RiskKind::warning_text)
+        } else {
+            None
+        };
         let me = cx.entity();
+        let chk_el = div()
+            .w(px(GRID_CHK_W))
+            .flex_none()
+            .flex()
+            .items_center()
+            .child(if selectable {
+                toggle::checkbox(SharedString::from(format!("cmp-ichk-{}", it.key)))
+                    .checked(checked)
+                    .on_change(move |_, _, cx| {
+                        me.update(cx, |p, cx| p.toggle_item(&key_chk, cx));
+                    })
+                    .into_any_element()
+            } else {
+                div().into_any_element()
+            });
+
+        let main_row: AnyElement = if stacked {
+            v_flex()
+                .w_full()
+                .gap(px(S1))
+                .child(
+                    h_flex()
+                        .w_full()
+                        .gap(px(S4))
+                        .items_center()
+                        .min_h(px(24.))
+                        .child(chk_el)
+                        .child(mark_el(it.status, &t, cx))
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("cmp-iname-{}", it.key)))
+                                .flex_1()
+                                .min_w_0()
+                                .tooltip(crate::shell::style::tip(it.name.clone()))
+                                .child(bar_mono(it.name.clone(), TX_MONO, cx).min_w_0().truncate()),
+                        ),
+                )
+                .child(
+                    v_flex()
+                        .pl(px(GRID_CHK_W + GRID_MARK_W + S4 * 2.))
+                        .gap(px(S1))
+                        .child(
+                            h_flex()
+                                .gap(px(S3))
+                                .items_start()
+                                .child(div().flex_none().text_color(t.tx3).child(bar_text(
+                                    t!("schema_compare.source").into_owned(),
+                                    TX_XS,
+                                    cx,
+                                )))
+                                .child(div().flex_1().min_w_0().child(src_el)),
+                        )
+                        .child(
+                            h_flex()
+                                .gap(px(S3))
+                                .items_start()
+                                .child(div().flex_none().text_color(t.tx3).child(bar_text(
+                                    t!("schema_compare.target").into_owned(),
+                                    TX_XS,
+                                    cx,
+                                )))
+                                .child(div().flex_1().min_w_0().child(tgt_el)),
+                        ),
+                )
+                .into_any_element()
+        } else {
+            h_flex()
+                .w_full()
+                .gap(px(S4))
+                .items_center()
+                .min_h(px(24.))
+                .child(chk_el)
+                .child(mark_el(it.status, &t, cx))
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(S4))
+                        .items_center()
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("cmp-iname-{}", it.key)))
+                                .w(relative(0.28))
+                                .flex_none()
+                                .min_w(px(88.))
+                                .pr(px(S2))
+                                .tooltip(crate::shell::style::tip(it.name.clone()))
+                                .child(bar_mono(it.name.clone(), TX_MONO, cx).min_w_0().truncate()),
+                        )
+                        .child(div().flex_1().min_w_0().child(src_el))
+                        .child(div().flex_1().min_w_0().child(tgt_el)),
+                )
+                .into_any_element()
+        };
+
         v_flex()
             .w_full()
             .px(px(S5))
@@ -870,52 +1063,7 @@ impl ComparePage {
             .gap(px(S1))
             .when_some(status_bg(it.status, &t), |d, bg| d.bg(bg))
             .when(it.status == DiffStatus::Same, |d| d.text_color(t.tx3))
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap(px(S4))
-                    .items_center()
-                    .min_h(px(24.))
-                    .child(
-                        div()
-                            .w(px(GRID_CHK_W))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .child(if selectable {
-                                toggle::checkbox(SharedString::from(format!("cmp-ichk-{}", it.key)))
-                                    .checked(checked)
-                                    .on_change(move |_, _, cx| {
-                                        me.update(cx, |p, cx| p.toggle_item(&key_chk, cx));
-                                    })
-                                    .into_any_element()
-                            } else {
-                                div().into_any_element()
-                            }),
-                    )
-                    .child(mark_el(it.status, &t, cx))
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(S4))
-                            .items_center()
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("cmp-iname-{}", it.key)))
-                                    .w(relative(0.28))
-                                    .flex_none()
-                                    .min_w(px(88.))
-                                    .pr(px(S2))
-                                    .tooltip(crate::shell::style::tip(it.name.clone()))
-                                    .child(
-                                        bar_mono(it.name.clone(), TX_MONO, cx).min_w_0().truncate(),
-                                    ),
-                            )
-                            .child(div().flex_1().min_w_0().child(src_el))
-                            .child(div().flex_1().min_w_0().child(tgt_el)),
-                    ),
-            )
+            .child(main_row)
             .when_some(warn_msg, |d, w| {
                 d.child(
                     div()
@@ -939,7 +1087,12 @@ impl ComparePage {
             .into_any_element()
     }
 
-    fn render_detail(&self, cmp: &SchemaCompare, cx: &mut Context<Self>) -> AnyElement {
+    fn render_detail(
+        &self,
+        cmp: &SchemaCompare,
+        stacked: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let t = crate::shell::theme::tokens(cx);
         let Some(tb) = self
             .current_table
@@ -983,7 +1136,13 @@ impl ComparePage {
             (ItemSection::Check, "schema_compare.sec_checks"),
         ];
         let mut body: Vec<AnyElement> = Vec::new();
-        for w in &tb.warnings {
+        let mut all_warnings = tb.warnings.clone();
+        if tb.status == DiffStatus::OnlySource
+            && let Some(d) = self.target_dialect()
+        {
+            all_warnings.extend(schema_sync::missing_table_notes(d, tb));
+        }
+        for w in &all_warnings {
             body.push(
                 h_flex()
                     .mx(px(S5))
@@ -1047,12 +1206,68 @@ impl ComparePage {
                 );
             } else {
                 for it in items {
-                    body.push(self.render_item_row(tb, it, cx));
+                    body.push(self.render_item_row(tb, it, stacked, cx));
                 }
             }
         }
 
         let me = cx.entity();
+        let col_head = (!stacked).then(|| {
+            h_flex()
+                .flex_none()
+                .h(px(ROW_H))
+                .px(px(S5))
+                .gap(px(S4))
+                .items_center()
+                .border_b_1()
+                .border_color(t.ln)
+                .bg(t.main)
+                .text_color(t.tx3)
+                .child(div().w(px(GRID_CHK_W)).flex_none())
+                .child(div().w(px(GRID_MARK_W)).flex_none())
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(S4))
+                        .items_center()
+                        .child(
+                            div()
+                                .w(relative(0.28))
+                                .flex_none()
+                                .min_w(px(88.))
+                                .pr(px(S2))
+                                .child(bar_text(
+                                    t!("schema_compare.col_name").into_owned(),
+                                    TX_XS,
+                                    cx,
+                                )),
+                        )
+                        .child(
+                            div().flex_1().min_w_0().truncate().child(
+                                bar_text(
+                                    t!("schema_compare.col_src", label = src_name).into_owned(),
+                                    TX_XS,
+                                    cx,
+                                )
+                                .min_w_0()
+                                .truncate(),
+                            ),
+                        )
+                        .child(
+                            div().flex_1().min_w_0().truncate().child(
+                                bar_text(
+                                    t!("schema_compare.col_tgt", label = tgt_name).into_owned(),
+                                    TX_XS,
+                                    cx,
+                                )
+                                .min_w_0()
+                                .truncate(),
+                            ),
+                        ),
+                )
+        });
+
         v_flex()
             .id("cmp-detail")
             .flex_1()
@@ -1082,12 +1297,14 @@ impl ComparePage {
                             .tooltip(crate::shell::style::tip(tb.name.clone()))
                             .child(bar_text(tb.name.clone(), TX_BASE, cx).min_w_0().truncate()),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_color(t.tx3)
-                            .child(bar_text(subtitle, TX_XS, cx)),
-                    )
+                    .when(!stacked, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .text_color(t.tx3)
+                                .child(bar_text(subtitle, TX_XS, cx)),
+                        )
+                    })
                     .child(div().flex_1().min_w(px(S2)))
                     .when(tb.status == DiffStatus::Changed, |d| {
                         d.child(
@@ -1103,62 +1320,7 @@ impl ComparePage {
                         )
                     }),
             )
-            // Column headers.
-            .child(
-                h_flex()
-                    .flex_none()
-                    .h(px(ROW_H))
-                    .px(px(S5))
-                    .gap(px(S4))
-                    .items_center()
-                    .border_b_1()
-                    .border_color(t.ln)
-                    .bg(t.main)
-                    .text_color(t.tx3)
-                    .child(div().w(px(GRID_CHK_W)).flex_none())
-                    .child(div().w(px(GRID_MARK_W)).flex_none())
-                    .child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(S4))
-                            .items_center()
-                            .child(
-                                div()
-                                    .w(relative(0.28))
-                                    .flex_none()
-                                    .min_w(px(88.))
-                                    .pr(px(S2))
-                                    .child(bar_text(
-                                        t!("schema_compare.col_name").into_owned(),
-                                        TX_XS,
-                                        cx,
-                                    )),
-                            )
-                            .child(
-                                div().flex_1().min_w_0().truncate().child(
-                                    bar_text(
-                                        t!("schema_compare.col_src", label = src_name).into_owned(),
-                                        TX_XS,
-                                        cx,
-                                    )
-                                    .min_w_0()
-                                    .truncate(),
-                                ),
-                            )
-                            .child(
-                                div().flex_1().min_w_0().truncate().child(
-                                    bar_text(
-                                        t!("schema_compare.col_tgt", label = tgt_name).into_owned(),
-                                        TX_XS,
-                                        cx,
-                                    )
-                                    .min_w_0()
-                                    .truncate(),
-                                ),
-                            ),
-                    ),
-            )
+            .children(col_head)
             .child(
                 div()
                     .id("cmp-grid")
@@ -1356,17 +1518,23 @@ impl ComparePage {
 }
 
 impl Render for ComparePage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = crate::shell::theme::tokens(cx);
-        let plan = self.sync_plan();
+        self.ensure_plan();
+        let vw = f32::from(window.viewport_size().width);
+        let narrow = vw < 980.0;
+        let list_w = if narrow { LIST_W_NARROW } else { LIST_W };
+        let stacked = narrow;
         let body: AnyElement = if let Some(err) = &self.error {
             v_flex()
+                .id("cmp-error")
                 .flex_1()
                 .min_h_0()
                 .items_center()
                 .justify_center()
                 .gap(px(S4))
                 .p(px(S7))
+                .test_support()
                 .child(
                     crate::shell::icons::icon("warn")
                         .size(px(24.))
@@ -1387,7 +1555,8 @@ impl Render for ComparePage {
                         .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
                 )
                 .into_any_element()
-        } else if let Some(cmp) = &self.result {
+        } else if let Some(cmp) = self.current_result() {
+            let plan = &self.cached_plan;
             v_flex()
                 .flex_1()
                 .min_h_0()
@@ -1421,13 +1590,13 @@ impl Render for ComparePage {
                         .flex_1()
                         .min_h_0()
                         .w_full()
-                        .child(self.render_left_list(cmp, cx))
-                        .child(self.render_detail(cmp, cx)),
+                        .child(self.render_left_list(cmp, list_w, cx))
+                        .child(self.render_detail(cmp, stacked, cx)),
                 )
                 .when(self.show_sql, |d| {
-                    d.child(self.render_sql_preview(&plan, cx))
+                    d.child(self.render_sql_preview(plan, cx))
                 })
-                .child(self.render_footer(&plan, cx))
+                .child(self.render_footer(plan, cx))
                 .into_any_element()
         } else {
             self.render_empty_state(cx)

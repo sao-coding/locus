@@ -1973,6 +1973,7 @@ schema_compare:
   warn_drop_fk: Will drop this foreign key
   warn_drop_check: Will drop this check constraint
   warn_narrow_type: "Type shortened or narrowed: existing data may be truncated or fail"
+  warn_change_type_family: "Type family changed: existing values may not convert"
   warn_not_null: "Changing to NOT NULL: will fail if existing rows contain NULL"
   warn_unique_idx: "Unique index: will fail if existing rows have duplicates"
   warn_required_no_default: "Required column without a default: will fail if the table already has rows"
@@ -1987,11 +1988,25 @@ schema_compare:
   footer_risky: "· %{n} risky"
   cross_engine: "Different engines (%{source} → %{target}): showing differences only, no sync SQL."
   cross_engine_non_sql: Sync SQL is only available for SQL databases.
+  unsup_incomplete_detail: Table structure was not fully read, so this item cannot be synced safely.
+  unsup_pk_in_indexes: Change the primary key under Indexes.
+  unsup_generated_col: Generated or computed columns cannot be synced automatically.
+  unsup_comment_kept: Target comment is kept when source has no comment.
   unsup_sqlite_alter: SQLite cannot change this column definition without rebuilding the table.
   unsup_sqlite_add_pk: SQLite cannot add a primary key or auto-increment column with ALTER TABLE.
+  unsup_sqlite_add_required: SQLite cannot add a NOT NULL column without a default value.
+  unsup_sqlite_add_expr_default: SQLite cannot add a column with a non-constant default expression.
+  unsup_sqlite_drop_pk: SQLite cannot drop a primary key column with ALTER TABLE.
+  unsup_sqlite_drop_indexed: SQLite cannot drop a column that belongs to an index or UNIQUE constraint.
   unsup_sqlite_autoindex: SQLite cannot add or drop primary-key or UNIQUE constraint indexes without rebuilding the table.
   unsup_sqlite_fk: SQLite cannot add, drop, or modify foreign keys without rebuilding the table.
   unsup_sqlite_check: SQLite cannot add, drop, or modify CHECK constraints without rebuilding the table.
+  unsup_unique_constraint_idx: Cannot tell whether this unique index backs a UNIQUE constraint; drop or change it manually.
+  unsup_expr_index: Expression indexes cannot be synced automatically.
+  unsup_partial_index: Partial or filtered indexes cannot be synced automatically.
+  unsup_idx_kind: "Index kind \"%{kind}\" is not supported for automatic sync."
+  note_omitted_generated: "Generated column \"%{name}\" will be omitted from CREATE TABLE"
+  note_omitted_index: "Index \"%{name}\" will be omitted (%{reason})"
   truncated_src: Source read was truncated; tables listed as extra in target are unverified and excluded from sync SQL.
   truncated_tgt: Target read was truncated; tables listed as missing in target are unverified and excluded from sync SQL.
   table_truncated: Some structure details on this table hit the read limit; indexes, foreign keys, and checks are skipped.

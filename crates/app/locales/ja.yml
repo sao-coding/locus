@@ -1974,6 +1974,7 @@ schema_compare:
   warn_drop_fk: この外部キーを削除します
   warn_drop_check: この CHECK 制約を削除します
   warn_narrow_type: 型が縮小されます：既存の値が切り詰められるか失敗する可能性があります
+  warn_change_type_family: 型の種別が異なります：既存の値が変換できない可能性があります
   warn_not_null: NOT NULL に変更：NULL が含まれていると失敗します
   warn_unique_idx: 一意インデックス：重複データがあると失敗します
   warn_required_no_default: 既定値なしの必須列：既存行があると失敗します
@@ -1988,11 +1989,25 @@ schema_compare:
   footer_risky: "、%{n} 件にリスクあり"
   cross_engine: "異なるデータベースエンジン（%{source} → %{target}）：差分表示のみ、同期 SQL は生成しません。"
   cross_engine_non_sql: 同期 SQL は SQL データベースでのみ利用できます。
+  unsup_incomplete_detail: テーブルの詳細を完全に読み取れなかったため、安全に同期できません。
+  unsup_pk_in_indexes: 主キーの変更は「インデックス」セクションで行います。
+  unsup_generated_col: 生成列・計算列は自動同期できません。
+  unsup_comment_kept: 比較元にコメントがないため、比較先のコメントを保持します。
   unsup_sqlite_alter: SQLite ではテーブルを再構築せずにこの列定義を変更できません。
   unsup_sqlite_add_pk: SQLite では ALTER TABLE で主キーや自動採番列を追加できません。
+  unsup_sqlite_add_required: SQLite では既定値なしの NOT NULL 列を追加できません。
+  unsup_sqlite_add_expr_default: SQLite では非定数の既定値式を持つ列を追加できません。
+  unsup_sqlite_drop_pk: SQLite では ALTER TABLE で主キー列を削除できません。
+  unsup_sqlite_drop_indexed: SQLite ではインデックスまたは UNIQUE 制約に属する列を直接削除できません。
   unsup_sqlite_autoindex: SQLite では主キー／UNIQUE 制約インデックスを直接追加・削除できません。
   unsup_sqlite_fk: SQLite では外部キーを直接追加・削除・変更できません。
   unsup_sqlite_check: SQLite では CHECK 制約を直接追加・削除・変更できません。
+  unsup_unique_constraint_idx: この一意インデックスが UNIQUE 制約に属するか判別できないため、手動で処理してください。
+  unsup_expr_index: 式インデックスは自動同期できません。
+  unsup_partial_index: 部分・フィルターインデックスは自動同期できません。
+  unsup_idx_kind: "インデックス種別「%{kind}」は自動同期に対応していません。"
+  note_omitted_generated: "CREATE TABLE から生成列「%{name}」は省略されます"
+  note_omitted_index: "インデックス「%{name}」は省略されます（%{reason}）"
   truncated_src: 比較元の読み取りが上限で打ち切られました。比較先のみにあるテーブルは未確認のため削除 SQL を生成しません。
   truncated_tgt: 比較先の読み取りが上限で打ち切られました。比較先に不足しているテーブルは未確認のため作成 SQL を生成しません。
   table_truncated: このテーブルの一部の構造が上限に達したため、インデックス・外部キー・CHECK 制約の比較をスキップしました。

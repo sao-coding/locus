@@ -1974,6 +1974,7 @@ schema_compare:
   warn_drop_fk: 會刪除這個外鍵
   warn_drop_check: 會刪除這個檢查條件
   warn_narrow_type: 長度變短：超過的資料會被截斷，或執行失敗
+  warn_change_type_family: 型別不同：現有資料可能無法轉換
   warn_not_null: 改成 NOT NULL：現有資料如果有 NULL 會失敗
   warn_unique_idx: 唯一索引：現有資料如果重複會失敗
   warn_required_no_default: 必填欄位沒有預設值：資料表已有資料會失敗
@@ -1988,11 +1989,25 @@ schema_compare:
   footer_risky: "，%{n} 個有風險"
   cross_engine: "不同資料庫引擎（%{source} → %{target}）：只顯示差異，不產生同步 SQL。"
   cross_engine_non_sql: 只有 SQL 資料庫能產生同步 SQL。
+  unsup_incomplete_detail: 這張表的細節沒有完整讀到，不能安全產生同步 SQL。
+  unsup_pk_in_indexes: 主鍵變更請在「索引」區塊處理。
+  unsup_generated_col: 產生欄位／計算欄位無法自動同步。
+  unsup_comment_kept: 來源沒有註解時會保留目標原本的註解。
   unsup_sqlite_alter: SQLite 無法直接修改這個欄位定義，需要重建資料表。
   unsup_sqlite_add_pk: SQLite 無法用 ALTER TABLE 新增主鍵或自動遞增欄位。
+  unsup_sqlite_add_required: SQLite 無法新增沒有預設值的 NOT NULL 欄位。
+  unsup_sqlite_add_expr_default: SQLite 無法新增帶有非常數預設運算式的欄位。
+  unsup_sqlite_drop_pk: SQLite 無法用 ALTER TABLE 刪除主鍵欄位。
+  unsup_sqlite_drop_indexed: SQLite 無法直接刪除屬於索引或 UNIQUE 約束的欄位。
   unsup_sqlite_autoindex: SQLite 無法直接新增或刪除主鍵／UNIQUE 約束索引，需要重建資料表。
   unsup_sqlite_fk: SQLite 無法直接新增、刪除或修改外鍵，需要重建資料表。
   unsup_sqlite_check: SQLite 無法直接新增、刪除或修改檢查條件，需要重建資料表。
+  unsup_unique_constraint_idx: 無法分辨這個唯一索引是否屬於 UNIQUE 約束，請手動處理。
+  unsup_expr_index: 運算式索引無法自動同步。
+  unsup_partial_index: 部分／篩選索引無法自動同步。
+  unsup_idx_kind: "不支援自動同步索引類型「%{kind}」。"
+  note_omitted_generated: "建立資料表時會略過產生欄位「%{name}」"
+  note_omitted_index: "建立資料表時會略過索引「%{name}」（%{reason}）"
   truncated_src: 來源讀取被截斷：目標多出的資料表無法確認，不會產生刪除 SQL。
   truncated_tgt: 目標讀取被截斷：目標缺少的資料表無法確認，不會產生建立 SQL。
   table_truncated: 這張表的部分結構超過讀取上限，已略過索引、外鍵和檢查條件比對。
