@@ -12,16 +12,25 @@ use crate::data_io::import::sqlgen::{qualified, quote_ident, rows_per_statement}
 use db_core::{Cell, Param};
 
 /// Builds the streaming `SELECT` statement for the source table.
+///
+/// MySQL writes a `FLOAT` with only 6 significant digits; adding a double zero
+/// makes it send every digit, on all MySQL and MariaDB versions.
 pub fn select_sql(
     engine: DbKind,
     schema: Option<&str>,
     table: &str,
-    columns: &[String],
+    columns: &[(String, NeutralType)],
     where_clause: Option<&str>,
 ) -> String {
     let cols = columns
         .iter()
-        .map(|c| quote_ident(engine, c))
+        .map(|(c, ty)| {
+            let q = quote_ident(engine, c);
+            match (engine, ty) {
+                (DbKind::Mysql, NeutralType::Float32) => format!("({q} + 0E0) AS {q}"),
+                _ => q,
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let table_q = qualified(engine, schema, table);

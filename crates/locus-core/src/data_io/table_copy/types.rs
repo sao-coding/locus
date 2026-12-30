@@ -113,9 +113,6 @@ pub enum WarningDetail {
     OracleJsonAsClob,
     OracleEmptyStringAsNull,
     SqlServerJsonAsNvarcharMax,
-    /// MySQL formats `FLOAT` to 6 significant digits in text protocol results,
-    /// which can lose the 7th digit of IEEE-754 single-precision values.
-    MysqlFloatTextPrecision,
     RedisNotSqlTarget,
     PrimaryKeyOmittedSubset,
     PrimaryKeyLobUnsupported {
@@ -250,10 +247,6 @@ impl fmt::Display for WarningDetail {
             Self::SqlServerJsonAsNvarcharMax => {
                 write!(f, "SQL Server stores JSON as NVARCHAR(MAX)")
             }
-            Self::MysqlFloatTextPrecision => write!(
-                f,
-                "MySQL formats FLOAT values to 6 significant digits in text results, which may lose precision on read-back"
-            ),
             Self::RedisNotSqlTarget => {
                 write!(f, "Redis is not a SQL target; mapped to TEXT")
             }
@@ -1249,13 +1242,7 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
                 "DECIMAL(65,30)".to_string()
             }
         },
-        NeutralType::Float32 => {
-            w.push((
-                WarningKind::LossyType,
-                WarningDetail::MysqlFloatTextPrecision,
-            ));
-            "FLOAT".to_string()
-        }
+        NeutralType::Float32 => "FLOAT".to_string(),
         NeutralType::Float64 => "DOUBLE".to_string(),
         NeutralType::Text { max_len, fixed } => match (max_len, fixed) {
             (Some(n), true) if *n <= 255 => format!("CHAR({n})"),

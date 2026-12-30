@@ -2909,6 +2909,24 @@ async fn live_bench_100k_mysql_to_postgres() {
     .await;
 }
 
+// ---- MySQL FLOAT source ----
+
+#[test]
+fn mysql_float_is_read_with_every_digit() {
+    let cols = [
+        ("f".to_string(), NeutralType::Float32),
+        ("d".to_string(), NeutralType::Float64),
+    ];
+    assert_eq!(
+        sqlgen::select_sql(DbKind::Mysql, Some("s"), "t", &cols, None),
+        "SELECT (`f` + 0E0) AS `f`, `d` FROM `s`.`t`"
+    );
+    assert_eq!(
+        sqlgen::select_sql(DbKind::Postgres, Some("s"), "t", &cols, None),
+        "SELECT \"f\", \"d\" FROM \"s\".\"t\""
+    );
+}
+
 // ---- Systematic extreme-value live tests (each source -> MySQL AND PostgreSQL) ----
 
 fn has_column_warning(plan: &TableCopyPlan, col_name: &str) -> bool {
@@ -3119,7 +3137,11 @@ async fn verify_extreme_copy(
         .unwrap()
         .target_name
         .clone();
-    let dst_cols: Vec<String> = plan.columns.iter().map(|c| c.target_name.clone()).collect();
+    let dst_cols: Vec<_> = plan
+        .columns
+        .iter()
+        .map(|c| (c.target_name.clone(), c.target_neutral.clone()))
+        .collect();
     let dst_select = format!(
         "{} ORDER BY {}",
         sqlgen::select_sql(

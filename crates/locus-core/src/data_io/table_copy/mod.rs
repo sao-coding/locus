@@ -636,7 +636,10 @@ pub fn plan_table_copy(
         },
     ];
 
-    let select_cols: Vec<String> = columns.iter().map(|c| c.source_name.clone()).collect();
+    let select_cols: Vec<(String, NeutralType)> = columns
+        .iter()
+        .map(|c| (c.source_name.clone(), c.source_neutral.clone()))
+        .collect();
     let select_sql = sqlgen::select_sql(
         spec.source_engine,
         spec.source.schema.as_deref(),
