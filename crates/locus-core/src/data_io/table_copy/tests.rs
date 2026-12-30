@@ -133,7 +133,7 @@ fn type_mapping_integers_including_unsigned() {
         u64_sqlite
             .warnings
             .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
+            .any(|(_, d)| *d == WarningDetail::SqliteBigIntUnsignedAsText)
     );
 
     // SQL Server TINYINT is unsigned 0..255.
@@ -163,7 +163,6 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         "DECIMAL(12,3)"
     );
 
-    // Decimal precision clamping emits lossy warnings.
     let clamp_ora = map_type(Postgres, Oracle, "numeric(50,10)");
     assert_eq!(clamp_ora.target_sql, "NUMBER(38,10)");
     assert!(
@@ -188,10 +187,9 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         dec_sqlite
             .warnings
             .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
+            .any(|(_, d)| *d == WarningDetail::SqliteDecimalAsText)
     );
 
-    // Unconstrained Oracle NUMBER.
     assert_eq!(map_type(Oracle, Postgres, "NUMBER").target_sql, "numeric");
     let ora_num_my = map_type(Oracle, Mysql, "NUMBER");
     assert_eq!(ora_num_my.target_sql, "DECIMAL(65,30)");
@@ -199,10 +197,9 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         ora_num_my
             .warnings
             .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
+            .any(|(_, d)| matches!(d, WarningDetail::UnconstrainedDecimal { .. }))
     );
 
-    // Floats.
     assert_eq!(map_type(Postgres, Mysql, "real").target_sql, "FLOAT");
     assert_eq!(
         map_type(Postgres, Oracle, "double precision").target_sql,
@@ -217,7 +214,6 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         "double precision"
     );
 
-    // Booleans.
     assert_eq!(
         map_type(Mysql, Postgres, "tinyint(1)").target_sql,
         "boolean"
@@ -230,7 +226,6 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
     assert_eq!(map_type(SqlServer, Oracle, "bit").target_sql, "NUMBER(1)");
     assert_eq!(map_type(SqlServer, Sqlite, "bit").target_sql, "INTEGER");
 
-    // Text with length.
     assert_eq!(
         map_type(Mysql, Postgres, "varchar(120)").target_sql,
         "varchar(120)"
@@ -252,7 +247,6 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         "VARCHAR(50)"
     );
 
-    // Oracle empty string warning.
     let to_ora = map_type(Postgres, Oracle, "text");
     assert_eq!(to_ora.target_sql, "CLOB");
     assert!(
@@ -262,7 +256,6 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
             .any(|(k, _)| *k == WarningKind::OracleEmptyStringAsNull)
     );
 
-    // Binary.
     assert_eq!(map_type(Mysql, Postgres, "longblob").target_sql, "bytea");
     assert_eq!(map_type(Oracle, Postgres, "RAW(16)").target_sql, "bytea");
     assert_eq!(
@@ -275,7 +268,6 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
     );
     assert_eq!(map_type(Postgres, Sqlite, "bytea").target_sql, "BLOB");
 
-    // JSON.
     assert_eq!(map_type(Mysql, Postgres, "json").target_sql, "json");
     assert_eq!(map_type(Postgres, Mysql, "jsonb").target_sql, "JSON");
     let json_ms = map_type(Postgres, SqlServer, "jsonb");
@@ -284,10 +276,9 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         json_ms
             .warnings
             .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
+            .any(|(_, d)| *d == WarningDetail::SqlServerJsonAsNvarcharMax)
     );
 
-    // UUID.
     assert_eq!(
         map_type(Postgres, SqlServer, "uuid").target_sql,
         "UNIQUEIDENTIFIER"
@@ -302,14 +293,14 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         uuid_my
             .warnings
             .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
+            .any(|(_, d)| matches!(d, WarningDetail::UuidAsText { .. }))
     );
 }
 
 #[test]
 fn type_mapping_dates_times_and_timezones() {
     use DbKind::*;
-    // Oracle DATE carries time!
+    // Oracle DATE carries time.
     assert_eq!(
         map_type(Oracle, Postgres, "DATE").neutral,
         NeutralType::DateTime {
@@ -320,6 +311,22 @@ fn type_mapping_dates_times_and_timezones() {
     assert_eq!(
         map_type(Oracle, Postgres, "DATE").target_sql,
         "timestamp(0)"
+    );
+
+    // MySQL TIMESTAMP renders in session time zone without offset -> warns and sets with_tz = false.
+    let my_ts = map_type(Mysql, Postgres, "timestamp(6)");
+    assert_eq!(
+        my_ts.neutral,
+        NeutralType::DateTime {
+            precision: Some(6),
+            with_tz: false
+        }
+    );
+    assert!(
+        my_ts
+            .warnings
+            .iter()
+            .any(|(_, d)| *d == WarningDetail::MysqlTimestampSessionTz)
     );
 
     // With time zone preserved where supported.
@@ -340,15 +347,22 @@ fn type_mapping_dates_times_and_timezones() {
         "timestamptz(6)"
     );
 
-    // MySQL DATETIME cannot store offset -> warns.
+    // MySQL DATETIME cannot store offset -> warns that values are converted to UTC.
     let tz_my = map_type(Postgres, Mysql, "timestamptz");
     assert_eq!(tz_my.target_sql, "DATETIME");
-    assert!(
-        tz_my
-            .warnings
-            .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
-    );
+    assert!(tz_my.warnings.iter().any(|(_, d)| *d
+        == WarningDetail::DateTimeTzConvertedToUtc {
+            engine: DbKind::Mysql
+        }));
+    assert!(tz_my.warnings[0].1.to_string().contains("UTC"));
+
+    // TIME WITH TIME ZONE into target without offset -> warns, does not shift.
+    let ttz_my = map_type(Postgres, Mysql, "timetz");
+    assert_eq!(ttz_my.target_sql, "TIME");
+    assert!(ttz_my.warnings.iter().any(|(_, d)| *d
+        == WarningDetail::TimeTzOffsetDropped {
+            engine: DbKind::Mysql
+        }));
 
     // Oracle has no standalone TIME -> warns.
     let t_ora = map_type(Postgres, Oracle, "time");
@@ -357,7 +371,7 @@ fn type_mapping_dates_times_and_timezones() {
         t_ora
             .warnings
             .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
+            .any(|(_, d)| *d == WarningDetail::OracleNoStandaloneTime)
     );
 
     // Oracle DATE target warns about time component.
@@ -367,7 +381,189 @@ fn type_mapping_dates_times_and_timezones() {
         d_ora
             .warnings
             .iter()
-            .any(|(k, _)| *k == WarningKind::LossyType)
+            .any(|(_, d)| *d == WarningDetail::OracleDateIncludesTime)
+    );
+}
+
+#[test]
+fn utc_conversion_exact_rollovers_and_invalid_offsets() {
+    let tz_ty = NeutralType::DateTime {
+        precision: Some(6),
+        with_tz: true,
+    };
+    let naive_ty = NeutralType::DateTime {
+        precision: Some(6),
+        with_tz: false,
+    };
+
+    // Mixed offsets to MySQL DATETIME must produce distinct UTC instants.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &tz_ty,
+            Cell::Text("2026-07-04 12:00:00+08:00")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 04:00:00".into())
+    );
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &tz_ty,
+            Cell::Text("2026-07-04 12:00:00+00:00")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 12:00:00".into())
+    );
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &tz_ty,
+            Cell::Text("2026-07-04 12:00:00-05:00")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 17:00:00".into())
+    );
+
+    // Leap year and non-leap year backward rollovers with fraction kept.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2024-03-01T01:00:00.123456+03:00")
+        )
+        .unwrap(),
+        Param::Text("2024-02-29 22:00:00.123456".into())
+    );
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2023-03-01T01:00:00.123456+03:00")
+        )
+        .unwrap(),
+        Param::Text("2023-02-28 22:00:00.123456".into())
+    );
+
+    // Year rollovers both directions.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2026-01-01 00:30:00.654321+02")
+        )
+        .unwrap(),
+        Param::Text("2025-12-31 22:30:00.654321".into())
+    );
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2025-12-31 23:30:00.987654-0230")
+        )
+        .unwrap(),
+        Param::Text("2026-01-01 02:00:00.987654".into())
+    );
+
+    // Z offset accepted.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2026-05-01T09:15:30.5Z")
+        )
+        .unwrap(),
+        Param::Text("2026-05-01 09:15:30.5".into())
+    );
+
+    // Appending timestamptz into naive PostgreSQL timestamp also converts to UTC.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Postgres,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2026-07-04 12:00:00+08")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 04:00:00".into())
+    );
+
+    // Unparseable or missing offset MUST return Err.
+    assert!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2026-07-04 12:00:00+25:00")
+        )
+        .is_err()
+    );
+    assert!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2026-07-04 12:00:00+12:99")
+        )
+        .is_err()
+    );
+    assert!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2026-07-04 12:00:00+bad")
+        )
+        .is_err()
+    );
+    assert!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("2026-07-04 12:00:00")
+        )
+        .is_err()
+    );
+
+    // Naive timestamp WITHOUT time zone is NEVER shifted.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &naive_ty,
+            &naive_ty,
+            Cell::Text("2026-07-04 12:00:00.123456")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 12:00:00.123456".into())
+    );
+
+    // TIME WITH TIME ZONE is NOT shifted.
+    let timetz = NeutralType::Time {
+        precision: Some(6),
+        with_tz: true,
+    };
+    let time_naive = NeutralType::Time {
+        precision: Some(6),
+        with_tz: false,
+    };
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &timetz,
+            &time_naive,
+            Cell::Text("12:00:00+08:00")
+        )
+        .unwrap(),
+        Param::Text("12:00:00".into())
     );
 }
 
@@ -402,6 +598,273 @@ fn unknown_types_always_fallback_to_text_with_warning() {
             m.target_sql
         );
     }
+}
+
+#[test]
+fn case_folding_for_oracle_and_postgres_create_mode() {
+    // PG -> Oracle folds ordinary lowercase identifiers to UPPERCASE, keeps quoted ones.
+    assert_eq!(
+        fold_ident_for_target(DbKind::Postgres, DbKind::Oracle, "user_id"),
+        "USER_ID"
+    );
+    assert_eq!(
+        fold_ident_for_target(DbKind::Postgres, DbKind::Oracle, "MixedCase"),
+        "MixedCase"
+    );
+    assert_eq!(
+        fold_ident_for_target(DbKind::Postgres, DbKind::Oracle, "first name"),
+        "first name"
+    );
+
+    // Oracle -> PG folds ordinary uppercase identifiers to lowercase, keeps quoted ones.
+    assert_eq!(
+        fold_ident_for_target(DbKind::Oracle, DbKind::Postgres, "USER_ID"),
+        "user_id"
+    );
+    assert_eq!(
+        fold_ident_for_target(DbKind::Oracle, DbKind::Postgres, "MixedCase"),
+        "MixedCase"
+    );
+    assert_eq!(
+        fold_ident_for_target(DbKind::Oracle, DbKind::Postgres, "COL$1"),
+        "col$1"
+    );
+
+    // Full plan reflects folded target names and PK.
+    let s = TableStructure {
+        columns: vec![
+            col("ID", "NUMBER(19)", false, true),
+            col("USER_NAME", "VARCHAR2(50 CHAR)", true, false),
+            col("MixedCol", "VARCHAR2(20 CHAR)", true, false),
+        ],
+        ..Default::default()
+    };
+    let plan = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Oracle,
+            source: TableRef::new(Some("HR".into()), "USERS"),
+            target_engine: DbKind::Postgres,
+            target: TableRef::new(Some("public".into()), "USERS"),
+            mode: CopyMode::CreateNew,
+            columns: None,
+            where_clause: None,
+        },
+        &s,
+        None,
+    )
+    .unwrap();
+    assert_eq!(plan.target.table, "users");
+    assert_eq!(plan.columns[0].target_name, "id");
+    assert_eq!(plan.columns[1].target_name, "user_name");
+    assert_eq!(plan.columns[2].target_name, "MixedCol");
+    assert_eq!(plan.primary_key, vec!["id".to_string()]);
+    let ddl = plan.create_table_sql.unwrap();
+    assert!(ddl.contains("CREATE TABLE \"public\".\"users\""));
+    assert!(ddl.contains("\"id\" numeric(19,0) NOT NULL"));
+    assert!(ddl.contains("PRIMARY KEY (\"id\")"));
+
+    // Collision after folding is an error.
+    let collide = TableStructure {
+        columns: vec![
+            col("id", "integer", false, true),
+            col("ID", "integer", true, false),
+        ],
+        ..Default::default()
+    };
+    let err = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Mysql,
+            source: TableRef::new(None, "t"),
+            target_engine: DbKind::Oracle,
+            target: TableRef::new(None, "t"),
+            mode: CopyMode::CreateNew,
+            columns: None,
+            where_clause: None,
+        },
+        &collide,
+        None,
+    )
+    .unwrap_err();
+    assert!(err.contains("collision"), "{err}");
+}
+
+#[test]
+fn append_mode_matches_target_checks_narrowing_not_null_and_generated() {
+    let src = TableStructure {
+        columns: vec![
+            col("id", "bigint", false, true),
+            col("note", "varchar(200)", true, false),
+            col("ts", "timestamptz", true, false),
+            col("missing", "text", true, false),
+        ],
+        ..Default::default()
+    };
+    let tgt = TableStructure {
+        columns: vec![
+            StructColumn {
+                auto_increment: true,
+                ..col("ID", "integer", false, true)
+            },
+            col("note", "varchar(50)", true, false),
+            col("ts", "timestamp", true, false),
+            col("required_col", "text", false, false),
+            StructColumn {
+                extra: Some("VIRTUAL GENERATED".into()),
+                ..col("gen_col", "text", true, false)
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Missing target_structure is rejected.
+    assert!(
+        plan_table_copy(
+            &TableCopySpec {
+                source_engine: DbKind::Postgres,
+                source: TableRef::new(None, "s"),
+                target_engine: DbKind::Postgres,
+                target: TableRef::new(None, "t"),
+                mode: CopyMode::Append,
+                columns: None,
+                where_clause: None,
+            },
+            &src,
+            None,
+        )
+        .is_err()
+    );
+
+    // Unmapped source column is rejected unless excluded.
+    let err = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Postgres,
+            source: TableRef::new(None, "s"),
+            target_engine: DbKind::Postgres,
+            target: TableRef::new(None, "t"),
+            mode: CopyMode::Append,
+            columns: None,
+            where_clause: None,
+        },
+        &src,
+        Some(&tgt),
+    )
+    .unwrap_err();
+    assert!(err.contains("missing"), "{err}");
+
+    // Excluding "missing" succeeds and emits narrowing, generated, UTC, and NOT NULL warnings.
+    let plan = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Postgres,
+            source: TableRef::new(None, "s"),
+            target_engine: DbKind::Postgres,
+            target: TableRef::new(None, "t"),
+            mode: CopyMode::Append,
+            columns: Some(vec!["id".into(), "note".into(), "ts".into()]),
+            where_clause: None,
+        },
+        &src,
+        Some(&tgt),
+    )
+    .unwrap();
+    assert_eq!(plan.columns[0].target_name, "ID");
+    assert_eq!(plan.columns[0].target_type, "integer");
+    assert!(plan.warnings.iter().any(|w| matches!(
+        w.detail,
+        WarningDetail::AppendNarrowing {
+            reason: NarrowingReason::IntegerRange,
+            ..
+        }
+    )));
+    assert!(plan.warnings.iter().any(|w| matches!(
+        w.detail,
+        WarningDetail::AppendNarrowing {
+            reason: NarrowingReason::TextLength,
+            ..
+        }
+    )));
+    assert!(
+        plan.warnings
+            .iter()
+            .any(|w| matches!(w.detail, WarningDetail::DateTimeTzConvertedToUtc { .. }))
+    );
+    assert!(plan.warnings.iter().any(|w| matches!(
+        w.detail,
+        WarningDetail::AppendTargetGenerated {
+            is_identity: true,
+            ..
+        }
+    )));
+    assert!(plan.warnings.iter().any(|w| {
+        w.column.as_deref() == Some("required_col")
+            && w.detail == WarningDetail::AppendTargetNotNullUnmapped
+    }));
+
+    // Ambiguous case-insensitive target match is an error.
+    let ambig_tgt = TableStructure {
+        columns: vec![
+            col("id", "integer", false, true),
+            col("ID", "integer", false, false),
+        ],
+        ..Default::default()
+    };
+    let ambig_src = TableStructure {
+        columns: vec![col("Id", "integer", false, true)],
+        ..Default::default()
+    };
+    let err = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Mysql,
+            source: TableRef::new(None, "s"),
+            target_engine: DbKind::Postgres,
+            target: TableRef::new(None, "t"),
+            mode: CopyMode::Append,
+            columns: None,
+            where_clause: None,
+        },
+        &ambig_src,
+        Some(&ambig_tgt),
+    )
+    .unwrap_err();
+    assert!(err.contains("multiple columns"), "{err}");
+}
+
+#[test]
+fn structure_cap_truncation_is_detected() {
+    let ok = TableStructure {
+        columns: vec![col("id", "integer", false, true)],
+        ..Default::default()
+    };
+    assert!(check_structure_not_truncated("t", &ok, 2).is_ok());
+
+    let cut_cols = TableStructure {
+        columns: vec![
+            col("a", "integer", false, true),
+            col("b", "integer", true, false),
+        ],
+        ..Default::default()
+    };
+    assert!(
+        check_structure_not_truncated("t", &cut_cols, 2)
+            .unwrap_err()
+            .contains("columns")
+    );
+
+    let cut_idx = TableStructure {
+        columns: vec![col("a", "integer", false, true)],
+        indexes: vec![StructIndex {
+            name: "i".into(),
+            columns: vec!["a".into(), "b".into()],
+            unique: false,
+            primary: false,
+            kind: String::new(),
+        }],
+        ..Default::default()
+    };
+    assert!(
+        check_structure_not_truncated("t", &cut_idx, 2)
+            .unwrap_err()
+            .contains("index key columns")
+    );
 }
 
 #[test]
@@ -459,7 +922,7 @@ fn plan_preserves_pk_order_not_null_and_reports_not_copied() {
         where_clause: Some("WHERE id > 10".into()),
     };
 
-    let plan = plan_table_copy(&spec, &structure).unwrap();
+    let plan = plan_table_copy(&spec, &structure, None).unwrap();
     let ddl = plan.create_table_sql.as_ref().unwrap();
     assert!(ddl.contains("CREATE TABLE `app`.`items_copy`"));
     assert!(ddl.contains("`id` BIGINT NOT NULL"));
@@ -471,18 +934,31 @@ fn plan_preserves_pk_order_not_null_and_reports_not_copied() {
         plan.select_sql,
         "SELECT \"id\", \"tenant\", \"weird\", \"note\" FROM \"public\".\"items\" WHERE id > 10"
     );
-    assert!(plan.warnings.iter().any(
-        |w| w.kind == WarningKind::UnknownTypeFallback && w.column.as_deref() == Some("weird")
-    ));
-    assert_eq!(plan.not_copied.len(), 4);
-    assert!(plan.not_copied.iter().any(|s| s.contains("defaults (1)")));
-    assert!(plan.not_copied.iter().any(|s| s.contains("indexes (1)")));
-    assert!(
-        plan.not_copied
-            .iter()
-            .any(|s| s.contains("foreign keys (1)"))
+    assert!(plan.warnings.iter().any(|w| {
+        w.kind == WarningKind::UnknownTypeFallback && w.column.as_deref() == Some("weird")
+    }));
+    assert_eq!(
+        plan.not_copied,
+        vec![
+            NotCopiedItem {
+                kind: NotCopiedKind::Defaults,
+                count: 1
+            },
+            NotCopiedItem {
+                kind: NotCopiedKind::NonPrimaryIndexes,
+                count: 1
+            },
+            NotCopiedItem {
+                kind: NotCopiedKind::ForeignKeys,
+                count: 1
+            },
+            NotCopiedItem {
+                kind: NotCopiedKind::Identity,
+                count: 1
+            },
+        ]
     );
-    assert!(plan.not_copied.iter().any(|s| s.contains("identity")));
+    assert!(plan.not_copied[0].to_string().contains("defaults (1)"));
 }
 
 #[test]
@@ -504,16 +980,15 @@ fn plan_omits_pk_on_partial_subset_and_lob_pk() {
         columns: Some(vec!["a".into(), "body".into()]),
         where_clause: None,
     };
-    let plan = plan_table_copy(&spec, &structure).unwrap();
+    let plan = plan_table_copy(&spec, &structure, None).unwrap();
     assert!(plan.primary_key.is_empty());
     assert!(
         plan.warnings
             .iter()
-            .any(|w| w.kind == WarningKind::PrimaryKeyIssue)
+            .any(|w| w.detail == WarningDetail::PrimaryKeyOmittedSubset)
     );
     assert!(!plan.create_table_sql.unwrap().contains("PRIMARY KEY"));
 
-    // Unbounded text PK on Oracle gets omitted with a PrimaryKeyIssue warning.
     let lob_struct = TableStructure {
         columns: vec![col("k", "text", false, true)],
         ..Default::default()
@@ -527,13 +1002,13 @@ fn plan_omits_pk_on_partial_subset_and_lob_pk() {
         columns: None,
         where_clause: None,
     };
-    let lob_plan = plan_table_copy(&lob_spec, &lob_struct).unwrap();
+    let lob_plan = plan_table_copy(&lob_spec, &lob_struct, None).unwrap();
     assert!(lob_plan.primary_key.is_empty());
     assert!(
         lob_plan
             .warnings
             .iter()
-            .any(|w| w.kind == WarningKind::PrimaryKeyIssue)
+            .any(|w| matches!(w.detail, WarningDetail::PrimaryKeyLobUnsupported { .. }))
     );
     assert!(
         lob_plan
@@ -569,112 +1044,134 @@ fn sqlgen_oracle_insert_and_cell_conversions() {
         "INSERT ALL INTO \"HR\".\"T\" (\"id\", \"d\", \"ts\", \"tstz\") VALUES (?, TO_DATE(?, 'YYYY-MM-DD'), TO_TIMESTAMP(?, 'YYYY-MM-DD HH24:MI:SS.FF9'), TO_TIMESTAMP_TZ(?, 'YYYY-MM-DD HH24:MI:SS.FF9 TZH:TZM')) SELECT 1 FROM DUAL"
     );
 
-    // Binary valid UTF-8 still emits Param::Bytes!
+    let bin = NeutralType::Binary {
+        max_len: None,
+        fixed: false,
+    };
     assert_eq!(
-        sqlgen::cell_to_param(
-            DbKind::Postgres,
-            &NeutralType::Binary {
-                max_len: None,
-                fixed: false
-            },
-            Cell::Text("hello")
-        ),
+        sqlgen::cell_to_param(DbKind::Postgres, &bin, &bin, Cell::Text("hello")).unwrap(),
         Param::Bytes(b"hello".to_vec())
     );
     assert_eq!(
-        sqlgen::cell_to_param(
-            DbKind::Postgres,
-            &NeutralType::Binary {
-                max_len: None,
-                fixed: false
-            },
-            Cell::Bytes(&[0x00, 0xff])
-        ),
+        sqlgen::cell_to_param(DbKind::Postgres, &bin, &bin, Cell::Bytes(&[0x00, 0xff])).unwrap(),
         Param::Bytes(vec![0x00, 0xff])
     );
 
-    // NULL vs empty string preserved.
+    let txt = NeutralType::Text {
+        max_len: None,
+        fixed: false,
+    };
     assert_eq!(
-        sqlgen::cell_to_param(
-            DbKind::Postgres,
-            &NeutralType::Text {
-                max_len: None,
-                fixed: false
-            },
-            Cell::Null
-        ),
+        sqlgen::cell_to_param(DbKind::Postgres, &txt, &txt, Cell::Null).unwrap(),
         Param::Null
     );
     assert_eq!(
-        sqlgen::cell_to_param(
-            DbKind::Postgres,
-            &NeutralType::Text {
-                max_len: None,
-                fixed: false
-            },
-            Cell::Text("")
-        ),
+        sqlgen::cell_to_param(DbKind::Postgres, &txt, &txt, Cell::Text("")).unwrap(),
         Param::Text(String::new())
     );
 
-    // Exact decimal & huge unsigned integer untouched.
+    let dec = NeutralType::Decimal {
+        precision: Some(38),
+        scale: Some(12),
+    };
     assert_eq!(
         sqlgen::cell_to_param(
             DbKind::Postgres,
-            &NeutralType::Decimal {
-                precision: Some(38),
-                scale: Some(12)
-            },
+            &dec,
+            &dec,
             Cell::Text("12345678901234567890123456.123456789012")
-        ),
+        )
+        .unwrap(),
         Param::Text("12345678901234567890123456.123456789012".into())
     );
+    let u64t = NeutralType::BigInt { unsigned: true };
     assert_eq!(
         sqlgen::cell_to_param(
             DbKind::Postgres,
-            &NeutralType::BigInt { unsigned: true },
+            &u64t,
+            &u64t,
             Cell::Text("18446744073709551615")
-        ),
+        )
+        .unwrap(),
         Param::Text("18446744073709551615".into())
     );
 
-    // Timestamp normalization does NOT shift time zones.
+    let tstz = NeutralType::DateTime {
+        precision: Some(6),
+        with_tz: true,
+    };
     assert_eq!(
         sqlgen::cell_to_param(
             DbKind::Oracle,
-            &NeutralType::DateTime {
-                precision: Some(6),
-                with_tz: true
-            },
+            &tstz,
+            &tstz,
             Cell::Text("2026-11-15T08:30:01.123456+02:00")
-        ),
+        )
+        .unwrap(),
         Param::Text("2026-11-15 08:30:01.123456 +02:00".into())
     );
-    assert_eq!(
-        sqlgen::cell_to_param(
-            DbKind::Mysql,
-            &NeutralType::DateTime {
-                precision: Some(6),
-                with_tz: true
-            },
-            Cell::Text("2026-11-15T08:30:01.123456+02:00")
-        ),
-        Param::Text("2026-11-15 08:30:01.123456".into())
-    );
+    let ts7 = NeutralType::DateTime {
+        precision: Some(7),
+        with_tz: false,
+    };
     assert_eq!(
         sqlgen::cell_to_param(
             DbKind::SqlServer,
-            &NeutralType::DateTime {
-                precision: Some(7),
-                with_tz: false
-            },
+            &ts7,
+            &ts7,
             Cell::Text("2026-11-15T08:30:01.123456789")
-        ),
+        )
+        .unwrap(),
         Param::Text("2026-11-15 08:30:01.1234567".into())
     );
 }
 
 // ---- SQLite -> SQLite end-to-end tests ----
+
+#[tokio::test]
+async fn sqlite_same_file_is_rejected_before_creating_target() {
+    let path = temp_sqlite("same-file");
+    let src = db_sqlite::SqliteDriver::connect(&path, false)
+        .await
+        .unwrap();
+    let dst = db_sqlite::SqliteDriver::connect(&path, false)
+        .await
+        .unwrap();
+    exec_sql(&src, "CREATE TABLE orig (id INTEGER PRIMARY KEY, v TEXT)").await;
+    exec_sql(&src, "INSERT INTO orig VALUES (1, 'a'), (2, 'b')").await;
+
+    let spec = TableCopySpec {
+        source_engine: DbKind::Sqlite,
+        source: TableRef::new(None, "orig"),
+        target_engine: DbKind::Sqlite,
+        target: TableRef::new(None, "copy_same"),
+        mode: CopyMode::CreateNew,
+        columns: None,
+        where_clause: None,
+    };
+    let plan = inspect_and_plan(&src, None, &spec).await.unwrap();
+    let gated = GatedTarget::after_production_gate(&plan);
+    let rep = copy_table(
+        &src,
+        &dst,
+        &plan,
+        &gated,
+        &CopyOptions::default(),
+        &new_cancel(),
+        |_| {},
+    )
+    .await;
+    assert!(!rep.ok());
+    assert!(!rep.table_created);
+    assert!(rep.fatal.unwrap().contains("same SQLite file"));
+    let tables = read_all(
+        &src,
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'copy_same'",
+    )
+    .await;
+    assert!(tables.is_empty(), "target table must not be created");
+    remove_temp_sqlite(&path);
+}
 
 #[tokio::test]
 async fn sqlite_to_sqlite_end_to_end_round_trip() {
@@ -715,7 +1212,7 @@ async fn sqlite_to_sqlite_end_to_end_round_trip() {
             Param::Text("1".into()),
             Param::Text(big_dec.into()),
             Param::Text(exact_dec.into()),
-            Param::Text(String::new()), // empty string (must NOT become NULL!)
+            Param::Text(String::new()),
             Param::Bytes(raw_bin.clone()),
             Param::Text(ts.into()),
         ],
@@ -757,7 +1254,7 @@ async fn sqlite_to_sqlite_end_to_end_round_trip() {
         columns: None,
         where_clause: None,
     };
-    let plan = inspect_and_plan(&src, &spec).await.unwrap();
+    let plan = inspect_and_plan(&src, None, &spec).await.unwrap();
     let gated = GatedTarget::after_production_gate(&plan);
     let cancel = new_cancel();
     let mut last_progress = None;
@@ -789,7 +1286,6 @@ async fn sqlite_to_sqlite_end_to_end_round_trip() {
     )
     .await;
     assert_eq!(rows.len(), 3);
-    // Row 0: i64::MIN
     assert_eq!(
         cell_text(&rows[0][0]).as_deref(),
         Some(i64::MIN.to_string().as_str())
@@ -798,14 +1294,12 @@ async fn sqlite_to_sqlite_end_to_end_round_trip() {
     assert_eq!(cell_text(&rows[0][2]).as_deref(), Some("0.0000000001"));
     assert_eq!(rows[0][3], None);
     assert_eq!(rows[0][4].as_deref(), Some(&[][..]));
-    // Row 1: id = 1
     assert_eq!(cell_text(&rows[1][0]).as_deref(), Some("1"));
     assert_eq!(cell_text(&rows[1][1]).as_deref(), Some(big_dec));
     assert_eq!(cell_text(&rows[1][2]).as_deref(), Some(exact_dec));
-    assert_eq!(cell_text(&rows[1][3]).as_deref(), Some("")); // empty string kept!
+    assert_eq!(cell_text(&rows[1][3]).as_deref(), Some(""));
     assert_eq!(rows[1][4].as_deref(), Some(raw_bin.as_slice()));
     assert_eq!(cell_text(&rows[1][5]).as_deref(), Some(ts));
-    // Row 2: i64::MAX
     assert_eq!(cell_text(&rows[2][0]).as_deref(), Some(big_int.as_str()));
     assert_eq!(rows[2][1], None);
     assert_eq!(rows[2][2], None);
@@ -813,7 +1307,7 @@ async fn sqlite_to_sqlite_end_to_end_round_trip() {
     assert_eq!(rows[2][4].as_deref(), Some(utf8_bin.as_slice()));
     assert_eq!(rows[2][5], None);
 
-    // Append mode with WHERE and column subset (never truncates existing rows).
+    // Append mode now inspects target structure.
     let append_spec = TableCopySpec {
         source_engine: DbKind::Sqlite,
         source: TableRef::new(None, "items"),
@@ -823,7 +1317,9 @@ async fn sqlite_to_sqlite_end_to_end_round_trip() {
         columns: Some(vec!["id".into(), "txt".into()]),
         where_clause: Some("id = 1".into()),
     };
-    let append_plan = inspect_and_plan(&src, &append_spec).await.unwrap();
+    let append_plan = inspect_and_plan(&src, Some(&dst), &append_spec)
+        .await
+        .unwrap();
     let append_gated = GatedTarget::after_production_gate(&append_plan);
     let append_rep = copy_table(
         &src,
@@ -844,7 +1340,6 @@ async fn sqlite_to_sqlite_end_to_end_round_trip() {
     assert_eq!(append_rep.rows_committed, 0);
     assert_eq!(append_rep.rows_skipped, 1);
     assert_eq!(append_rep.errors.len(), 1);
-    // Original 3 rows are untouched!
     assert_eq!(
         read_all(&dst, "SELECT COUNT(*) FROM items_copy").await[0][0],
         Some(b"3".to_vec())
@@ -879,7 +1374,6 @@ async fn sqlite_cancel_and_single_tx_rollback_report_exact_committed_rows() {
         .await;
     }
 
-    // PerBatch cancel after first batch commits.
     let spec = TableCopySpec {
         source_engine: DbKind::Sqlite,
         source: TableRef::new(None, "nums"),
@@ -889,11 +1383,10 @@ async fn sqlite_cancel_and_single_tx_rollback_report_exact_committed_rows() {
         columns: None,
         where_clause: None,
     };
-    let plan = inspect_and_plan(&src, &spec).await.unwrap();
+    let plan = inspect_and_plan(&src, None, &spec).await.unwrap();
     let gated = GatedTarget::after_production_gate(&plan);
     let cancel = new_cancel();
     let cancel_cb = cancel.clone();
-    // Pre-cancel after the first batch is read by polling progress.
     let rep = copy_table(
         &src,
         &dst,
@@ -912,7 +1405,6 @@ async fn sqlite_cancel_and_single_tx_rollback_report_exact_committed_rows() {
         },
     )
     .await;
-    // Target table must still exist (never dropped).
     let actual: u64 = cell_text(&read_all(&dst, "SELECT COUNT(*) FROM nums_pb").await[0][0])
         .unwrap()
         .parse()
@@ -920,18 +1412,6 @@ async fn sqlite_cancel_and_single_tx_rollback_report_exact_committed_rows() {
     assert_eq!(rep.rows_committed, actual);
     assert!(rep.table_created);
 
-    // Single scope error rolls back everything; committed is exactly 0.
-    let bad_spec = TableCopySpec {
-        source_engine: DbKind::Sqlite,
-        source: TableRef::new(None, "nums"),
-        target_engine: DbKind::Sqlite,
-        target: TableRef::new(None, "nums_single"),
-        mode: CopyMode::CreateNew,
-        columns: None,
-        where_clause: None,
-    };
-    let bad_plan = inspect_and_plan(&src, &bad_spec).await.unwrap();
-    let bad_gated = GatedTarget::after_production_gate(&bad_plan);
     exec_sql(
         &dst,
         "CREATE TABLE nums_single (id INTEGER NOT NULL PRIMARY KEY, v TEXT)",
@@ -943,16 +1423,27 @@ async fn sqlite_cancel_and_single_tx_rollback_report_exact_committed_rows() {
         vec![Param::Text("25".into()), Param::Text("conflict".into())],
     )
     .await;
-    let append_plan = TableCopyPlan {
-        mode: CopyMode::Append,
-        create_table_sql: None,
-        ..bad_plan
-    };
+    let append_plan = inspect_and_plan(
+        &src,
+        Some(&dst),
+        &TableCopySpec {
+            source_engine: DbKind::Sqlite,
+            source: TableRef::new(None, "nums"),
+            target_engine: DbKind::Sqlite,
+            target: TableRef::new(None, "nums_single"),
+            mode: CopyMode::Append,
+            columns: None,
+            where_clause: None,
+        },
+    )
+    .await
+    .unwrap();
+    let append_gated = GatedTarget::after_production_gate(&append_plan);
     let rep_single = copy_table(
         &src,
         &dst,
         &append_plan,
-        &bad_gated,
+        &append_gated,
         &CopyOptions {
             batch_size: 10,
             on_error: OnError::Stop,
@@ -965,7 +1456,6 @@ async fn sqlite_cancel_and_single_tx_rollback_report_exact_committed_rows() {
     assert!(!rep_single.ok());
     assert!(rep_single.rolled_back);
     assert_eq!(rep_single.rows_committed, 0);
-    // Pre-existing row 25 is still there (never truncated or dropped!).
     assert_eq!(
         read_all(&dst, "SELECT COUNT(*) FROM nums_single").await[0][0],
         Some(b"1".to_vec())
@@ -973,6 +1463,89 @@ async fn sqlite_cancel_and_single_tx_rollback_report_exact_committed_rows() {
 
     remove_temp_sqlite(&src_path);
     remove_temp_sqlite(&dst_path);
+}
+
+#[tokio::test]
+async fn cancel_reports_cancelled_even_when_driver_ends_with_failed() {
+    struct FailOnCancelSource {
+        cancel: Arc<Cancel>,
+    }
+    impl Driver for FailOnCancelSource {
+        fn kind(&self) -> &'static str {
+            "fail-on-cancel"
+        }
+        fn query(&self, _sql: String, _opts: QueryOptions) -> QueryHandle {
+            let (sink, handle) = channel(2, Arc::new(MockCtl));
+            let cancel = self.cancel.clone();
+            tokio::spawn(async move {
+                let _ = sink
+                    .send(QueryEvent::Columns(vec![ColumnMeta {
+                        name: "id".into(),
+                        type_name: "integer".into(),
+                        nullable: Some(false),
+                        origin: None,
+                    }]))
+                    .await;
+                cancel.cancel();
+                let _ = sink
+                    .send(QueryEvent::Finished(Outcome::Failed(DbError::new(
+                        db_core::ErrorKind::Query,
+                        "ORA-01013: user requested cancel of current operation",
+                    ))))
+                    .await;
+            });
+            handle
+        }
+        fn kill_session(&self, _: u64) -> QueryHandle {
+            db_core::finished(Outcome::Done { rows: 0 })
+        }
+    }
+
+    let cancel = new_cancel();
+    let src = FailOnCancelSource {
+        cancel: cancel.clone(),
+    };
+    let dst = SlowTarget {
+        produced: Arc::new(AtomicUsize::new(0)),
+        consumed: Arc::new(AtomicUsize::new(0)),
+        max_ahead: Arc::new(AtomicUsize::new(0)),
+        delay: Duration::ZERO,
+    };
+    let s = TableStructure {
+        columns: vec![col("id", "integer", false, true)],
+        ..Default::default()
+    };
+    let plan = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Postgres,
+            source: TableRef::new(None, "s"),
+            target_engine: DbKind::Postgres,
+            target: TableRef::new(None, "t"),
+            mode: CopyMode::Append,
+            columns: None,
+            where_clause: None,
+        },
+        &s,
+        Some(&s),
+    )
+    .unwrap();
+    let gated = GatedTarget::after_production_gate(&plan);
+    let rep = copy_table(
+        &src,
+        &dst,
+        &plan,
+        &gated,
+        &CopyOptions::default(),
+        &cancel,
+        |_| {},
+    )
+    .await;
+    assert!(rep.cancelled);
+    assert!(
+        rep.fatal.is_none(),
+        "expected no fatal, got {:?}",
+        rep.fatal
+    );
 }
 
 #[tokio::test]
@@ -993,6 +1566,7 @@ async fn multi_table_copy_aggregates_totals() {
 
     let p1 = inspect_and_plan(
         &src,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Sqlite,
             source: TableRef::new(None, "t1"),
@@ -1007,6 +1581,7 @@ async fn multi_table_copy_aggregates_totals() {
     .unwrap();
     let p2 = inspect_and_plan(
         &src,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Sqlite,
             source: TableRef::new(None, "t2"),
@@ -1056,6 +1631,7 @@ async fn gated_target_mismatch_is_rejected() {
 
     let pa = inspect_and_plan(
         &src,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Sqlite,
             source: TableRef::new(None, "a"),
@@ -1070,6 +1646,7 @@ async fn gated_target_mismatch_is_rejected() {
     .unwrap();
     let pb = inspect_and_plan(
         &src,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Sqlite,
             source: TableRef::new(None, "b"),
@@ -1259,6 +1836,7 @@ async fn slow_target_applies_backpressure_and_bounds_reader_buffer() {
             where_clause: None,
         },
         &structure,
+        Some(&structure),
     )
     .unwrap();
     let gated = GatedTarget::after_production_gate(&plan);
@@ -1279,7 +1857,6 @@ async fn slow_target_applies_backpressure_and_bounds_reader_buffer() {
 
     assert!(rep.ok(), "copy failed: {:?}", rep.fatal);
     assert_eq!(rep.rows_committed, 500);
-    // Reader may only stay ahead by the bounded channel window (+1 in flight).
     let peak = max_ahead.load(Ordering::SeqCst);
     assert!(
         peak <= DEFAULT_WINDOW + 1,
@@ -1479,6 +2056,7 @@ async fn live_mysql_to_postgres() {
 
     let plan = inspect_and_plan(
         &mysql,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Mysql,
             source: TableRef::new(Some(my_db.clone()), tbl),
@@ -1576,14 +2154,15 @@ async fn live_postgres_to_mysql() {
                 bin_col bytea,
                 uid uuid,
                 js jsonb,
-                ts timestamp(6) without time zone
+                ts timestamp(6) without time zone,
+                tstz timestamptz(6)
             )"
         ),
     )
     .await;
     exec_params(
         &pg,
-        &format!("INSERT INTO \"{pg_schema}\".\"{tbl}\" VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+        &format!("INSERT INTO \"{pg_schema}\".\"{tbl}\" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
         vec![
             Param::Text("9007199254740993".into()),
             Param::Text("-98765432109876543210.123456".into()),
@@ -1593,12 +2172,14 @@ async fn live_postgres_to_mysql() {
             Param::Text("550e8400-e29b-41d4-a716-446655440000".into()),
             Param::Text("{\"a\":[1,2]}".into()),
             Param::Text("2026-07-04 12:34:56.654321".into()),
+            // 12:00+08:00 == 04:00:00 UTC.
+            Param::Text("2026-07-04 12:00:00.123456+08:00".into()),
         ],
     )
     .await;
     exec_params(
         &pg,
-        &format!("INSERT INTO \"{pg_schema}\".\"{tbl}\" VALUES (?, ?, ?, ?, ?, ?, ?, ?)"),
+        &format!("INSERT INTO \"{pg_schema}\".\"{tbl}\" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
         vec![
             Param::Text("2".into()),
             Param::Null,
@@ -1608,12 +2189,15 @@ async fn live_postgres_to_mysql() {
             Param::Null,
             Param::Null,
             Param::Null,
+            // 12:00-05:00 == 17:00:00 UTC.
+            Param::Text("2026-07-04 12:00:00.654321-05:00".into()),
         ],
     )
     .await;
 
     let plan = inspect_and_plan(
         &pg,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Postgres,
             source: TableRef::new(Some(pg_schema.clone()), tbl),
@@ -1626,6 +2210,13 @@ async fn live_postgres_to_mysql() {
     )
     .await
     .unwrap();
+    assert!(plan.warnings.iter().any(|w| {
+        w.column.as_deref() == Some("tstz")
+            && w.detail
+                == WarningDetail::DateTimeTzConvertedToUtc {
+                    engine: DbKind::Mysql,
+                }
+    }));
     let gated = GatedTarget::after_production_gate(&plan);
     let rep = copy_table(
         &pg,
@@ -1643,7 +2234,7 @@ async fn live_postgres_to_mysql() {
     let rows = read_all(
         &mysql,
         &format!(
-            "SELECT id, dec_col, flag, txt, bin_col, uid, js, ts FROM `{my_db}`.`{tbl}` ORDER BY id"
+            "SELECT id, dec_col, flag, txt, bin_col, uid, js, ts, tstz FROM `{my_db}`.`{tbl}` ORDER BY id"
         ),
     )
     .await;
@@ -1652,6 +2243,10 @@ async fn live_postgres_to_mysql() {
     assert_eq!(rows[0][1], None);
     assert_eq!(cell_text(&rows[0][3]).as_deref(), Some(""));
     assert_eq!(rows[0][4].as_deref(), Some(&[][..]));
+    assert_eq!(
+        cell_text(&rows[0][8]).as_deref(),
+        Some("2026-07-04 17:00:00.654321")
+    );
     assert_eq!(cell_text(&rows[1][0]).as_deref(), Some("9007199254740993"));
     assert_eq!(
         cell_text(&rows[1][1]).as_deref(),
@@ -1667,6 +2262,10 @@ async fn live_postgres_to_mysql() {
     assert_eq!(
         cell_text(&rows[1][7]).as_deref(),
         Some("2026-07-04 12:34:56.654321")
+    );
+    assert_eq!(
+        cell_text(&rows[1][8]).as_deref(),
+        Some("2026-07-04 04:00:00.123456")
     );
 
     exec_sql(
@@ -1727,13 +2326,31 @@ async fn live_oracle_to_postgres() {
             Param::Text("oracle 🎉".into()),
             Param::Bytes(vec![0xde, 0xad, 0x00, 0xbe, 0xef]),
             Param::Text("2026-03-10 14:15:16".into()),
+            // 14:15:16 +02:00 == 12:15:16 UTC.
             Param::Text("2026-03-10 14:15:16.123456 +02:00".into()),
+        ],
+    )
+    .await;
+    exec_params(
+        &ora,
+        &format!(
+            "INSERT INTO \"{schema}\".\"{tbl}\" VALUES (?, ?, ?, ?, TO_DATE(?, 'YYYY-MM-DD HH24:MI:SS'), TO_TIMESTAMP_TZ(?, 'YYYY-MM-DD HH24:MI:SS.FF6 TZH:TZM'))"
+        ),
+        vec![
+            Param::Text("2".into()),
+            Param::Text("0.000001".into()),
+            Param::Text("offset2".into()),
+            Param::Bytes(vec![0x01, 0x02]),
+            Param::Text("2026-03-10 08:00:00".into()),
+            // 14:15:16 -05:30 == 19:45:16 UTC.
+            Param::Text("2026-03-10 14:15:16.654321 -05:30".into()),
         ],
     )
     .await;
 
     let plan = inspect_and_plan(
         &ora,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Oracle,
             source: TableRef::new(Some(schema.clone()), tbl),
@@ -1746,6 +2363,9 @@ async fn live_oracle_to_postgres() {
     )
     .await
     .unwrap();
+    // Oracle uppercase column names fold to lowercase unquoted PG names.
+    assert_eq!(plan.columns[0].target_name, "id");
+    assert_eq!(plan.columns[5].target_name, "tstz");
     let gated = GatedTarget::after_production_gate(&plan);
     let rep = copy_table(
         &ora,
@@ -1758,16 +2378,17 @@ async fn live_oracle_to_postgres() {
     )
     .await;
     assert!(rep.ok(), "oracle->pg failed: {:?}", rep.fatal);
-    assert_eq!(rep.rows_committed, 1);
+    assert_eq!(rep.rows_committed, 2);
 
+    // Query WITHOUT quotes to prove case folding worked!
     let rows = read_all(
         &pg,
         &format!(
-            "SELECT \"ID\", \"DEC_COL\", \"TXT\", \"BIN_COL\", \"DT\", \"TSTZ\" AT TIME ZONE 'UTC' FROM \"{pg_schema}\".\"{pg_tbl}\""
+            "SELECT id, dec_col, txt, bin_col, dt, tstz AT TIME ZONE 'UTC' FROM \"{pg_schema}\".\"{pg_tbl}\" ORDER BY id"
         ),
     )
     .await;
-    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.len(), 2);
     assert_eq!(cell_text(&rows[0][0]).as_deref(), Some("1"));
     assert_eq!(
         cell_text(&rows[0][1]).as_deref(),
@@ -1782,13 +2403,20 @@ async fn live_oracle_to_postgres() {
         cell_text(&rows[0][4]).as_deref(),
         Some("2026-03-10 14:15:16")
     );
-    // 2026-03-10 14:15:16.123456 +02:00 == 2026-03-10 12:15:16.123456 UTC.
     assert!(
         cell_text(&rows[0][5])
             .unwrap()
             .starts_with("2026-03-10 12:15:16.123456"),
         "got {:?}",
         cell_text(&rows[0][5])
+    );
+    assert_eq!(cell_text(&rows[1][0]).as_deref(), Some("2"));
+    assert!(
+        cell_text(&rows[1][5])
+            .unwrap()
+            .starts_with("2026-03-10 19:45:16.654321"),
+        "got {:?}",
+        cell_text(&rows[1][5])
     );
 
     exec_sql(&ora, &format!("DROP TABLE \"{schema}\".\"{tbl}\"")).await;
@@ -1871,6 +2499,7 @@ async fn live_sqlserver_to_postgres() {
 
     let plan = inspect_and_plan(
         &ms,
+        None,
         &TableCopySpec {
             source_engine: DbKind::SqlServer,
             source: TableRef::new(Some("dbo".into()), tbl),
@@ -1970,7 +2599,6 @@ async fn live_bench_100k_mysql_to_postgres() {
     )
     .await;
 
-    // Seed 100,000 rows in batches of 2000.
     let total = 100_000usize;
     let seed_batch = 2_000usize;
     let session = mysql.session().await.unwrap();
@@ -1993,6 +2621,7 @@ async fn live_bench_100k_mysql_to_postgres() {
 
     let plan = inspect_and_plan(
         &mysql,
+        None,
         &TableCopySpec {
             source_engine: DbKind::Mysql,
             source: TableRef::new(Some(my_db.clone()), tbl),
