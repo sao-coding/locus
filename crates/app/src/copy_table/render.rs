@@ -79,20 +79,17 @@ impl CopyTables {
             .border_b_1()
             .border_color(t.ln)
             .child(
-                div()
+                bar_text(title, TX_BASE, cx)
                     .flex_none()
                     .font_semibold()
-                    .text_color(t.tx1)
-                    .child(title),
+                    .text_color(t.tx1),
             )
             .child(
-                div()
+                bar_text(sub, TX_XS, cx)
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(text_rem(TX_XS))
-                    .text_color(t.tx4)
-                    .child(sub),
+                    .text_color(t.tx4),
             )
             .child(
                 btn::icon("tcopy-close", IconName::Close)
@@ -401,23 +398,24 @@ impl CopyTables {
             .gap(px(S4))
             .items_center()
             .child(
-                div()
+                bar_text(plan.target.table.clone(), TX_BASE, cx)
                     .min_w_0()
                     .truncate()
                     .font_semibold()
-                    .text_color(t.tx1)
-                    .child(plan.target.table.clone()),
+                    .text_color(t.tx1),
             )
             .child(
-                div()
-                    .flex_none()
-                    .text_size(text_rem(TX_XS))
-                    .text_color(if append { t.yel_text } else { t.tx3 })
-                    .child(if append {
+                bar_text(
+                    if append {
                         t!("tcopy.append").into_owned()
                     } else {
                         t!("tcopy.create").into_owned()
-                    }),
+                    },
+                    TX_XS,
+                    cx,
+                )
+                .flex_none()
+                .text_color(if append { t.yel_text } else { t.tx3 }),
             )
             .child(div().flex_1())
             .when(sql.is_some(), |d| {

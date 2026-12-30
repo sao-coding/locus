@@ -577,7 +577,7 @@ fn utc_conversion_exact_rollovers_and_invalid_offsets() {
         Param::Text("2026-07-04 04:00:00".into())
     );
 
-    // Unparseable or missing offset MUST return Err.
+    // Unparsable or missing offset MUST return Err.
     assert!(
         sqlgen::cell_to_param(
             DbKind::Mysql,
