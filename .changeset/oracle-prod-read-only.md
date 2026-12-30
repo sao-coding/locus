@@ -2,4 +2,4 @@
 default: patch
 ---
 
-# Oracle: locked Production connections now enforce `SET TRANSACTION READ ONLY` on the server as a second line of defence (DML is refused; DDL, PL/SQL `COMMIT`, and autonomous transactions are not stopped by it)
+# Oracle: while a Production connection is locked, the server itself now refuses INSERT, UPDATE, DELETE and MERGE too. DDL and PL/SQL that commits by itself are still stopped only by Locus.
