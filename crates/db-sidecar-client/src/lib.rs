@@ -67,6 +67,8 @@ struct Inner {
     opts: ConnectOptions,
     /// Data-dictionary reads of `Catalog` stop after this many rows (Oracle).
     catalog_row_cap: AtomicU32,
+    /// Server-side read-only mode requested by the host (enforced on Oracle).
+    read_only: AtomicBool,
     current: Mutex<Option<Arc<Proc>>>,
     /// Serialises sidecar starts.
     start: tokio::sync::Mutex<()>,
@@ -106,6 +108,7 @@ impl SidecarDriver {
                 driver,
                 opts,
                 catalog_row_cap: AtomicU32::new(catalog::DEFAULT_ROW_CAP),
+                read_only: AtomicBool::new(false),
                 current: Mutex::new(None),
                 start: tokio::sync::Mutex::new(()),
                 next_qid: AtomicU32::new(1),
@@ -146,6 +149,27 @@ impl SidecarDriver {
         self.inner
             .catalog_row_cap
             .store(rows.max(1), Ordering::Relaxed);
+    }
+
+    /// Enables or disables server-side read-only mode on backends that support
+    /// it (Oracle). Sent in FIFO order before any subsequent request on the
+    /// running sidecar, and re-applied automatically if the sidecar restarts.
+    ///
+    /// On Oracle this uses `SET TRANSACTION READ ONLY` inside a non-autocommit
+    /// transaction, which refuses DML (`INSERT`, `UPDATE`, `DELETE`, `MERGE`,
+    /// `SELECT ... FOR UPDATE`) with `ORA-01456` without breaking
+    /// `DBMS_METADATA.GET_DDL` or `DBMS_OUTPUT`. It does not stop DDL
+    /// (implicit commit), PL/SQL `COMMIT`, `PRAGMA AUTONOMOUS_TRANSACTION`,
+    /// `LOCK TABLE`, or direct `SET TRANSACTION READ WRITE`.
+    ///
+    /// SQL Server has no real session- or transaction-level read-only mode,
+    /// so the sidecar ignores this frame for SQL Server.
+    pub fn set_read_only(&self, on: bool) {
+        self.inner.read_only.store(on, Ordering::SeqCst);
+        let cur = self.inner.current.lock();
+        if let Some(p) = cur.as_ref() {
+            p.send(proto::set_read_only_frame(on));
+        }
     }
 
     /// Pins one database connection for a run of statements that must stay
@@ -240,7 +264,13 @@ impl Inner {
             }
         });
         let p = process::spawn_proc(&self.exe, &self.driver, &self.opts, on_crash).await?;
-        *self.current.lock() = Some(p.clone());
+        {
+            let mut cur = self.current.lock();
+            if self.read_only.load(Ordering::SeqCst) {
+                p.send(proto::set_read_only_frame(true));
+            }
+            *cur = Some(p.clone());
+        }
         Ok(p)
     }
 
@@ -450,6 +480,10 @@ impl Driver for SidecarDriver {
 
     fn kill_session(&self, session_id: u64) -> QueryHandle {
         self.inner.clone().kill_session_handle(session_id)
+    }
+
+    fn set_read_only(&self, on: bool) {
+        SidecarDriver::set_read_only(self, on);
     }
 
     fn session(
