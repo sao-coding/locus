@@ -1,7 +1,8 @@
 //! Oracle through the sidecar. Ignored by default and gated by environment:
 //! `cargo test -p db-sidecar-client --test oracle_live -- --ignored`
 //!
-//! READ ONLY: only SELECT statements and data-dictionary reads, every one with a row
+//! READ ONLY, except for the killed-session test, which ends only sessions it opened
+//! itself: only SELECT statements and data-dictionary reads, every one with a row
 //! cap (<= 1000) and filtered by one owner. Nothing is written, no PL/SQL,
 //! no admin statements. The password comes from the environment and is never
 //! printed.
@@ -114,7 +115,7 @@ async fn oracle_select_catalog_and_cancel() {
 /// Kills only sessions this test opened from a second connection and checks that
 /// Oracle reports `ErrorKind::Connect` and the next query on the driver works.
 #[tokio::test]
-#[ignore = "needs a live Oracle server (ORACLE_TEST_*) with ALTER SYSTEM KILL SESSION privilege"]
+#[ignore = "needs a live Oracle server (ORACLE_TEST_*) whose user may read V$SESSION and has ALTER SYSTEM"]
 async fn oracle_killed_session_reports_connect_and_recovers() {
     let d = oracle().await;
     let killer = oracle().await;
