@@ -2,4 +2,4 @@
 default: patch
 ---
 
-# Lost connections on Oracle, SQL Server, MySQL, MariaDB and PostgreSQL (killed sessions, server shutdown, idle timeouts, EOF, and a sidecar crash) are now recognised as lost so the next Run reconnects and open transactions are marked lost. SQL Server also no longer hangs on a killed or dropped connection or sends a blind KILL for a reused SPID after a sidecar crash.
+# More lost connections are recognised, so the next run reconnects: sessions ended by an administrator, server shutdown and idle timeouts on Oracle, SQL Server, MySQL and MariaDB. SQL Server no longer hangs after its connection was closed.
