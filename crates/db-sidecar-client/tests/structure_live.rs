@@ -89,16 +89,28 @@ async fn run(d: &SidecarDriver, sql: &str) {
     }
 }
 
-/// `ORACLE_TEST_SYNONYM` = `schema.name` of a synonym of a table, in any case.
+/// `ORACLE_TEST_SYNONYM` = `schema.name` of a synonym of a table, in any case. Without it,
+/// ORACLE_TEST_WRITE=1 makes and drops `WB_TEST_SYN` and its table `WB_TEST_SYN_T`.
 #[tokio::test]
 #[ignore = "needs a live Oracle server (ORACLE_TEST_* environment)"]
 async fn structure_behind_a_synonym() {
-    let written = env("ORACLE_TEST_SYNONYM");
+    let given = std::env::var("ORACLE_TEST_SYNONYM").ok();
+    let own = given.is_none();
+    let written =
+        given.unwrap_or_else(|| format!("{}.wb_test_syn", env("ORACLE_TEST_USER").to_lowercase()));
+    assert!(
+        !own || std::env::var("ORACLE_TEST_WRITE").is_ok_and(|v| v == "1"),
+        "set ORACLE_TEST_SYNONYM or ORACLE_TEST_WRITE=1"
+    );
     let (schema, name) = written.split_once('.').expect("schema.name");
     let d = std::sync::Arc::new(connect().await);
-    let run = d.clone();
+    if own {
+        run(&d, "CREATE TABLE WB_TEST_SYN_T (A NUMBER PRIMARY KEY)").await;
+        run(&d, "CREATE SYNONYM WB_TEST_SYN FOR WB_TEST_SYN_T").await;
+    }
+    let shared = d.clone();
     let fetch: db_core::dictionary::Fetch = std::sync::Arc::new(move |s| {
-        let d = run.clone();
+        let d = shared.clone();
         Box::pin(async move {
             let mut h = d.execute(s.sql, s.params, opts());
             let mut out = Vec::new();
@@ -123,13 +135,26 @@ async fn structure_behind_a_synonym() {
             Ok(out)
         })
     });
-    let o = db_core::locate::oracle_table(fetch, schema, name)
-        .await
-        .unwrap()
-        .expect("not found");
     let c = d.catalog().unwrap();
-    let s = c.structure(&o.schema, &o.name, 200).await.unwrap();
-    let ddl = c.ddl(&o.schema, o.kind, &o.name).await.unwrap();
+    // Read first, assert after the objects are dropped.
+    let found = db_core::locate::oracle_table(fetch, schema, name).await;
+    let read = match &found {
+        Ok(Some(o)) => Some((
+            c.structure(&o.schema, &o.name, 200).await,
+            c.ddl(&o.schema, o.kind, &o.name).await,
+        )),
+        _ => None,
+    };
+    if own {
+        run(&d, "DROP SYNONYM WB_TEST_SYN").await;
+        run(&d, "DROP TABLE WB_TEST_SYN_T PURGE").await;
+    }
+    let o = found.unwrap().expect("not found");
+    let (s, ddl) = read.unwrap();
+    let (s, ddl) = (s.unwrap(), ddl.unwrap());
+    if own {
+        assert_eq!(o.name, "WB_TEST_SYN_T");
+    }
     println!(
         "{written} -> {}.{}: {} columns, {} indexes, DDL {} bytes",
         o.schema,
