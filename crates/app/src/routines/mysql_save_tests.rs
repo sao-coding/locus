@@ -50,7 +50,7 @@ fn failed(code: i64, msg: &str) -> QueryHandle {
 }
 
 /// A finished result with these rows (all of the same width).
-pub(in crate::routines) fn rows(rows: &[&[Option<&str>]]) -> QueryHandle {
+pub(crate) fn rows(rows: &[&[Option<&str>]]) -> QueryHandle {
     let (sink, handle) = channel(4, Arc::new(Noop));
     let width = rows.first().map_or(0, |r| r.len());
     let mut b = BatchBuilder::new(width);

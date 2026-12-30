@@ -181,6 +181,41 @@ pub async fn oracle(fetch: Fetch, name: ObjectName) -> Result<Option<Located>, D
     }
 }
 
+/// The table or view behind `schema.table` as a query wrote it, through its synonyms.
+/// Whether the names were quoted is not known here: they are tried as written first, then
+/// in upper case. An empty `schema` is the session's current one, then the public synonyms.
+pub async fn oracle_table(
+    fetch: Fetch,
+    schema: &str,
+    table: &str,
+) -> Result<Option<Located>, DbError> {
+    let (up_schema, up_table) = (schema.to_uppercase(), table.to_uppercase());
+    let mut names = vec![
+        (schema, table),
+        (up_schema.as_str(), table),
+        (up_schema.as_str(), up_table.as_str()),
+    ];
+    names.dedup();
+    for (schema, table) in names {
+        let owners = if schema.is_empty() {
+            vec![None, Some("PUBLIC")]
+        } else {
+            vec![Some(schema)]
+        };
+        for owner in owners {
+            if let Some(o) = find(&fetch, owner, table).await?
+                && matches!(
+                    o.kind,
+                    DbObjectKind::Table | DbObjectKind::View | DbObjectKind::MaterializedView
+                )
+            {
+                return Ok(Some(o));
+            }
+        }
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +334,34 @@ mod tests {
             ("emp_pkg@link", None),
         ] {
             assert_eq!(find(sql).as_deref(), want, "{sql}");
+        }
+    }
+
+    #[test]
+    fn a_table_as_a_query_names_it() {
+        const OBJECTS: &[Object] = &[
+            ("ME", "RULES", "SYNONYM", Some(("MSI", "RULES", None))),
+            ("ME", "EMP_V", "VIEW", None),
+            ("ME", "Mixed", "TABLE", None),
+            ("ME", "EMP_PKG", "PACKAGE", None),
+            ("MSI", "RULES", "TABLE", None),
+            ("SYS", "DUAL", "TABLE", None),
+            ("PUBLIC", "DUAL", "SYNONYM", Some(("SYS", "DUAL", None))),
+        ];
+        for (schema, table, want) in [
+            ("me", "rules", Some("MSI.RULES")),
+            ("", "rules", Some("MSI.RULES")),
+            ("MSI", "RULES", Some("MSI.RULES")),
+            ("me", "emp_v", Some("ME.EMP_V")),
+            ("me", "Mixed", Some("ME.Mixed")),
+            ("", "dual", Some("SYS.DUAL")),
+            ("me", "dual", None),
+            ("me", "emp_pkg", None),
+        ] {
+            let got = now(oracle_table(server(OBJECTS), schema, table))
+                .unwrap()
+                .map(|o| format!("{}.{}", o.schema, o.name));
+            assert_eq!(got.as_deref(), want, "{schema}.{table}");
         }
     }
 }

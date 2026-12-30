@@ -106,6 +106,46 @@ fn cache() -> &'static Mutex<HashMap<StructureRef, Entry>> {
     C.get_or_init(Default::default)
 }
 
+/// Oracle: what a name from a query turned out to be, so the same button finds the open tab.
+fn resolved() -> &'static Mutex<HashMap<StructureRef, StructureRef>> {
+    static C: OnceLock<Mutex<HashMap<StructureRef, StructureRef>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+/// The dictionary knows an Oracle table only by its exact name and owner: a name taken from
+/// a query may be in lower case, or a synonym of a table elsewhere.
+async fn resolve(driver: &Arc<DriverHandle>, r: StructureRef) -> Result<StructureRef, DbError> {
+    if driver.engine_kind() != DbKind::Oracle {
+        return Ok(r);
+    }
+    let d = driver.clone();
+    let run: locus_core::query::types::Fetch = Arc::new(move |s| {
+        let d = d.clone();
+        Box::pin(async move { crate::routines::fetch(&*d, s).await })
+    });
+    let found = locus_core::query::types::locate::oracle_table(run, &r.schema, &r.table).await?;
+    let Some(o) = found else {
+        let name = if r.schema.is_empty() {
+            r.table
+        } else {
+            format!("{}.{}", r.schema, r.table)
+        };
+        return Err(DbError::new(
+            ErrorKind::Query,
+            t!("locate.not_found", name = name).into_owned(),
+        ));
+    };
+    let real = StructureRef {
+        conn_id: r.conn_id.clone(),
+        schema: o.schema,
+        table: o.name,
+    };
+    if real != r {
+        resolved().lock().insert(r, real.clone());
+    }
+    Ok(real)
+}
+
 /// Reads the structure and the DDL (table first, then view).
 async fn read(
     driver: Arc<locus_core::connection::driver::DriverHandle>,
@@ -197,7 +237,12 @@ impl Locus {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let schema = if schema.is_empty() {
+        // Oracle: the server says what a name without a schema is (`resolve`).
+        let oracle = self
+            .conns
+            .iter()
+            .any(|c| c.id == conn_id && c.kind == DbKind::Oracle);
+        let schema = if schema.is_empty() && !oracle {
             self.default_schema(&conn_id).unwrap_or_default()
         } else {
             schema
@@ -207,6 +252,7 @@ impl Locus {
             schema,
             table,
         };
+        let r = resolved().lock().get(&r).cloned().unwrap_or(r);
         let found = self
             .space()
             .tabs
@@ -339,10 +385,27 @@ impl Locus {
             cx.notify();
         });
         cx.spawn_in(window, async move |this, cx| {
-            let res = read(driver, r.clone()).await;
-            if let Ok(e) = &res {
-                cache().lock().insert(r.clone(), e.clone());
-            }
+            let res = match resolve(&driver, r.clone()).await {
+                Ok(real) => {
+                    if real != r {
+                        let _ = this.update(cx, |this, cx| {
+                            tab.update(cx, |t, _| {
+                                if let Some(s) = t.structure.as_mut() {
+                                    s.r = real.clone();
+                                }
+                                t.title = Some(real.table.clone());
+                            });
+                            this.schedule_save(cx);
+                        });
+                    }
+                    let res = read(driver, real.clone()).await;
+                    if let Ok(e) = &res {
+                        cache().lock().insert(real, e.clone());
+                    }
+                    res
+                }
+                Err(e) => Err(e),
+            };
             let caps = this
                 .update(cx, |this, _| this.structure_mysql_caps(&r.conn_id))
                 .unwrap_or(caps);

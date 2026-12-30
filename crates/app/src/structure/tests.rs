@@ -1,9 +1,10 @@
 use super::*;
+use crate::routines::test_rows as rows;
 use crate::shell::ui_tests::{frame, in_window, locus, text_named};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::{TestEventExt as _, TestWindowExt as _};
 use locus_core::connection::db::{
-    Catalog, ColumnInfo, DbError, Driver, ErrorKind, ForeignKey, Outcome, QueryHandle,
+    Catalog, ColumnInfo, DbError, Driver, ErrorKind, ForeignKey, Outcome, Param, QueryHandle,
     QueryOptions, SchemaObject, StructColumn, TableStructure, finished,
 };
 use locus_core::connection::driver::DriverHandle;
@@ -139,6 +140,22 @@ impl Driver for StubDriver {
     fn query(&self, sql: String, _: QueryOptions) -> QueryHandle {
         self.state.lock().queries.push(sql);
         finished(Outcome::Done { rows: 0 })
+    }
+    /// Oracle's dictionary: `APPS.RULES` is a synonym of the table `MSI.RULES`.
+    fn execute(&self, sql: String, params: Vec<Param>, _: QueryOptions) -> QueryHandle {
+        let p: Vec<&str> = params
+            .iter()
+            .map(|p| match p {
+                Param::Text(t) => t.as_str(),
+                _ => "",
+            })
+            .collect();
+        match (sql.contains("ALL_SYNONYMS"), p.as_slice()) {
+            (true, ["APPS", "RULES"]) => rows(&[&[Some("MSI"), Some("RULES"), None]]),
+            (false, ["APPS", "RULES"]) => rows(&[&[Some("APPS"), Some("RULES"), Some("SYNONYM")]]),
+            (false, ["MSI", "RULES"]) => rows(&[&[Some("MSI"), Some("RULES"), Some("TABLE")]]),
+            _ => rows(&[]),
+        }
     }
     fn kill_session(&self, _: u64) -> QueryHandle {
         finished(Outcome::Done { rows: 0 })
@@ -704,4 +721,43 @@ fn a_column_change_is_confirmed_as_alter_whatever_its_sql() {
         assert_eq!(c.keyword, "ALTER", "{sql}");
         assert!(c.writes && c.kind == StatementKind::Ddl, "{sql}");
     }
+}
+
+/// `select * from apps.rules`: the Structure button passes the name as the query has it.
+#[gpui_kit::test]
+fn oracle_opens_the_table_behind_a_lower_case_synonym(cx: &mut TestAppContext) {
+    let cols = vec![col("ID", "NUMBER", false, true, false)];
+    let (h, view, _) = open_with_stub(cx, "o-syn", DbKind::Oracle, "apps", "rules", cols);
+    let count = in_window(cx, h, |window, cx| {
+        view.update(cx, |l, cx| {
+            let tab = l.active_tab(cx);
+            let t = tab.read(cx);
+            let s = t.structure.as_ref().unwrap();
+            assert_eq!((s.r.schema.as_str(), s.r.table.as_str()), ("MSI", "RULES"));
+            assert!(matches!(s.data, Load::Ready(_)));
+            assert!(matches!(s.ddl, Load::Ready(_)));
+            assert_eq!(t.title.as_deref(), Some("RULES"));
+            let n = l.space().tabs.len();
+            // The button again: the same tab.
+            l.open_structure("o-syn".into(), "apps".into(), "rules".into(), window, cx);
+            assert_eq!(l.space().tabs.len(), n);
+            // A name the server does not know says so.
+            l.open_structure("o-syn".into(), "apps".into(), "nope".into(), window, cx);
+            n
+        })
+    });
+    for _ in 0..4 {
+        frame(cx, h);
+    }
+    in_window(cx, h, |_, cx| {
+        view.update(cx, |l, cx| {
+            assert_eq!(l.space().tabs.len(), count + 1);
+            let tab = l.active_tab(cx);
+            let t = tab.read(cx);
+            assert!(matches!(
+                &t.structure.as_ref().unwrap().data,
+                Load::Failed(e) if e.contains("apps.nope")
+            ));
+        })
+    });
 }
