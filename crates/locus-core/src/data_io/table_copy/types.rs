@@ -17,7 +17,7 @@ pub enum WarningKind {
     /// Target type cannot represent the full range, precision, scale, length,
     /// or semantics of the source type.
     LossyType,
-    /// Target engine (Oracle) stores empty strings (`''`) as `NULL`.
+    /// Target engine (Oracle) stores empty strings and empty binary values as `NULL`.
     OracleEmptyStringAsNull,
     /// Target primary key was omitted or may fail on unbounded LOB types.
     PrimaryKeyIssue,
@@ -242,7 +242,7 @@ impl fmt::Display for WarningDetail {
                 "JSON mapped to Oracle CLOB for broad version compatibility"
             ),
             Self::OracleEmptyStringAsNull => {
-                write!(f, "Oracle stores empty strings ('') as NULL")
+                write!(f, "Oracle stores empty values as NULL")
             }
             Self::SqlServerJsonAsNvarcharMax => {
                 write!(f, "SQL Server stores JSON as NVARCHAR(MAX)")
@@ -385,11 +385,7 @@ pub fn map_type(source_engine: DbKind, target_engine: DbKind, source_sql: &str) 
 pub(crate) fn is_oracle_empty_string_affected(t: &NeutralType) -> bool {
     matches!(
         t,
-        NeutralType::Text { .. }
-            | NeutralType::Json
-            | NeutralType::Uuid
-            | NeutralType::Unknown { .. }
-            | NeutralType::Time { .. }
+        NeutralType::Text { .. } | NeutralType::Unknown { .. } | NeutralType::Binary { .. }
     )
 }
 
@@ -1455,6 +1451,18 @@ fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) 
         NeutralType::BigInt { unsigned: false } => "NUMBER(19)".to_string(),
         NeutralType::BigInt { unsigned: true } => "NUMBER(20)".to_string(),
         NeutralType::Decimal { precision, scale } => match (precision, scale) {
+            // A fixed scale would leave too few digits before the decimal point and
+            // refuse large values; plain NUMBER rounds the last digits instead.
+            (Some(p), Some(s)) if *p > 38 && *s > 0 => {
+                w.push((
+                    WarningKind::LossyType,
+                    WarningDetail::UnconstrainedDecimal {
+                        engine: DbKind::Oracle,
+                        target_type: "NUMBER".to_string(),
+                    },
+                ));
+                "NUMBER".to_string()
+            }
             (Some(p), Some(s)) => {
                 let cp = (*p).clamp(1, 38);
                 let cs = (*s).min(cp);

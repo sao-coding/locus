@@ -164,7 +164,7 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
     );
 
     let clamp_ora = map_type(Postgres, Oracle, "numeric(50,10)");
-    assert_eq!(clamp_ora.target_sql, "NUMBER(38,10)");
+    assert_eq!(clamp_ora.target_sql, "NUMBER");
     assert!(
         clamp_ora
             .warnings
@@ -2221,13 +2221,7 @@ async fn live_mysql_to_postgres() {
         return;
     };
     let tbl = "locus_w_tablecopy_my_pg";
-    let _ = mysql
-        .query(
-            format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`"),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&mysql, &format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`")).await;
     let _ = pg
         .query(
             format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{tbl}\""),
@@ -2364,13 +2358,7 @@ async fn live_postgres_to_mysql() {
         )
         .next()
         .await;
-    let _ = mysql
-        .query(
-            format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`"),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&mysql, &format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`")).await;
 
     exec_sql(
         &pg,
@@ -2515,13 +2503,7 @@ async fn live_oracle_to_postgres() {
     let schema = env_var("ORACLE_TEST_USER").unwrap().to_ascii_uppercase();
     let tbl = "LOCUS_W_TABLECOPY_ORA_PG";
     let pg_tbl = "locus_w_tablecopy_ora_pg";
-    let _ = ora
-        .query(
-            format!("BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"{schema}\".\"{tbl}\"'; EXCEPTION WHEN OTHERS THEN NULL; END;"),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&ora, &format!("BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"{schema}\".\"{tbl}\"'; EXCEPTION WHEN OTHERS THEN NULL; END;")).await;
     let _ = pg
         .query(
             format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{pg_tbl}\""),
@@ -2664,13 +2646,7 @@ async fn live_sqlserver_to_postgres() {
         return;
     };
     let tbl = "locus_w_tablecopy_ms_pg";
-    let _ = ms
-        .query(
-            format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\""),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&ms, &format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\"")).await;
     let _ = pg
         .query(
             format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{tbl}\""),
@@ -2799,13 +2775,7 @@ async fn live_bench_100k_mysql_to_postgres() {
         return;
     };
     let tbl = "locus_w_tablecopy_bench100k";
-    let _ = mysql
-        .query(
-            format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`"),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&mysql, &format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`")).await;
     let _ = pg
         .query(
             format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{tbl}\""),
@@ -3085,12 +3055,6 @@ async fn verify_extreme_copy(
     dst_table: &str,
     pk_col_src: &str,
 ) {
-    let drop_dst = match dst_engine {
-        DbKind::Mysql => format!("DROP TABLE IF EXISTS `{dst_schema}`.`{dst_table}`"),
-        _ => format!("DROP TABLE IF EXISTS \"{dst_schema}\".\"{dst_table}\""),
-    };
-    exec_sql(dst, &drop_dst).await;
-
     let plan = inspect_and_plan(
         src,
         None,
@@ -3106,6 +3070,17 @@ async fn verify_extreme_copy(
     )
     .await
     .unwrap_or_else(|e| panic!("{label}: plan failed: {e:?}"));
+    // The plan may fold the name (Oracle: upper case).
+    let dst_table = plan.target.table.as_str();
+    let drop_dst = match dst_engine {
+        DbKind::Mysql => format!("DROP TABLE IF EXISTS `{dst_schema}`.`{dst_table}`"),
+        DbKind::Oracle => format!(
+            "BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"{dst_schema}\".\"{dst_table}\" PURGE'; \
+             EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;"
+        ),
+        _ => format!("DROP TABLE IF EXISTS \"{dst_schema}\".\"{dst_table}\""),
+    };
+    exec_sql(dst, &drop_dst).await;
     let gated = GatedTarget::after_production_gate(&plan);
     let rep = copy_table(
         src,
@@ -3201,6 +3176,58 @@ async fn verify_extreme_copy(
     );
 }
 
+/// Copies the same source into Oracle and SQL Server, whichever is configured.
+async fn verify_extreme_into_sidecar_engines(
+    label: &str,
+    src: &DriverHandle,
+    src_engine: DbKind,
+    src_schema: &str,
+    src_table: &str,
+    pk_col_src: &str,
+) {
+    if let Some(ora) = connect_oracle_env().await {
+        let schema = env_var("ORACLE_TEST_USER").unwrap().to_ascii_uppercase();
+        verify_extreme_copy(
+            &format!("extreme {label}->oracle"),
+            src,
+            src_engine,
+            src_schema,
+            src_table,
+            &ora,
+            DbKind::Oracle,
+            &schema,
+            &format!("{src_table}_to_ora"),
+            pk_col_src,
+        )
+        .await;
+    }
+    if let Some(ms) = connect_mssql_env().await {
+        if src_engine == DbKind::Mysql {
+            // DECIMAL(65,30) becomes DECIMAL(38,30): only 8 digits fit before the point,
+            // and a longer value is refused, not changed.
+            let t = format!("`{src_schema}`.`{src_table}`");
+            exec_sql(
+                src,
+                &format!("UPDATE {t} SET dec_max = MOD(dec_max, 100000000)"),
+            )
+            .await;
+        }
+        verify_extreme_copy(
+            &format!("extreme {label}->sqlserver"),
+            src,
+            src_engine,
+            src_schema,
+            src_table,
+            &ms,
+            DbKind::SqlServer,
+            "dbo",
+            &format!("{src_table}_to_ms"),
+            pk_col_src,
+        )
+        .await;
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs live MySQL and PostgreSQL servers"]
 async fn live_extreme_mysql() {
@@ -3210,13 +3237,7 @@ async fn live_extreme_mysql() {
         return;
     };
     let tbl = "locus_w_tablecopy_ext_my";
-    let _ = mysql
-        .query(
-            format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`"),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&mysql, &format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`")).await;
     exec_sql(
         &mysql,
         &format!(
@@ -3325,6 +3346,7 @@ async fn live_extreme_mysql() {
         "id",
     )
     .await;
+    verify_extreme_into_sidecar_engines("mysql", &mysql, DbKind::Mysql, &my_db, tbl, "id").await;
     exec_sql(&mysql, &format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`")).await;
 }
 
@@ -3437,6 +3459,8 @@ async fn live_extreme_postgres() {
         "id",
     )
     .await;
+    verify_extreme_into_sidecar_engines("postgres", &pg, DbKind::Postgres, &pg_schema, tbl, "id")
+        .await;
     exec_sql(
         &pg,
         &format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{tbl}\""),
@@ -3456,13 +3480,7 @@ async fn live_extreme_oracle() {
     };
     let schema = env_var("ORACLE_TEST_USER").unwrap().to_ascii_uppercase();
     let tbl = "LOCUS_W_TABLECOPY_EXT_ORA";
-    let _ = ora
-        .query(
-            format!("BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"{schema}\".\"{tbl}\"'; EXCEPTION WHEN OTHERS THEN NULL; END;"),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&ora, &format!("BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"{schema}\".\"{tbl}\"'; EXCEPTION WHEN OTHERS THEN NULL; END;")).await;
     exec_sql(
         &ora,
         &format!(
@@ -3542,6 +3560,7 @@ async fn live_extreme_oracle() {
         "ID",
     )
     .await;
+    verify_extreme_into_sidecar_engines("oracle", &ora, DbKind::Oracle, &schema, tbl, "ID").await;
     exec_sql(&ora, &format!("DROP TABLE \"{schema}\".\"{tbl}\"")).await;
 }
 
@@ -3556,13 +3575,7 @@ async fn live_extreme_sqlserver() {
         return;
     };
     let tbl = "locus_w_tablecopy_ext_ms";
-    let _ = ms
-        .query(
-            format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\""),
-            Default::default(),
-        )
-        .next()
-        .await;
+    exec_sql(&ms, &format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\"")).await;
     exec_sql(
         &ms,
         &format!(
@@ -3661,5 +3674,7 @@ async fn live_extreme_sqlserver() {
         "id",
     )
     .await;
+    verify_extreme_into_sidecar_engines("sqlserver", &ms, DbKind::SqlServer, "dbo", tbl, "id")
+        .await;
     exec_sql(&ms, &format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\"")).await;
 }

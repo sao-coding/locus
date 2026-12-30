@@ -108,6 +108,8 @@ fn slot(engine: DbKind, ty: &NeutralType) -> &'static str {
         (DbKind::Oracle, NeutralType::DateTime { with_tz: true, .. }) => {
             "TO_TIMESTAMP_TZ(?, 'YYYY-MM-DD HH24:MI:SS.FF9 TZH:TZM')"
         }
+        // A NULL is bound as text, which SQL Server does not turn into binary by itself.
+        (DbKind::SqlServer, NeutralType::Binary { .. }) => "CONVERT(VARBINARY(MAX), ?)",
         _ => "?",
     }
 }
