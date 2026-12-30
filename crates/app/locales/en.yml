@@ -1991,6 +1991,7 @@ schema_compare:
   unsup_incomplete_detail: Table structure was not fully read, so this item cannot be synced safely.
   unsup_pk_in_indexes: Change the primary key under Indexes.
   unsup_generated_col: Generated or computed columns cannot be synced automatically.
+  unsup_auto_increment: "Auto-increment cannot be changed or added here automatically; do it manually."
   unsup_comment_kept: Target comment is kept when source has no comment.
   unsup_sqlite_alter: SQLite cannot change this column definition without rebuilding the table.
   unsup_sqlite_add_pk: SQLite cannot add a primary key or auto-increment column with ALTER TABLE.

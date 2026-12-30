@@ -1992,6 +1992,7 @@ schema_compare:
   unsup_incomplete_detail: テーブルの詳細を完全に読み取れなかったため、安全に同期できません。
   unsup_pk_in_indexes: 主キーの変更は「インデックス」セクションで行います。
   unsup_generated_col: 生成列・計算列は自動同期できません。
+  unsup_auto_increment: 自動採番はここでは自動的に変更・追加できません。手動で行ってください。
   unsup_comment_kept: 比較元にコメントがないため、比較先のコメントを保持します。
   unsup_sqlite_alter: SQLite ではテーブルを再構築せずにこの列定義を変更できません。
   unsup_sqlite_add_pk: SQLite では ALTER TABLE で主キーや自動採番列を追加できません。

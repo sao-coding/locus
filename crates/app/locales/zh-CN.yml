@@ -1992,6 +1992,7 @@ schema_compare:
   unsup_incomplete_detail: 此表详情未完整读取，无法安全生成同步 SQL。
   unsup_pk_in_indexes: 主键变更请在“索引”区块处理。
   unsup_generated_col: 生成列／计算列无法自动同步。
+  unsup_auto_increment: 自动编号无法在这里自动更改或添加，请手动处理。
   unsup_comment_kept: 来源无注释时会保留目标原有注释。
   unsup_sqlite_alter: SQLite 无法直接修改此字段定义，需要重建表。
   unsup_sqlite_add_pk: SQLite 无法用 ALTER TABLE 添加主键或自增字段。

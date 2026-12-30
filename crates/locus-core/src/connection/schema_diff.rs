@@ -777,12 +777,13 @@ pub fn is_narrowing_type(from: &str, to: &str) -> bool {
     type_change_risk(from, to).is_some()
 }
 
-/// True when a column default is a PostgreSQL sequence `nextval(...)` expression.
-pub fn is_pg_nextval(def: Option<&str>) -> bool {
-    def.is_some_and(|d| d.to_ascii_lowercase().contains("nextval("))
+/// True when a default draws from a sequence: PostgreSQL `nextval('s')`, Oracle identity `"S"."ISEQ$_1".nextval`.
+pub fn is_sequence_default(def: Option<&str>) -> bool {
+    def.is_some_and(|d| d.to_ascii_lowercase().contains("nextval"))
 }
 
-fn norm_idx_kind(kind: &str) -> String {
+/// Index kind without the constraint marker; the plain kinds all read `btree`.
+pub(crate) fn norm_idx_kind(kind: &str) -> String {
     let k = kind.trim().to_ascii_lowercase().replace("(constraint)", "");
     let k = k.split_whitespace().collect::<Vec<_>>().join(" ");
     match k.as_str() {
@@ -937,13 +938,13 @@ fn compare_columns(
                 let null_diff = s.nullable != tg.nullable;
                 let pk_diff = s.primary_key != tg.primary_key;
                 let auto_diff = cmp_auto && s.auto_increment != tg.auto_increment;
-                // Do not report differing PG sequence names on serial columns.
-                let pg_serial_pair = s.auto_increment
+                // Sequence names differ on every server; both sides numbering themselves is enough.
+                let both_sequences = s.auto_increment
                     && tg.auto_increment
-                    && (is_pg_nextval(s.default.as_deref())
-                        || is_pg_nextval(tg.default.as_deref()));
+                    && (is_sequence_default(s.default.as_deref())
+                        || is_sequence_default(tg.default.as_deref()));
                 let default_diff = cmp_defaults
-                    && !pg_serial_pair
+                    && !both_sequences
                     && norm_col_default_for_side(s, src_dialect, src_is_mariadb)
                         != norm_col_default_for_side(tg, tgt_dialect, tgt_is_mariadb);
                 let comment_diff = cmp_comments
@@ -2056,14 +2057,14 @@ mod tests {
     }
 
     #[test]
-    fn bug_12_narrowing_type_handles_scale_gt_precision_without_panic() {
+    fn narrowing_type_handles_scale_gt_precision_without_panic() {
         assert!(!is_narrowing_type("NUMBER(5,10)", "NUMBER(6,10)"));
         assert!(is_narrowing_type("NUMBER(6,10)", "NUMBER(5,10)"));
         assert!(!is_narrowing_type("NUMBER(10,-2)", "NUMBER(12,-2)"));
     }
 
     #[test]
-    fn bug_7_index_kind_differences_are_detected() {
+    fn index_kind_differences_are_detected() {
         let mut s = tbl("docs", vec![pk("id", "int"), col("body", "text")]);
         s.indexes = vec![StructIndex {
             name: "ix_body".into(),
@@ -2086,7 +2087,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_5_pg_serial_nextval_sequence_names_do_not_diff() {
+    fn pg_serial_nextval_sequence_names_do_not_diff() {
         let mut s_id = pk("id", "integer");
         s_id.auto_increment = true;
         s_id.default = Some("nextval('src_orders_id_seq'::regclass)".into());
@@ -2101,7 +2102,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_14_column_comments_are_compared() {
+    fn column_comments_are_compared() {
         let mut s_c = col("note", "text");
         s_c.comment = Some("new note".into());
         let mut t_c = col("note", "text");
@@ -2114,7 +2115,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_3_mysql_vs_mariadb_defaults_compare_equal() {
+    fn mysql_vs_mariadb_defaults_compare_equal() {
         let mut s_c = col("status", "varchar(20)");
         s_c.default = Some("pending".into());
         let mut t_c = col("status", "varchar(20)");
@@ -2134,7 +2135,7 @@ mod tests {
     }
 
     #[test]
-    fn bug_16_type_family_change_uses_distinct_warning() {
+    fn type_family_change_uses_distinct_warning() {
         assert_eq!(
             type_change_risk("INTEGER", "REAL"),
             Some(RiskKind::ChangeTypeFamily)

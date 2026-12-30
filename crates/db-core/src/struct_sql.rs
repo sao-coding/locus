@@ -5,7 +5,7 @@
 //!
 //! Row layouts (all text, `None` = NULL):
 //! - columns: name, type, nullable `Y`/`N`, default, primary `Y`/`N`,
-//!   auto `Y`/`N`, comment, ordinal, extra (MySQL and SQL Server)
+//!   auto `Y`/`N`, comment, ordinal, extra (MySQL and SQL Server), or `STORED` / `VIRTUAL` for a generated column (PostgreSQL and Oracle)
 //! - indexes: name, column, unique `Y`/`N`, primary `Y`/`N`, type, position
 //! - foreign keys: name, owner schema, owner table, column, ref schema,
 //!   ref table, ref column, on delete, on update, position
@@ -124,7 +124,8 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                          pg_get_expr(d.adbin, d.adrelid), \
                          CASE WHEN EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY (i.indkey)) THEN 'Y' ELSE 'N' END, \
                          CASE WHEN a.attidentity::text <> '' OR pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%' THEN 'Y' ELSE 'N' END, \
-                         col_description(a.attrelid, a.attnum), a.attnum::text \
+                         col_description(a.attrelid, a.attnum), a.attnum::text, \
+                         CASE to_jsonb(a) ->> 'attgenerated' WHEN 's' THEN 'STORED' WHEN 'v' THEN 'VIRTUAL' END \
                          FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace \
                          LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
                          WHERE n.nspname = ? AND c.relname = ? AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum LIMIT {cap}"
@@ -202,7 +203,9 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                           WHERE pk.OWNER = c.OWNER AND pk.TABLE_NAME = c.TABLE_NAME AND pk.CONSTRAINT_TYPE = 'P' AND pc.COLUMN_NAME = c.COLUMN_NAME) THEN 'Y' ELSE 'N' END, \
                      'N', \
                      (SELECT m.COMMENTS FROM ALL_COL_COMMENTS m WHERE m.OWNER = c.OWNER AND m.TABLE_NAME = c.TABLE_NAME AND m.COLUMN_NAME = c.COLUMN_NAME), \
-                     TO_CHAR(c.COLUMN_ID) \
+                     TO_CHAR(c.COLUMN_ID), \
+                     (SELECT CASE WHEN v.VIRTUAL_COLUMN = 'YES' THEN 'VIRTUAL' END FROM ALL_TAB_COLS v \
+                          WHERE v.OWNER = c.OWNER AND v.TABLE_NAME = c.TABLE_NAME AND v.COLUMN_NAME = c.COLUMN_NAME) \
                      FROM ALL_TAB_COLUMNS c WHERE c.OWNER = ? AND c.TABLE_NAME = ? AND ROWNUM <= TO_NUMBER(?)",
                 ),
                 auto: Some(Stmt {
@@ -268,6 +271,15 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
             if d == Dialect::Mssql {
                 default = default.map(|v| bare_check(&v));
             }
+            let extra = match d {
+                Dialect::Mysql | Dialect::Mssql => non_empty(cell(r, 8)),
+                // STORED or VIRTUAL; the expression itself is read as the default.
+                Dialect::Postgres | Dialect::Oracle => non_empty(cell(r, 8))
+                    .zip(default.as_deref())
+                    .map(|(how, expr)| {
+                        format!("GENERATED ALWAYS AS ({}) {how}", bare_check(expr.trim()))
+                    }),
+            };
             let name = text(r, 0);
             StructColumn {
                 auto_increment: yes(r, 5) || identity.contains(&name),
@@ -277,9 +289,7 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
                 default,
                 primary_key: yes(r, 4),
                 comment: non_empty(cell(r, 6)),
-                extra: matches!(d, Dialect::Mysql | Dialect::Mssql)
-                    .then(|| non_empty(cell(r, 8)))
-                    .flatten(),
+                extra,
             }
         })
         .collect()
@@ -640,7 +650,7 @@ mod tests {
     }
 
     #[test]
-    fn r2_item2_dict_queries_include_index_metadata() {
+    fn dict_queries_include_index_metadata() {
         let my = statements(Dialect::Mysql, "s", "t", 50).indexes.sql;
         assert!(
             my.contains("SUB_PART"),

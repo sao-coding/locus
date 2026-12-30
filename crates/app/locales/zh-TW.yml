@@ -1992,6 +1992,7 @@ schema_compare:
   unsup_incomplete_detail: 這張表的細節沒有完整讀到，不能安全產生同步 SQL。
   unsup_pk_in_indexes: 主鍵變更請在「索引」區塊處理。
   unsup_generated_col: 產生欄位／計算欄位無法自動同步。
+  unsup_auto_increment: 自動編號無法在這裡自動變更或新增，請手動處理。
   unsup_comment_kept: 來源沒有註解時會保留目標原本的註解。
   unsup_sqlite_alter: SQLite 無法直接修改這個欄位定義，需要重建資料表。
   unsup_sqlite_add_pk: SQLite 無法用 ALTER TABLE 新增主鍵或自動遞增欄位。

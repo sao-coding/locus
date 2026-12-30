@@ -318,7 +318,7 @@ fn restored_tab_with_both_sides_does_not_auto_connect(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn bug_1_changing_side_or_failed_read_clears_stale_result_and_blocks_sql(cx: &mut TestAppContext) {
+fn changing_side_or_failed_read_clears_stale_result_and_blocks_sql(cx: &mut TestAppContext) {
     let (h, locus_ent, page) = open_compare(cx, 1180.);
     page.update(cx, |p, cx| {
         p.set_side(PickerSide::Target, ("c2".into(), "shop".into()), cx);
@@ -367,7 +367,7 @@ fn bug_1_changing_side_or_failed_read_clears_stale_result_and_blocks_sql(cx: &mu
 }
 
 #[gpui_kit::test]
-fn bug_19_plan_is_cached_and_500_tables_render_cleanly(cx: &mut TestAppContext) {
+fn plan_is_cached_and_500_tables_render_cleanly(cx: &mut TestAppContext) {
     let (h, _locus_ent, page) = open_compare(cx, 1180.);
     let mut s_tables = Vec::with_capacity(500);
     let mut t_tables = Vec::with_capacity(500);
@@ -439,7 +439,7 @@ fn bug_19_plan_is_cached_and_500_tables_render_cleanly(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn r2_item4_left_list_rows_fill_width_and_align_counts(cx: &mut TestAppContext) {
+fn left_list_rows_fill_width_and_align_counts(cx: &mut TestAppContext) {
     let (h, _locus_ent, page) = open_compare(cx, 1180.);
     let mut loaded = sample_loaded(DbKind::Mysql, DbKind::Mysql);
     // Add a second changed table (`customers`) so we can compare two count right edges.
@@ -485,7 +485,7 @@ fn r2_item4_left_list_rows_fill_width_and_align_counts(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn r3_item2_wrapped_rows_align_first_line_at_scale_1_and_1_5(cx: &mut TestAppContext) {
+fn wrapped_rows_align_first_line_at_scale_1_and_1_5(cx: &mut TestAppContext) {
     let (h, _locus_ent, page) = open_compare(cx, 1180.);
     let mut s_wrap = col("wrap_src", "varchar(40)", false, Some("'pending'"), false);
     s_wrap.auto_increment = true;
@@ -616,7 +616,7 @@ fn r3_item2_wrapped_rows_align_first_line_at_scale_1_and_1_5(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
-fn bug_2_closing_tab_cancels_running_read(cx: &mut TestAppContext) {
+fn closing_tab_cancels_running_read(cx: &mut TestAppContext) {
     let (h, locus_ent, page) = open_compare(cx, 1180.);
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     page.update(cx, |p, _| {
