@@ -233,6 +233,7 @@ impl QueryTab {
                     out_cols: vec![false; ncols],
                     driver: driver.clone(),
                     dialect,
+                    per_table: false,
                 }
             })
             .collect();

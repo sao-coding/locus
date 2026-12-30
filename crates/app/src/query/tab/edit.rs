@@ -29,8 +29,8 @@ impl QueryTab {
     }
 
     /// Decides whether one result grid is editable (single table, keys known, the
-    /// connection takes writes) and wires its foreign-key navigation; the column list
-    /// from the catalog arrives asynchronously.
+    /// connection takes writes) and wires its foreign-key navigation separately;
+    /// catalog and synonym lookups run asynchronously so showing the result never waits.
     fn check_result_editable(
         &self,
         table: Entity<TableState<ResultGrid>>,
@@ -45,107 +45,163 @@ impl QueryTab {
             return;
         }
         table.update(cx, |t, _| t.delegate_mut().driver = Some(driver.clone()));
+        let col_names: Vec<String> = cols.iter().map(|c| c.name.clone()).collect();
+        let origins: Vec<_> = cols.iter().map(|c| c.origin.clone()).collect();
+        let plan = resolve_result_plan(
+            &origins,
+            &col_names,
+            single_result.then(|| self.base_sql()),
+            driver.is_oracle(),
+            default_db.as_deref(),
+        );
+        if let Some(target) = plan.nav {
+            self.wire_single_fk(table.clone(), driver, target, cx);
+        }
         let reason = |key: &str| Some(t!(key).into_owned());
-        if driver.is_oracle() {
-            table.update(cx, |t, cx| {
-                t.delegate_mut().read_only_reason = reason("edit.ro_oracle");
-                cx.notify();
-            });
-            return;
-        }
-        let mut origins: Vec<_> = cols.iter().map(|c| c.origin.clone()).collect();
-        // Drivers without column origins (sidecar): a plain single-table
-        // SELECT names its table; columns are then taken by name.
-        if single_result
-            && origins.iter().all(Option::is_none)
-            && let Some(tr) = locus_core::query::types::single_table(self.base_sql())
-            && let Some(schema) = tr.schema.clone().or_else(|| default_db.clone())
-        {
-            origins = cols
-                .iter()
-                .map(|c| {
-                    Some(locus_core::connection::db::ColumnOrigin {
-                        schema: schema.clone(),
-                        table: tr.table.clone(),
-                        column: c.name.clone(),
-                    })
-                })
-                .collect();
-        }
-        // An empty schema is a column of a derived table: not editable. Columns of
-        // several tables are edited table by table (`joinedit.rs`).
-        match plan_origins(&origins) {
-            OriginPlan::Expression => {
+        match plan.edit {
+            EditPlan::ReadOnly(key) => {
                 table.update(cx, |t, cx| {
-                    t.delegate_mut().read_only_reason = reason("edit.ro_expression");
+                    t.delegate_mut().read_only_reason = reason(key);
                     cx.notify();
                 });
-                return;
             }
-            OriginPlan::Joined { groups, loose } => {
+            EditPlan::Joined { groups, loose } => {
                 self.check_joined(table, driver, groups, loose, conn_read_only, cx);
-                return;
             }
-            OriginPlan::Single => {}
-        }
-        let o = origins[0].clone().unwrap();
-        let col_names: Vec<String> = origins
-            .iter()
-            .map(|x| x.as_ref().unwrap().column.clone())
-            .collect();
-        // Foreign-key navigation: same single-table check, keys of that schema.
-        if let Some(fk_fut) = driver.catalog().map(|c| c.foreign_keys(&o.schema)) {
-            let ctx = crate::results::grid::FkCtx {
-                schema: o.schema.clone(),
-                table: o.table.clone(),
-                cols: col_names.clone(),
-                fks: Vec::new(),
-                out_cols: vec![false; col_names.len()],
-                driver: driver.clone(),
-                dialect: crate::results::ui::dialect_of(Some(driver)),
-            };
-            table.update(cx, |t, _| t.delegate_mut().fk = vec![ctx]);
-            let table = table.clone();
-            cx.spawn(async move |_, cx| {
-                if let Ok(fks) = fk_fut.await {
+            EditPlan::Single {
+                schema,
+                table: tbl,
+                cols: edit_cols,
+            } => {
+                // A read-only connection would refuse the edits only when they are applied:
+                // say so now. Foreign-key navigation above still works, it only reads.
+                if conn_read_only {
                     table.update(cx, |t, cx| {
-                        t.delegate_mut().set_fks(0, fks);
+                        t.delegate_mut().read_only_reason = reason("edit.ro_connection");
                         cx.notify();
                     });
+                    return;
                 }
+                let Some(catalog_fut) = driver.catalog().map(|c| c.columns(&schema, &tbl)) else {
+                    table.update(cx, |t, cx| {
+                        t.delegate_mut().read_only_reason = reason("edit.ro_no_catalog");
+                        cx.notify();
+                    });
+                    return;
+                };
+                let o = locus_core::connection::db::ColumnOrigin {
+                    schema,
+                    table: tbl,
+                    column: String::new(),
+                };
+                let d = driver.clone();
+                cx.spawn(async move |_, cx| {
+                    let res = catalog_fut.await;
+                    table.update(cx, |t, cx| {
+                        let g = t.delegate_mut();
+                        match res {
+                            Err(e) => {
+                                g.read_only_reason =
+                                    Some(t!("edit.ro_catalog_error", msg = e.message).into_owned())
+                            }
+                            Ok(info) => set_edit_target(g, &info, &edit_cols, &d, &o),
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+        }
+    }
+
+    /// Loads foreign-key navigation for a single-table result without blocking
+    /// the UI. For Oracle, resolves the real owner/table (including current schema,
+    /// PUBLIC and user synonyms) and queries only that table's keys.
+    fn wire_single_fk(
+        &self,
+        table: Entity<TableState<ResultGrid>>,
+        driver: &Arc<locus_core::connection::driver::DriverHandle>,
+        target: NavTarget,
+        cx: &mut Context<Self>,
+    ) {
+        if driver.catalog().is_none() {
+            return;
+        }
+        let dialect = crate::results::ui::dialect_of(Some(driver));
+        if target.resolve_oracle {
+            let d = driver.clone();
+            let table = table.clone();
+            cx.spawn(async move |_, cx| {
+                let run_d = d.clone();
+                let run: locus_core::query::types::Fetch = Arc::new(move |s| {
+                    let d = run_d.clone();
+                    Box::pin(async move { crate::routines::fetch(&*d, s).await })
+                });
+                let Ok(Some(loc)) = locus_core::query::types::locate::oracle_table(
+                    run,
+                    &target.schema,
+                    &target.table,
+                )
+                .await
+                else {
+                    return;
+                };
+                let Some(cat) = d.catalog() else {
+                    return;
+                };
+                let (fut, per_table) = match cat.table_foreign_keys(&loc.schema, &loc.name) {
+                    Some(fut) => (fut, true),
+                    None => (cat.foreign_keys(&loc.schema), false),
+                };
+                let Ok(fks) = fut.await else {
+                    return;
+                };
+                table.update(cx, |t, cx| {
+                    let g = t.delegate_mut();
+                    let n = target.cols.len();
+                    g.fk = vec![crate::results::grid::FkCtx {
+                        schema: loc.schema,
+                        table: loc.name,
+                        cols: target.cols,
+                        fks: Vec::new(),
+                        out_cols: vec![false; n],
+                        driver: d,
+                        dialect,
+                        per_table,
+                    }];
+                    g.set_fks(0, fks);
+                    cx.notify();
+                });
             })
             .detach();
-        }
-        // A read-only connection would refuse the edits only when they are applied:
-        // say so now. Foreign-key navigation above still works, it only reads.
-        if conn_read_only {
-            table.update(cx, |t, cx| {
-                t.delegate_mut().read_only_reason = reason("edit.ro_connection");
-                cx.notify();
-            });
             return;
         }
-        let Some(catalog_fut) = driver.catalog().map(|c| c.columns(&o.schema, &o.table)) else {
-            table.update(cx, |t, cx| {
-                t.delegate_mut().read_only_reason = Some(t!("edit.ro_no_catalog").into_owned());
-                cx.notify();
-            });
+        let Some(cat) = driver.catalog() else {
             return;
         };
-        let d = driver.clone();
+        let (fk_fut, per_table) = match cat.table_foreign_keys(&target.schema, &target.table) {
+            Some(fut) => (fut, true),
+            None => (cat.foreign_keys(&target.schema), false),
+        };
+        let ctx = crate::results::grid::FkCtx {
+            schema: target.schema,
+            table: target.table,
+            out_cols: vec![false; target.cols.len()],
+            cols: target.cols,
+            fks: Vec::new(),
+            driver: driver.clone(),
+            dialect,
+            per_table,
+        };
+        table.update(cx, |t, _| t.delegate_mut().fk = vec![ctx]);
+        let table = table.clone();
         cx.spawn(async move |_, cx| {
-            let res = catalog_fut.await;
-            table.update(cx, |t, cx| {
-                let g = t.delegate_mut();
-                match res {
-                    Err(e) => {
-                        g.read_only_reason =
-                            Some(t!("edit.ro_catalog_error", msg = e.message).into_owned())
-                    }
-                    Ok(info) => set_edit_target(g, &info, &col_names, &d, &o),
-                }
-                cx.notify();
-            });
+            if let Ok(fks) = fk_fut.await {
+                table.update(cx, |t, cx| {
+                    t.delegate_mut().set_fks(0, fks);
+                    cx.notify();
+                });
+            }
         })
         .detach();
     }
@@ -545,5 +601,264 @@ fn set_edit_target(
             g.writable = true;
             g.read_only_reason = None;
         }
+    }
+}
+
+/// Foreign-key navigation target resolved independently of editability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct NavTarget {
+    pub schema: String,
+    pub table: String,
+    /// Table column name for each result column; empty for aliased or computed columns.
+    pub cols: Vec<String>,
+    /// True for Oracle: resolve `schema.table` (empty schema -> current schema / PUBLIC)
+    /// and synonyms through the dictionary before reading foreign keys.
+    pub resolve_oracle: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum EditPlan {
+    ReadOnly(&'static str),
+    Single {
+        schema: String,
+        table: String,
+        cols: Vec<String>,
+    },
+    Joined {
+        groups: Vec<super::joinedit::JoinGroup>,
+        loose: Vec<usize>,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct ResultPlan {
+    pub nav: Option<NavTarget>,
+    pub edit: EditPlan,
+}
+
+/// Decides single-table foreign-key navigation and editability separately.
+/// `sql` is only supplied for a single result set (a script with multiple statements
+/// cannot safely attribute its SQL to one grid).
+pub(super) fn resolve_result_plan(
+    origins: &[Option<locus_core::connection::db::ColumnOrigin>],
+    col_names: &[String],
+    sql: Option<&str>,
+    is_oracle: bool,
+    default_db: Option<&str>,
+) -> ResultPlan {
+    if is_oracle {
+        let nav = sql.and_then(|s| oracle_nav_target(s, col_names));
+        return ResultPlan {
+            nav,
+            edit: EditPlan::ReadOnly("edit.ro_oracle"),
+        };
+    }
+    let mut resolved = origins.to_vec();
+    // Drivers without column origins (sidecar): a plain single-table
+    // SELECT names its table; columns are then taken by name.
+    if let Some(sql) = sql
+        && resolved.iter().all(Option::is_none)
+        && let Some(tr) = locus_core::query::types::single_table(sql)
+        && let Some(schema) = tr.schema.clone().or_else(|| default_db.map(String::from))
+    {
+        resolved = col_names
+            .iter()
+            .map(|name| {
+                Some(locus_core::connection::db::ColumnOrigin {
+                    schema: schema.clone(),
+                    table: tr.table.clone(),
+                    column: name.clone(),
+                })
+            })
+            .collect();
+    }
+    match plan_origins(&resolved) {
+        OriginPlan::Expression => ResultPlan {
+            nav: None,
+            edit: EditPlan::ReadOnly("edit.ro_expression"),
+        },
+        OriginPlan::Joined { groups, loose } => ResultPlan {
+            nav: None,
+            edit: EditPlan::Joined { groups, loose },
+        },
+        OriginPlan::Single => {
+            let first = resolved[0].clone().unwrap();
+            let cols: Vec<String> = resolved
+                .iter()
+                .map(|x| x.as_ref().unwrap().column.clone())
+                .collect();
+            ResultPlan {
+                nav: Some(NavTarget {
+                    schema: first.schema.clone(),
+                    table: first.table.clone(),
+                    cols: cols.clone(),
+                    resolve_oracle: false,
+                }),
+                edit: EditPlan::Single {
+                    schema: first.schema,
+                    table: first.table,
+                    cols,
+                },
+            }
+        }
+    }
+}
+
+fn oracle_nav_target(sql: &str, col_names: &[String]) -> Option<NavTarget> {
+    use locus_core::query::types::{Fold, SingleSelectCols, single_table_select};
+    let sel = single_table_select(sql, Fold::Upper)?;
+    let cols = match sel.columns {
+        SingleSelectCols::All => col_names.to_vec(),
+        SingleSelectCols::List(items) if items.len() == col_names.len() => {
+            items.into_iter().map(Option::unwrap_or_default).collect()
+        }
+        SingleSelectCols::List(_) => return None,
+    };
+    if cols.iter().all(String::is_empty) {
+        return None;
+    }
+    // On Oracle `conn.database` is the service name, not the default schema:
+    // keep an empty schema so `locate::oracle_table` resolves CURRENT_SCHEMA and PUBLIC.
+    Some(NavTarget {
+        schema: sel.table.schema.unwrap_or_default(),
+        table: sel.table.table,
+        cols,
+        resolve_oracle: true,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EditPlan, NavTarget, resolve_result_plan};
+    use locus_core::connection::db::ColumnOrigin;
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn oracle_single_table_is_read_only_but_navigable() {
+        let cols = names(&["EMPNO", "DEPTNO"]);
+        let p = resolve_result_plan(
+            &[None, None],
+            &cols,
+            Some("SELECT * FROM emp"),
+            true,
+            Some("FREEPDB1"),
+        );
+        assert_eq!(p.edit, EditPlan::ReadOnly("edit.ro_oracle"));
+        assert_eq!(
+            p.nav,
+            Some(NavTarget {
+                schema: String::new(),
+                table: "EMP".into(),
+                cols,
+                resolve_oracle: true,
+            })
+        );
+    }
+
+    #[test]
+    fn oracle_quoted_and_qualified_tables_keep_exact_case() {
+        let cols = names(&["ID", "PARENT_ID"]);
+        let p = resolve_result_plan(
+            &[None, None],
+            &cols,
+            Some(r#"SELECT "id", parent_id FROM hr."my_child" c"#),
+            true,
+            Some("ORCL"),
+        );
+        assert_eq!(p.edit, EditPlan::ReadOnly("edit.ro_oracle"));
+        assert_eq!(
+            p.nav,
+            Some(NavTarget {
+                schema: "HR".into(),
+                table: "my_child".into(),
+                cols: names(&["id", "PARENT_ID"]),
+                resolve_oracle: true,
+            })
+        );
+    }
+
+    #[test]
+    fn oracle_aliased_and_computed_columns_get_no_link() {
+        let cols = names(&["EMPNO", "DEPTNO", "DNAME", "X"]);
+        let p = resolve_result_plan(
+            &[None, None, None, None],
+            &cols,
+            Some("SELECT empno, 10 AS deptno, ename AS dname, deptno + 1 FROM emp"),
+            true,
+            None,
+        );
+        assert_eq!(p.edit, EditPlan::ReadOnly("edit.ro_oracle"));
+        assert_eq!(
+            p.nav,
+            Some(NavTarget {
+                schema: String::new(),
+                table: "EMP".into(),
+                cols: names(&["EMPNO", "", "", ""]),
+                resolve_oracle: true,
+            })
+        );
+        // Only computed/aliased columns -> no navigation at all.
+        let p = resolve_result_plan(
+            &[None],
+            &names(&["DEPTNO"]),
+            Some("SELECT 10 AS deptno FROM emp"),
+            true,
+            None,
+        );
+        assert_eq!(p.edit, EditPlan::ReadOnly("edit.ro_oracle"));
+        assert_eq!(p.nav, None);
+    }
+
+    #[test]
+    fn oracle_joins_and_multi_statement_stay_unlinked() {
+        let cols = names(&["ID", "NAME"]);
+        for sql in [
+            None,
+            Some("SELECT a.id, b.name FROM a JOIN b ON a.id = b.id"),
+            Some("SELECT DISTINCT id, name FROM a"),
+            Some("SELECT a.*, 1 AS id FROM a"),
+        ] {
+            let p = resolve_result_plan(&[None, None], &cols, sql, true, Some("ORCL"));
+            assert_eq!(p.edit, EditPlan::ReadOnly("edit.ro_oracle"));
+            assert_eq!(p.nav, None, "{sql:?}");
+        }
+    }
+
+    #[test]
+    fn non_oracle_keeps_edit_and_nav_targets() {
+        let origins = [
+            Some(ColumnOrigin {
+                schema: "shop".into(),
+                table: "orders".into(),
+                column: "id".into(),
+            }),
+            Some(ColumnOrigin {
+                schema: "shop".into(),
+                table: "orders".into(),
+                column: "customer_id".into(),
+            }),
+        ];
+        let cols = names(&["id", "customer_id"]);
+        let p = resolve_result_plan(&origins, &cols, None, false, None);
+        assert_eq!(
+            p.nav,
+            Some(NavTarget {
+                schema: "shop".into(),
+                table: "orders".into(),
+                cols: cols.clone(),
+                resolve_oracle: false,
+            })
+        );
+        assert_eq!(
+            p.edit,
+            EditPlan::Single {
+                schema: "shop".into(),
+                table: "orders".into(),
+                cols,
+            }
+        );
     }
 }
