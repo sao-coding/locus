@@ -361,6 +361,14 @@ fn copy_starts_at_once_without_confirmation(cx: &mut TestAppContext) {
 }
 
 #[test]
+fn system_schemas_are_no_targets() {
+    assert!(is_system_schema(DbKind::Postgres, "pg_catalog"));
+    assert!(is_system_schema(DbKind::SqlServer, "INFORMATION_SCHEMA"));
+    assert!(!is_system_schema(DbKind::Postgres, "mysql"));
+    assert!(!is_system_schema(DbKind::Oracle, "SYSTEM"));
+}
+
+#[test]
 fn counts_are_grouped() {
     let all = [0, 999, 1_000, 12_407, 1_234_567].map(text::grouped);
     assert_eq!(all, ["0", "999", "1,000", "12,407", "1,234,567"]);

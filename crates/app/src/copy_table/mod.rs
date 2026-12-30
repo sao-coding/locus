@@ -563,6 +563,19 @@ impl CopyTables {
     }
 }
 
+/// The server's own schemas, where nobody's tables belong.
+fn is_system_schema(engine: locus_core::connection::store::DbKind, name: &str) -> bool {
+    use locus_core::connection::store::DbKind;
+    let own: &[&str] = match engine {
+        DbKind::Mysql => &["information_schema", "mysql", "performance_schema", "sys"],
+        DbKind::Postgres => &["information_schema", "pg_catalog", "pg_toast"],
+        DbKind::SqlServer => &["information_schema", "sys"],
+        DbKind::Oracle => &["sys"],
+        DbKind::Sqlite | DbKind::Redis => &[],
+    };
+    own.iter().any(|s| s.eq_ignore_ascii_case(name))
+}
+
 /// Connects, lists the schemas and picks the one to start with.
 async fn read_target(
     side: Side,
@@ -572,7 +585,8 @@ async fn read_target(
     let cat = d
         .catalog()
         .ok_or_else(|| t!("objects.not_available").into_owned())?;
-    let schemas = cat.schemas().await.map_err(|e| e.message)?;
+    let mut schemas = cat.schemas().await.map_err(|e| e.message)?;
+    schemas.retain(|s| !is_system_schema(d.engine_kind(), s));
     let own = cat.current_schema().await.ok().flatten();
     let first = own
         .filter(|s| !s.is_empty())
