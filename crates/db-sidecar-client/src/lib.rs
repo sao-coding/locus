@@ -11,7 +11,7 @@
 //! * shutdown closes stdin first and gives the sidecar time to clean up;
 //!   a Job Object with KILL_ON_JOB_CLOSE is deliberately **not** used (it
 //!   kills the sidecar before it can send KILL);
-//! * if the sidecar dies, its running queries finish with `Failed(Internal)`
+//! * if the sidecar dies, its running queries finish with `Failed(Connect)`
 //!   and a fresh sidecar kills the saved sessions.
 //!
 //! All I/O runs on the tokio runtime handed to [`SidecarDriver::spawn`], so
@@ -245,7 +245,7 @@ impl Inner {
     }
 
     /// The sidecar process died without being asked to. Its queries already
-    /// finished with `Failed(Internal)`; start a fresh sidecar and kill the
+    /// finished with `Failed(Connect)`; start a fresh sidecar and kill the
     /// sessions they were running in, because the server keeps executing an
     /// orphaned statement (about 4.9 s for SLEEP in the POC).
     fn crashed(self: Arc<Self>, proc: Arc<Proc>, sessions: Vec<u64>) {
@@ -256,6 +256,13 @@ impl Inner {
             }
         }
         if sessions.is_empty() || self.shut.load(Ordering::SeqCst) {
+            return;
+        }
+        // Only MySQL has monotonically increasing connection IDs; SQL Server
+        // reuses small SPIDs immediately (so a blind KILL after a crash can
+        // kill the new sidecar's own connection or another client's), and
+        // Oracle refuses KILL SESSION.
+        if self.driver != "mysql" {
             return;
         }
         locus_log::warn!(
@@ -355,7 +362,7 @@ impl Inner {
                 Step::Retry if attempt == 1 || pin.is_some() => {
                     return fail_entry(
                         &entry,
-                        DbError::new(ErrorKind::Internal, "the sidecar is not running"),
+                        DbError::new(ErrorKind::Connect, "the sidecar is not running"),
                     )
                     .await;
                 }
@@ -588,7 +595,7 @@ impl Inner {
         });
         let (sink, mut handle) = channel(STREAM_CAPACITY, ctl);
         proc.register(qid, Entry::new(sink))
-            .map_err(|_| DbError::new(ErrorKind::Internal, "the sidecar is not running"))?;
+            .map_err(|_| DbError::new(ErrorKind::Connect, "the sidecar is not running"))?;
         proc.send(proto::frame(proto::OPEN_SESSION, qid, &[]));
         let mut server_session = 0;
         loop {
