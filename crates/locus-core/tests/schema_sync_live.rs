@@ -97,8 +97,12 @@ async fn read_snapshot(
     d: &dyn Driver,
     schema: &str,
     dialect: Dialect,
-    is_mariadb: bool,
-) -> SchemaSnapshot {
+) -> (SchemaSnapshot, Option<String>) {
+    let ver = schema_diff::read_server_version(d).await;
+    let is_mariadb = ver
+        .as_deref()
+        .is_some_and(|v| v.to_ascii_lowercase().contains("mariadb"));
+    let version_known = dialect != Dialect::Mysql || ver.is_some();
     let cat = d.catalog().expect("catalog");
     let objs = cat
         .list_objects(schema, DbObjectKind::Table, 500)
@@ -122,16 +126,20 @@ async fn read_snapshot(
             detail_truncated: false,
         });
     }
-    SchemaSnapshot {
-        schema: schema.to_string(),
-        tables,
-        caps: SchemaCaps::default(),
-        dialect: Some(dialect),
-        is_mariadb,
-        truncated: false,
-        fk_error: None,
-        note: None,
-    }
+    (
+        SchemaSnapshot {
+            schema: schema.to_string(),
+            tables,
+            caps: SchemaCaps::default(),
+            dialect: Some(dialect),
+            is_mariadb,
+            version_known,
+            truncated: false,
+            fk_error: None,
+            note: None,
+        },
+        ver,
+    )
 }
 
 fn all_selectable(dialect: Dialect, cmp: &schema_diff::SchemaCompare) -> HashSet<String> {
@@ -156,22 +164,55 @@ fn all_selectable(dialect: Dialect, cmp: &schema_diff::SchemaCompare) -> HashSet
     sel
 }
 
+fn exec_script_via_splitter(label: &str, plan: &schema_sync::SyncPlan) -> Vec<String> {
+    let script = plan.to_script("dev\nDROP TABLE bad; --", "prod\r\nSELECT 1;");
+    let stmts: Vec<String> = db_core::sql::split_statements(&script)
+        .into_iter()
+        .map(|r| script[r].to_string())
+        .collect();
+    assert!(
+        !stmts.iter().any(|s| s
+            .lines()
+            .any(|l| !l.trim_start().starts_with("--") && l.contains("DROP TABLE bad"))),
+        "[{label}] newline in header label broke out of comment:\n{script}"
+    );
+    stmts
+}
+
 async fn run_two_rounds(
     label: &str,
     d: &DriverHandle,
     kind: DbKind,
     dialect: Dialect,
-    mysql_caps: MysqlCaps,
-    is_mariadb: bool,
     src_schema: &str,
     tgt_schema: &str,
+    expect_unsup_indexes: &[&str],
 ) {
     let quote = |n: &str| d.quote_identifier(n);
 
-    // Round 1: default selection (safe items only).
-    let src = read_snapshot(d, src_schema, dialect, is_mariadb).await;
-    let tgt = read_snapshot(d, tgt_schema, dialect, is_mariadb).await;
+    // Round 1: default selection (safe items only), run via real to_script() + split_statements().
+    let (src, _src_ver) = read_snapshot(d, src_schema, dialect).await;
+    let (tgt, tgt_ver) = read_snapshot(d, tgt_schema, dialect).await;
+    let mysql_caps = MysqlCaps::from_version(tgt_ver.as_deref());
     let cmp1 = schema_diff::compare_schemas(&src, &tgt);
+    for idx_name in expect_unsup_indexes {
+        let items = cmp1.table("items").expect("items diff");
+        let it = items
+            .items
+            .iter()
+            .find(|i| i.name.eq_ignore_ascii_case(idx_name))
+            .unwrap_or_else(|| {
+                panic!(
+                    "[{label}] expected special index {idx_name} to appear as a diff!\n{}",
+                    cmp1.report(src_schema, tgt_schema)
+                )
+            });
+        assert!(
+            !schema_sync::item_selectable(Some(dialect), items, it),
+            "[{label}] special index {idx_name} must be marked unsupported, got selectable! ({:?})",
+            it.data
+        );
+    }
     let sel1 = schema_sync::default_selection(Some(dialect), &cmp1);
     let plan1 = schema_sync::generate(kind, kind, mysql_caps, &cmp1, &sel1, &quote);
     assert!(
@@ -179,11 +220,11 @@ async fn run_two_rounds(
         "[{label}] round 1 blocked: {:?}",
         plan1.blocked_reason
     );
-    let stmts1: Vec<String> = plan1.statements.iter().map(|s| s.sql.clone()).collect();
+    let stmts1 = exec_script_via_splitter(label, &plan1);
     println!(
-        "[{label}] round 1 ({} stmts):\n{}",
+        "[{label}] round 1 ({} stmts via to_script+split):\n{}",
         stmts1.len(),
-        stmts1.join(";\n")
+        stmts1.join("\n---\n")
     );
     assert!(
         !stmts1.is_empty(),
@@ -191,8 +232,8 @@ async fn run_two_rounds(
     );
     exec_all(d, &stmts1).await;
 
-    let src2 = read_snapshot(d, src_schema, dialect, is_mariadb).await;
-    let tgt2 = read_snapshot(d, tgt_schema, dialect, is_mariadb).await;
+    let (src2, _) = read_snapshot(d, src_schema, dialect).await;
+    let (tgt2, _) = read_snapshot(d, tgt_schema, dialect).await;
     let cmp2 = schema_diff::compare_schemas(&src2, &tgt2);
     let mut still_default = Vec::new();
     for tb in &cmp2.tables {
@@ -222,16 +263,16 @@ async fn run_two_rounds(
         "[{label}] round 2 blocked: {:?}",
         plan2.blocked_reason
     );
-    let stmts2: Vec<String> = plan2.statements.iter().map(|s| s.sql.clone()).collect();
+    let stmts2 = exec_script_via_splitter(label, &plan2);
     println!(
-        "[{label}] round 2 ({} stmts):\n{}",
+        "[{label}] round 2 ({} stmts via to_script+split):\n{}",
         stmts2.len(),
-        stmts2.join(";\n")
+        stmts2.join("\n---\n")
     );
     exec_all(d, &stmts2).await;
 
-    let src3 = read_snapshot(d, src_schema, dialect, is_mariadb).await;
-    let tgt3 = read_snapshot(d, tgt_schema, dialect, is_mariadb).await;
+    let (src3, _) = read_snapshot(d, src_schema, dialect).await;
+    let (tgt3, _) = read_snapshot(d, tgt_schema, dialect).await;
     let cmp3 = schema_diff::compare_schemas(&src3, &tgt3);
     let mut remaining = Vec::new();
     for tb in &cmp3.tables {
@@ -252,7 +293,7 @@ async fn run_two_rounds(
         "[{label}] round 2 selectable diffs still present after sync: {remaining:?}\nfull report:\n{}",
         cmp3.report(src_schema, tgt_schema)
     );
-    println!("[{label}] round 1 & round 2 passed cleanly!");
+    println!("[{label}] round 1 & round 2 passed cleanly via to_script()+split_statements()!");
 }
 
 // ---------- MySQL / MariaDB ----------
@@ -309,7 +350,6 @@ async fn run_mysql_family(want: MysqlFlavor) {
     let Some((d, ver, flavor)) = connect_mysql_flavor(want).await else {
         return;
     };
-    let caps = MysqlCaps::from_version(Some(&ver));
     let is_mariadb = flavor == MysqlFlavor::MariaDb;
     let label = if is_mariadb { "MariaDB" } else { "MySQL" };
     let prefix = if is_mariadb { "ma" } else { "my" };
@@ -318,7 +358,16 @@ async fn run_mysql_family(want: MysqlFlavor) {
     let qs = q(&src);
     let qt = q(&tgt);
 
-    println!("[{label}] version={ver}, schemas={src}, {tgt}");
+    // Item 1 check: read_server_version works directly on the open driver.
+    let read_ver = schema_diff::read_server_version(&*d)
+        .await
+        .expect("read_server_version on open MySQL/MariaDB driver");
+    assert_eq!(
+        read_ver.to_ascii_lowercase().contains("mariadb"),
+        is_mariadb,
+        "[{label}] read_server_version mismatch: {read_ver}"
+    );
+    println!("[{label}] version={ver} (via server_info={read_ver}), schemas={src}, {tgt}");
     exec_all(
         &*d,
         &[
@@ -367,13 +416,15 @@ async fn run_mysql_family(want: MysqlFlavor) {
                     "CREATE TABLE {qs}.`items` (
                         `id` INT NOT NULL PRIMARY KEY,
                         `ref_id` INT NULL,
-                        `title` VARCHAR(120) NOT NULL DEFAULT 'untitled' COMMENT 'item title',
+                        `title` VARCHAR(120) NOT NULL DEFAULT 'a;b''c' COMMENT 'item -- title',
                         `code` VARCHAR(30) NOT NULL,
-                        `note` VARCHAR(100) NULL COMMENT 'added note',
+                        `note` VARCHAR(100) NULL COMMENT 'added -- note',
                         `req_col` VARCHAR(20) NOT NULL,
                         `keep_cmt` VARCHAR(40) NULL,
                         `qty` INT NOT NULL DEFAULT 1,
                         KEY `idx_items_note` (`note`),
+                        KEY `idx_items_prefix` (`note`(10)),
+                        KEY `idx_items_desc` (`qty` DESC),
                         UNIQUE KEY `uq_items_code` (`code`),
                         CONSTRAINT `fk_items_ref` FOREIGN KEY (`ref_id`) REFERENCES {qs}.`ref_t` (`id`),
                         CONSTRAINT `ck_items_qty` CHECK (`qty` > 0)
@@ -428,20 +479,34 @@ async fn run_mysql_family(want: MysqlFlavor) {
         )
         .await;
 
+        if !is_mariadb {
+            exec_all(
+                &*d_run,
+                &[format!(
+                    "CREATE INDEX `idx_items_expr` ON {qs}.`items` ((LOWER(`code`)))"
+                )],
+            )
+            .await;
+        }
+        let unsup: Vec<&str> = if is_mariadb {
+            vec!["idx_items_prefix", "idx_items_desc"]
+        } else {
+            vec!["idx_items_prefix", "idx_items_desc", "idx_items_expr"]
+        };
+
         run_two_rounds(
             label,
             &d_run,
             DbKind::Mysql,
             Dialect::Mysql,
-            caps,
-            is_mariadb,
             &src_run,
             &tgt_run,
+            &unsup,
         )
         .await;
 
         // Verify target comment on keep_cmt was preserved.
-        let tgt_after = read_snapshot(&*d_run, &tgt_run, Dialect::Mysql, is_mariadb).await;
+        let (tgt_after, _) = read_snapshot(&*d_run, &tgt_run, Dialect::Mysql).await;
         let items = tgt_after.tables.iter().find(|t| t.name == "items").unwrap();
         let kc = items.columns.iter().find(|c| c.name == "keep_cmt").unwrap();
         assert_eq!(
@@ -578,19 +643,24 @@ async fn postgres_17_schema_sync_live() {
                     "CREATE TABLE {qs}.items (
                         id integer PRIMARY KEY,
                         ref_id integer REFERENCES {qs}.ref_t (id),
-                        title varchar(120) NOT NULL DEFAULT 'untitled',
+                        title varchar(120) NOT NULL DEFAULT 'a;b''c',
                         code varchar(30) NOT NULL,
                         note varchar(100),
                         req_col varchar(20) NOT NULL,
                         keep_cmt varchar(40),
                         qty integer NOT NULL DEFAULT 1,
+                        qty2 integer NOT NULL DEFAULT 20,
                         CONSTRAINT ck_items_qty CHECK (qty > 0)
                     )"
                 ),
-                format!("COMMENT ON COLUMN {qs}.items.title IS 'item title'"),
-                format!("COMMENT ON COLUMN {qs}.items.note IS 'added note'"),
+                format!("COMMENT ON COLUMN {qs}.items.title IS 'item -- title'"),
+                format!("COMMENT ON COLUMN {qs}.items.note IS 'added -- note'"),
                 format!("CREATE INDEX idx_items_note ON {qs}.items (note)"),
                 format!("CREATE UNIQUE INDEX uq_items_code ON {qs}.items (code)"),
+                format!("CREATE UNIQUE INDEX uq_items_partial ON {qs}.items (title) WHERE note IS NOT NULL"),
+                format!("CREATE INDEX ix_items_inc ON {qs}.items (qty) INCLUDE (note)"),
+                format!("CREATE INDEX ix_items_desc ON {qs}.items (qty DESC)"),
+                format!("CREATE INDEX ix_items_expr ON {qs}.items ((lower(code)))"),
                 format!(
                     "CREATE TABLE {qt}.ref_t (id integer GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, code varchar(20) NOT NULL)"
                 ),
@@ -603,7 +673,9 @@ async fn postgres_17_schema_sync_live() {
                         keep_cmt varchar(40),
                         old_col varchar(50),
                         qty integer NOT NULL DEFAULT 0,
-                        CONSTRAINT ck_items_old CHECK (qty >= 0)
+                        qty2 integer NOT NULL DEFAULT 10,
+                        CONSTRAINT ck_items_old CHECK (qty >= 0),
+                        CONSTRAINT uq_tgt_only UNIQUE (old_col)
                     )"
                 ),
                 format!("COMMENT ON COLUMN {qt}.items.keep_cmt IS 'target comment kept'"),
@@ -621,14 +693,13 @@ async fn postgres_17_schema_sync_live() {
             &d_run,
             DbKind::Postgres,
             Dialect::Postgres,
-            MysqlCaps::default(),
-            false,
             &src_run,
             &tgt_run,
+            &["uq_items_partial", "ix_items_inc", "ix_items_desc", "ix_items_expr"],
         )
         .await;
 
-        let tgt_after = read_snapshot(&*d_run, &tgt_run, Dialect::Postgres, false).await;
+        let (tgt_after, _) = read_snapshot(&*d_run, &tgt_run, Dialect::Postgres).await;
         let items = tgt_after.tables.iter().find(|t| t.name == "items").unwrap();
         let kc = items.columns.iter().find(|c| c.name == "keep_cmt").unwrap();
         assert_eq!(kc.comment.as_deref(), Some("target comment kept"));
@@ -735,12 +806,13 @@ async fn sql_server_2022_schema_sync_live() {
                             "CREATE TABLE {qs}.[items] (
                                 [id] int PRIMARY KEY,
                                 [ref_id] int NULL CONSTRAINT [fk_items_ref] REFERENCES {qs}.[ref_t] ([id]),
-                                [title] varchar(120) NOT NULL DEFAULT 'untitled',
+                                [title] varchar(120) NOT NULL DEFAULT 'a;b''c',
                                 [code] varchar(30) NOT NULL,
                                 [note] varchar(100) NULL,
                                 [req_col] varchar(20) NOT NULL,
                                 [keep_cmt] varchar(40) NULL,
                                 [qty] int NOT NULL DEFAULT 1,
+                                [qty2] int NOT NULL DEFAULT 20,
                                 CONSTRAINT [ck_items_qty] CHECK ([qty] > 0)
                             )"
                         ),
@@ -749,6 +821,18 @@ async fn sql_server_2022_schema_sync_live() {
                         ),
                         format!(
                             "CREATE UNIQUE NONCLUSTERED INDEX [uq_items_code] ON {qs}.[items] ([code])"
+                        ),
+                        format!(
+                            "CREATE UNIQUE NONCLUSTERED INDEX [uq_items_filt] ON {qs}.[items] ([title]) WHERE [note] IS NOT NULL"
+                        ),
+                        format!(
+                            "CREATE NONCLUSTERED INDEX [ix_items_inc] ON {qs}.[items] ([qty]) INCLUDE ([note])"
+                        ),
+                        format!(
+                            "CREATE NONCLUSTERED INDEX [ix_items_desc] ON {qs}.[items] ([qty] DESC)"
+                        ),
+                        format!(
+                            "EXEC sp_addextendedproperty N'MS_Description', N'added -- note', N'SCHEMA', N'{src_run}', N'TABLE', N'items', N'COLUMN', N'note'"
                         ),
                         format!(
                             "CREATE TABLE {qt}.[ref_t] (
@@ -765,7 +849,9 @@ async fn sql_server_2022_schema_sync_live() {
                                 [keep_cmt] varchar(40) NULL,
                                 [old_col] varchar(50) NULL,
                                 [qty] int NOT NULL DEFAULT 0,
-                                CONSTRAINT [ck_items_old] CHECK ([qty] >= 0)
+                                [qty2] int NOT NULL DEFAULT 10,
+                                CONSTRAINT [ck_items_old] CHECK ([qty] >= 0),
+                                CONSTRAINT [uq_tgt_only] UNIQUE ([old_col])
                             )"
                         ),
                         format!(
@@ -787,14 +873,13 @@ async fn sql_server_2022_schema_sync_live() {
                     &d,
                     DbKind::SqlServer,
                     Dialect::SqlServer,
-                    MysqlCaps::default(),
-                    false,
                     &src_run,
                     &tgt_run,
+                    &["uq_items_filt", "ix_items_inc", "ix_items_desc"],
                 )
                 .await;
 
-                let tgt_after = read_snapshot(&*d, &tgt_run, Dialect::SqlServer, false).await;
+                let (tgt_after, _) = read_snapshot(&*d, &tgt_run, Dialect::SqlServer).await;
                 let items = tgt_after.tables.iter().find(|t| t.name == "items").unwrap();
                 let kc = items.columns.iter().find(|c| c.name == "keep_cmt").unwrap();
                 assert_eq!(kc.comment.as_deref(), Some("target comment kept"));
@@ -916,7 +1001,7 @@ async fn oracle_23_schema_sync_live() {
                     "CREATE TABLE {qs}.\"items\" (
                         \"id\" NUMBER(10) PRIMARY KEY,
                         \"ref_id\" NUMBER(10),
-                        \"title\" VARCHAR2(120) DEFAULT 'untitled' NOT NULL,
+                        \"title\" VARCHAR2(120) DEFAULT 'a;b''c' NOT NULL,
                         \"code\" VARCHAR2(30) NOT NULL,
                         \"note\" VARCHAR2(100),
                         \"req_col\" VARCHAR2(20) NOT NULL,
@@ -926,8 +1011,11 @@ async fn oracle_23_schema_sync_live() {
                         CONSTRAINT \"ck_items_qty\" CHECK (\"qty\" > 0)
                     )"
                 ),
+                format!("COMMENT ON COLUMN {qs}.\"items\".\"note\" IS 'added -- note'"),
                 format!("CREATE INDEX {qs}.\"idx_items_note\" ON {qs}.\"items\" (\"note\")"),
                 format!("CREATE UNIQUE INDEX {qs}.\"uq_items_code\" ON {qs}.\"items\" (\"code\")"),
+                format!("CREATE INDEX {qs}.\"ix_items_desc\" ON {qs}.\"items\" (\"qty\" DESC)"),
+                format!("CREATE INDEX {qs}.\"ix_items_expr\" ON {qs}.\"items\" (LOWER(\"code\"))"),
                 format!("CREATE TABLE {qt}.\"ref_t\" (\"id\" NUMBER(10) PRIMARY KEY, \"code\" VARCHAR2(20) NOT NULL)"),
                 format!(
                     "CREATE TABLE {qt}.\"items\" (
@@ -937,8 +1025,10 @@ async fn oracle_23_schema_sync_live() {
                         \"code\" VARCHAR2(80) NOT NULL,
                         \"keep_cmt\" VARCHAR2(40),
                         \"old_col\" VARCHAR2(50),
+                        \"uq_col\" VARCHAR2(30),
                         \"qty\" NUMBER(10) DEFAULT 0 NOT NULL,
-                        CONSTRAINT \"ck_items_old\" CHECK (\"qty\" >= 0)
+                        CONSTRAINT \"ck_items_old\" CHECK (\"qty\" >= 0),
+                        CONSTRAINT \"uq_tgt_only\" UNIQUE (\"uq_col\")
                     )"
                 ),
                 format!("COMMENT ON COLUMN {qt}.\"items\".\"keep_cmt\" IS 'target comment kept'"),
@@ -956,12 +1046,16 @@ async fn oracle_23_schema_sync_live() {
             &d_run,
             DbKind::Oracle,
             Dialect::Oracle,
-            MysqlCaps::default(),
-            false,
             &src_run,
             &tgt_run,
+            &["ix_items_desc", "ix_items_expr"],
         )
         .await;
+
+        let (tgt_after, _) = read_snapshot(&*d_run, &tgt_run, Dialect::Oracle).await;
+        let items = tgt_after.tables.iter().find(|t| t.name == "items").unwrap();
+        let kc = items.columns.iter().find(|c| c.name == "keep_cmt").unwrap();
+        assert_eq!(kc.comment.as_deref(), Some("target comment kept"));
     })
     .await;
 
@@ -982,4 +1076,93 @@ async fn oracle_23_schema_sync_live() {
     if let Err(e) = res {
         std::panic::resume_unwind(e.into_panic());
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sqlite_script_via_splitter_live() {
+    let dir = std::env::temp_dir().join(format!(
+        "locus_cmp_sqlite_{}_{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src_path = dir.join("src.db");
+    let tgt_path = dir.join("tgt.db");
+    std::fs::File::create(&src_path).unwrap();
+    std::fs::File::create(&tgt_path).unwrap();
+
+    let open = |p: &std::path::Path| {
+        let (mut c, _) = parse_dsn("mysql://u:p@h:1/d").expect("a DSN");
+        c.kind = DbKind::Sqlite;
+        c.database = Some(p.to_string_lossy().into_owned());
+        c.tls = Tls::Disabled;
+        c
+    };
+    let rt = tokio::runtime::Handle::current();
+    let d_src = DriverHandle::connect(&rt, &open(&src_path), String::new(), Default::default())
+        .await
+        .expect("sqlite src");
+    let d_tgt = DriverHandle::connect(&rt, &open(&tgt_path), String::new(), Default::default())
+        .await
+        .expect("sqlite tgt");
+
+    exec_all(
+        &d_src,
+        &[
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, val TEXT DEFAULT 'a;b''c', extra TEXT)"
+                .to_string(),
+            "CREATE INDEX idx_extra ON items (extra)".to_string(),
+            "CREATE INDEX idx_partial ON items (extra) WHERE extra IS NOT NULL".to_string(),
+        ],
+    )
+    .await;
+    exec_all(
+        &d_tgt,
+        &["CREATE TABLE items (id INTEGER PRIMARY KEY)".to_string()],
+    )
+    .await;
+
+    let (src_snap, _) = read_snapshot(&d_src, "main", Dialect::Sqlite).await;
+    let (tgt_snap, _) = read_snapshot(&d_tgt, "main", Dialect::Sqlite).await;
+    let cmp = schema_diff::compare_schemas(&src_snap, &tgt_snap);
+    let items_tb = cmp.table("items").unwrap();
+    let partial = items_tb
+        .items
+        .iter()
+        .find(|i| i.name == "idx_partial")
+        .unwrap();
+    assert!(!schema_sync::item_selectable(
+        Some(Dialect::Sqlite),
+        items_tb,
+        partial
+    ));
+
+    let sel = schema_sync::default_selection(Some(Dialect::Sqlite), &cmp);
+    let quote = |n: &str| d_tgt.quote_identifier(n);
+    let plan = schema_sync::generate(
+        DbKind::Sqlite,
+        DbKind::Sqlite,
+        MysqlCaps::default(),
+        &cmp,
+        &sel,
+        &quote,
+    );
+    let stmts = exec_script_via_splitter("SQLite", &plan);
+    assert!(!stmts.is_empty());
+    exec_all(&d_tgt, &stmts).await;
+
+    let (tgt_after, _) = read_snapshot(&d_tgt, "main", Dialect::Sqlite).await;
+    let cmp_after = schema_diff::compare_schemas(&src_snap, &tgt_after);
+    let items_after = cmp_after.table("items").unwrap();
+    for it in items_after.items.iter().filter(|i| i.is_diff()) {
+        assert!(
+            !schema_sync::item_selectable(Some(Dialect::Sqlite), items_after, it),
+            "selectable SQLite diff remained after script execution: {:?}",
+            it.key
+        );
+    }
+
+    drop(d_src);
+    drop(d_tgt);
+    let _ = std::fs::remove_dir_all(&dir);
 }

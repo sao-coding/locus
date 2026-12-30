@@ -87,10 +87,16 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                 auto: None,
                 indexes: stmt(
                     format!(
-                        "SELECT INDEX_NAME, COALESCE(COLUMN_NAME, '<expr>'), CASE WHEN NON_UNIQUE = 0 THEN 'Y' ELSE 'N' END, \
-                         CASE WHEN INDEX_NAME = 'PRIMARY' THEN 'Y' ELSE 'N' END, INDEX_TYPE, SEQ_IN_INDEX \
-                         FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? \
-                         ORDER BY INDEX_NAME, SEQ_IN_INDEX LIMIT {cap}"
+                        "SELECT s.INDEX_NAME, COALESCE(s.COLUMN_NAME, '<expr>'), CASE WHEN s.NON_UNIQUE = 0 THEN 'Y' ELSE 'N' END, \
+                         CASE WHEN s.INDEX_NAME = 'PRIMARY' THEN 'Y' ELSE 'N' END, \
+                         CONCAT(s.INDEX_TYPE, \
+                           IF(EXISTS (SELECT 1 FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.SUB_PART IS NOT NULL), \
+                              CONCAT(' (prefix:', (SELECT GROUP_CONCAT(CONCAT(s2.SEQ_IN_INDEX, '=', s2.SUB_PART) ORDER BY s2.SEQ_IN_INDEX SEPARATOR ',') FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.SUB_PART IS NOT NULL), ')'), ''), \
+                           IF(EXISTS (SELECT 1 FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.COLLATION = 'D'), \
+                              CONCAT(' (desc:', (SELECT GROUP_CONCAT(s2.SEQ_IN_INDEX ORDER BY s2.SEQ_IN_INDEX SEPARATOR ',') FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.COLLATION = 'D'), ')'), '')), \
+                         s.SEQ_IN_INDEX \
+                         FROM information_schema.STATISTICS s WHERE s.TABLE_SCHEMA = ? AND s.TABLE_NAME = ? \
+                         ORDER BY s.INDEX_NAME, s.SEQ_IN_INDEX LIMIT {cap}"
                     ),
                     st(),
                 ),
@@ -134,7 +140,14 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                 indexes: stmt(
                     format!(
                         "SELECT ci.relname, pg_get_indexdef(i.indexrelid, k.n, true), CASE WHEN i.indisunique THEN 'Y' ELSE 'N' END, \
-                         CASE WHEN i.indisprimary THEN 'Y' ELSE 'N' END, am.amname, k.n::text \
+                         CASE WHEN i.indisprimary THEN 'Y' ELSE 'N' END, \
+                         am.amname \
+                           || CASE WHEN i.indpred IS NOT NULL THEN ' (partial: ' || pg_get_expr(i.indpred, i.indrelid) || ')' ELSE '' END \
+                           || CASE WHEN i.indnatts > i.indnkeyatts THEN ' (include: ' || (SELECT string_agg(pg_get_indexdef(i.indexrelid, inc.n, true), ', ' ORDER BY inc.n) FROM generate_series(i.indnkeyatts::int + 1, i.indnatts::int) AS inc(n)) || ')' ELSE '' END \
+                           || CASE WHEN EXISTS (SELECT 1 FROM generate_series(1, i.indnkeyatts::int) AS d(n) WHERE (i.indoption[d.n - 1] & 1) = 1) THEN ' (desc: ' || (SELECT string_agg(d.n::text, ',' ORDER BY d.n) FROM generate_series(1, i.indnkeyatts::int) AS d(n) WHERE (i.indoption[d.n - 1] & 1) = 1) || ')' ELSE '' END \
+                           || CASE WHEN EXISTS (SELECT 1 FROM generate_series(1, i.indnkeyatts::int) AS e(n) WHERE i.indkey[e.n - 1] = 0) THEN ' (expr)' ELSE '' END \
+                           || CASE WHEN EXISTS (SELECT 1 FROM pg_constraint con WHERE con.conindid = i.indexrelid AND con.contype = 'u') THEN ' (constraint)' ELSE '' END, \
+                         k.n::text \
                          FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid JOIN pg_class ct ON ct.oid = i.indrelid \
                          JOIN pg_namespace n ON n.oid = ct.relnamespace JOIN pg_am am ON am.oid = ci.relam \
                          CROSS JOIN LATERAL generate_series(1, i.indnkeyatts::int) AS k(n) \
@@ -207,7 +220,10 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                 indexes: with_cap(
                     "SELECT ic.INDEX_NAME, ic.COLUMN_NAME, CASE WHEN i.UNIQUENESS = 'UNIQUE' THEN 'Y' ELSE 'N' END, \
                      CASE WHEN EXISTS (SELECT 1 FROM ALL_CONSTRAINTS p WHERE p.OWNER = i.OWNER AND p.INDEX_NAME = i.INDEX_NAME AND p.CONSTRAINT_TYPE = 'P') THEN 'Y' ELSE 'N' END, \
-                     i.INDEX_TYPE, TO_CHAR(ic.COLUMN_POSITION) \
+                     i.INDEX_TYPE \
+                       || CASE WHEN EXISTS (SELECT 1 FROM ALL_IND_COLUMNS d WHERE d.INDEX_OWNER = i.OWNER AND d.INDEX_NAME = i.INDEX_NAME AND d.DESCEND = 'DESC') THEN ' (desc)' ELSE '' END \
+                       || CASE WHEN EXISTS (SELECT 1 FROM ALL_CONSTRAINTS u WHERE u.OWNER = i.OWNER AND u.INDEX_NAME = i.INDEX_NAME AND u.CONSTRAINT_TYPE = 'U') THEN ' (constraint)' ELSE '' END, \
+                     TO_CHAR(ic.COLUMN_POSITION) \
                      FROM ALL_IND_COLUMNS ic JOIN ALL_INDEXES i ON i.OWNER = ic.INDEX_OWNER AND i.INDEX_NAME = ic.INDEX_NAME \
                      WHERE ic.TABLE_OWNER = ? AND ic.TABLE_NAME = ? AND ROWNUM <= TO_NUMBER(?)",
                 ),
@@ -581,5 +597,61 @@ mod tests {
             }]
         );
         assert!(log.lock().unwrap().iter().any(|s| s.contains("TRIGGERS")));
+    }
+
+    #[test]
+    fn r2_item2_dict_queries_include_index_metadata() {
+        let my = statements(Dialect::Mysql, "s", "t", 50).indexes.sql;
+        assert!(
+            my.contains("SUB_PART"),
+            "MySQL index SQL missing SUB_PART: {my}"
+        );
+        assert!(
+            my.contains("COLLATION"),
+            "MySQL index SQL missing COLLATION: {my}"
+        );
+
+        let pg = statements(Dialect::Postgres, "s", "t", 50).indexes.sql;
+        assert!(pg.contains("indpred"), "PG index SQL missing indpred: {pg}");
+        assert!(
+            pg.contains("indnatts"),
+            "PG index SQL missing indnatts: {pg}"
+        );
+        assert!(
+            pg.contains("indoption"),
+            "PG index SQL missing indoption: {pg}"
+        );
+        assert!(
+            pg.contains("pg_constraint"),
+            "PG index SQL missing pg_constraint: {pg}"
+        );
+
+        let ora = statements(Dialect::Oracle, "s", "t", 50).indexes.sql;
+        assert!(
+            ora.contains("DESCEND"),
+            "Oracle index SQL missing DESCEND: {ora}"
+        );
+        assert!(
+            ora.contains("ALL_CONSTRAINTS"),
+            "Oracle index SQL missing ALL_CONSTRAINTS: {ora}"
+        );
+
+        let ms = statements(Dialect::Mssql, "s", "t", 50).indexes.sql;
+        assert!(
+            ms.contains("has_filter"),
+            "MSSQL index SQL missing has_filter: {ms}"
+        );
+        assert!(
+            ms.contains("is_included_column"),
+            "MSSQL index SQL missing is_included_column: {ms}"
+        );
+        assert!(
+            ms.contains("is_descending_key"),
+            "MSSQL index SQL missing is_descending_key: {ms}"
+        );
+        assert!(
+            ms.contains("is_unique_constraint"),
+            "MSSQL index SQL missing is_unique_constraint: {ms}"
+        );
     }
 }

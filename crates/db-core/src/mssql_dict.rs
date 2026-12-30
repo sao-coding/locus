@@ -486,7 +486,14 @@ pub(crate) fn structure(schema: &str, table: &str, cap: u32) -> StructStmts {
         indexes: stmt(
             format!(
                 "SELECT TOP {cap} i.name, c.name, CASE i.is_unique WHEN 1 THEN 'Y' ELSE 'N' END, CASE i.is_primary_key WHEN 1 THEN 'Y' ELSE 'N' END, \
-                        i.type_desc, CAST(CASE ic.key_ordinal WHEN 0 THEN ic.index_column_id ELSE ic.key_ordinal END AS varchar(10)) \
+                        CAST(i.type_desc AS nvarchar(max)) COLLATE DATABASE_DEFAULT \
+                        + CASE WHEN i.has_filter = 1 THEN N' (partial: ' + (i.filter_definition COLLATE DATABASE_DEFAULT) + N')' ELSE N'' END \
+                        + CASE WHEN EXISTS (SELECT 1 FROM sys.index_columns ic2 WHERE ic2.object_id = i.object_id AND ic2.index_id = i.index_id AND ic2.is_included_column = 1) \
+                               THEN N' (include: ' + (STUFF((SELECT N', ' + c2.name FROM sys.index_columns ic2 JOIN sys.columns c2 ON c2.object_id = ic2.object_id AND c2.column_id = ic2.column_id WHERE ic2.object_id = i.object_id AND ic2.index_id = i.index_id AND ic2.is_included_column = 1 ORDER BY ic2.index_column_id FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, N'') COLLATE DATABASE_DEFAULT) + N')' ELSE N'' END \
+                        + CASE WHEN EXISTS (SELECT 1 FROM sys.index_columns ic2 WHERE ic2.object_id = i.object_id AND ic2.index_id = i.index_id AND ic2.is_descending_key = 1 AND ic2.is_included_column = 0) \
+                               THEN N' (desc: ' + (STUFF((SELECT N',' + CAST(ic2.key_ordinal AS nvarchar(10)) FROM sys.index_columns ic2 WHERE ic2.object_id = i.object_id AND ic2.index_id = i.index_id AND ic2.is_descending_key = 1 AND ic2.is_included_column = 0 ORDER BY ic2.key_ordinal FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 1, N'') COLLATE DATABASE_DEFAULT) + N')' ELSE N'' END \
+                        + CASE WHEN i.is_unique_constraint = 1 THEN N' (constraint)' ELSE N'' END, \
+                        CAST(CASE ic.key_ordinal WHEN 0 THEN ic.index_column_id ELSE ic.key_ordinal END AS varchar(10)) \
                  FROM sys.objects o JOIN sys.indexes i ON i.object_id = o.object_id \
                  JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id \
                  JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id \

@@ -25,7 +25,6 @@ pub(crate) struct SideConn {
     pub password: String,
     pub slot: Slot,
     pub ro: Arc<AtomicBool>,
-    pub version: Option<String>,
 }
 
 /// Which side a progress update belongs to.
@@ -132,6 +131,8 @@ pub(crate) async fn read_side(
         return Err("cancelled".into());
     }
     let d = driver_of(s, rt).await?;
+    // Always read the server version from the open driver (pre-connect metadata is None).
+    let version = locus_core::connection::schema_diff::read_server_version(&*d).await;
     let Some(cat) = d.catalog() else {
         return Err(t!(
             "schema_compare.failed",
@@ -269,10 +270,10 @@ pub(crate) async fn read_side(
 
     let no_struct = struct_unsupported.load(Ordering::Relaxed);
     let dialect = locus_core::connection::engine::spec(s.conn.kind).copy_dialect;
-    let is_mariadb = s
-        .version
+    let is_mariadb = version
         .as_deref()
         .is_some_and(|v| v.to_ascii_lowercase().contains("mariadb"));
+    let version_known = dialect != locus_core::util::copyfmt::Dialect::Mysql || version.is_some();
     let caps = if no_struct {
         SchemaCaps {
             defaults: false,
@@ -297,10 +298,11 @@ pub(crate) async fn read_side(
             caps,
             dialect: Some(dialect),
             is_mariadb,
+            version_known,
             truncated: sc.truncated,
             fk_error,
             note,
         },
-        s.version.clone(),
+        version,
     ))
 }

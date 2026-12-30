@@ -663,6 +663,7 @@ impl ComparePage {
                                     match row {
                                         ListRow::Group(label) => Some(
                                             h_flex()
+                                                .w_full()
                                                 .h(px(ROW_H))
                                                 .px(px(S3))
                                                 .items_end()
@@ -688,6 +689,7 @@ impl ComparePage {
                                                         "cmp-tbl-{}",
                                                         tb.name
                                                     )))
+                                                    .w_full()
                                                     .h(px(ROW_H))
                                                     .px(px(S3))
                                                     .gap(px(S3))
@@ -724,17 +726,31 @@ impl ComparePage {
                                                     })
                                                     .child(mark_el(tb.status, &t, cx))
                                                     .child(
-                                                        div().flex_1().min_w_0().truncate().child(
-                                                            bar_text(tb.name.clone(), TX_SM, cx)
+                                                        div()
+                                                            .flex_1()
+                                                            .min_w_0()
+                                                            .overflow_hidden()
+                                                            .child(
+                                                                bar_text(
+                                                                    tb.name.clone(),
+                                                                    TX_SM,
+                                                                    cx,
+                                                                )
+                                                                .w_full()
                                                                 .min_w_0()
                                                                 .truncate(),
-                                                        ),
+                                                            ),
                                                     )
                                                     .when(tb.status == DiffStatus::Changed, |d| {
                                                         d.child(
                                                             div()
+                                                                .id(SharedString::from(format!(
+                                                                    "cmp-tcnt-{}",
+                                                                    tb.name
+                                                                )))
                                                                 .flex_none()
                                                                 .text_color(t.tx3)
+                                                                .test_support()
                                                                 .child(bar_text(
                                                                     count.to_string(),
                                                                     TX_XS,

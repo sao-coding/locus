@@ -437,6 +437,52 @@ fn bug_19_plan_is_cached_and_500_tables_render_cleanly(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn r2_item4_left_list_rows_fill_width_and_align_counts(cx: &mut TestAppContext) {
+    let (h, _locus_ent, page) = open_compare(cx, 1180.);
+    let mut loaded = sample_loaded(DbKind::Mysql, DbKind::Mysql);
+    // Add a second changed table (`customers`) so we can compare two count right edges.
+    loaded.source.tables.push(tbl(
+        "customers",
+        vec![
+            col("id", "bigint", false, None, true),
+            col("phone", "varchar(32)", true, None, false),
+        ],
+    ));
+    loaded.target.tables.push(tbl(
+        "customers",
+        vec![col("id", "bigint", false, None, true)],
+    ));
+    page.update(cx, |p, cx| {
+        p.set_side(PickerSide::Target, ("c2".into(), "shop".into()), cx);
+        let rid = p.read_id;
+        p.apply_loaded(rid, Ok(loaded), cx);
+    });
+    for _ in 0..3 {
+        frame(cx, h);
+    }
+    in_window(cx, h, |w, _| {
+        let list = bounds(w, "cmp-list");
+        let row_orders = bounds(w, "cmp-tbl-orders");
+        let expected_w = f32::from(list.size.width) - 2.0 * crate::shell::scale::S4;
+        assert!(
+            (f32::from(row_orders.size.width) - expected_w).abs() <= 1.5,
+            "row width {} should match list inner width {} (list width {})",
+            f32::from(row_orders.size.width),
+            expected_w,
+            f32::from(list.size.width)
+        );
+        let c1 = bounds(w, "cmp-tcnt-customers");
+        let c2 = bounds(w, "cmp-tcnt-orders");
+        let r1 = f32::from(c1.origin.x + c1.size.width);
+        let r2 = f32::from(c2.origin.x + c2.size.width);
+        assert!(
+            (r1 - r2).abs() <= 1.0,
+            "count right edges misaligned: customers={r1}, orders={r2}"
+        );
+    });
+}
+
+#[gpui_kit::test]
 fn bug_2_closing_tab_cancels_running_read(cx: &mut TestAppContext) {
     let (h, locus_ent, page) = open_compare(cx, 1180.);
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));

@@ -2007,6 +2007,7 @@ schema_compare:
   unsup_idx_kind: "Index kind \"%{kind}\" is not supported for automatic sync."
   note_omitted_generated: "Generated column \"%{name}\" will be omitted from CREATE TABLE"
   note_omitted_index: "Index \"%{name}\" will be omitted (%{reason})"
+  version_unknown: "Could not read the MySQL/MariaDB server version, so sync SQL is not offered (default quoting and CHECK syntax depend on it)."
   truncated_src: Source read was truncated; tables listed as extra in target are unverified and excluded from sync SQL.
   truncated_tgt: Target read was truncated; tables listed as missing in target are unverified and excluded from sync SQL.
   table_truncated: Some structure details on this table hit the read limit; indexes, foreign keys, and checks are skipped.

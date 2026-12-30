@@ -66,14 +66,12 @@ impl Locus {
             .ok()
             .flatten()
             .unwrap_or_default();
-        let version = self.conn_version(conn_id);
         Some(SideConn {
             conn,
             schema: schema.to_string(),
             password,
             slot: self.pool.slot(conn_id),
             ro: self.pool.ro_flag(conn_id),
-            version,
         })
     }
 

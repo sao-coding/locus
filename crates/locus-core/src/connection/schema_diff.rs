@@ -89,8 +89,19 @@ impl TableDef {
     }
 }
 
+/// Reads the server version string from an already-open driver via its catalog.
+pub async fn read_server_version(d: &dyn db_core::Driver) -> Option<String> {
+    let items = d.catalog()?.server_info(1).await.ok()?;
+    items
+        .iter()
+        .find(|i| i.name.eq_ignore_ascii_case("version"))
+        .or_else(|| items.first())
+        .map(|i| i.value.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 /// Read result of one schema side (source or target).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SchemaSnapshot {
     pub schema: String,
     pub tables: Vec<TableDef>,
@@ -99,12 +110,30 @@ pub struct SchemaSnapshot {
     pub dialect: Option<Dialect>,
     /// True when the MySQL-family server is MariaDB (string defaults already quoted).
     pub is_mariadb: bool,
+    /// False when a MySQL-family server version could not be read from the open driver.
+    pub version_known: bool,
     /// True when the bulk table/column read was cut short.
     pub truncated: bool,
     /// Warning note when `Catalog::foreign_keys` failed at the schema level.
     pub fk_error: Option<String>,
     /// Optional note when a driver cannot supply detailed structure.
     pub note: Option<String>,
+}
+
+impl Default for SchemaSnapshot {
+    fn default() -> Self {
+        Self {
+            schema: String::new(),
+            tables: Vec::new(),
+            caps: SchemaCaps::default(),
+            dialect: None,
+            is_mariadb: false,
+            version_known: true,
+            truncated: false,
+            fk_error: None,
+            note: None,
+        }
+    }
 }
 
 /// Status of a table or item relative to the target (changing target to match source).
@@ -260,6 +289,8 @@ pub struct SchemaCompare {
     pub target_schema: String,
     pub source_is_mariadb: bool,
     pub target_is_mariadb: bool,
+    pub source_version_known: bool,
+    pub target_version_known: bool,
     /// True when both sides loaded indexes (so PK changes are carried by PRIMARY index).
     pub indexes_compared: bool,
     pub tables: Vec<TableCompare>,
@@ -752,7 +783,7 @@ pub fn is_pg_nextval(def: Option<&str>) -> bool {
 }
 
 fn norm_idx_kind(kind: &str) -> String {
-    let k = kind.trim().to_ascii_lowercase();
+    let k = kind.trim().to_ascii_lowercase().replace("(constraint)", "");
     let k = k.split_whitespace().collect::<Vec<_>>().join(" ");
     match k.as_str() {
         "" | "btree" | "normal" => "btree".to_string(),
@@ -1731,6 +1762,8 @@ pub fn compare_schemas(source: &SchemaSnapshot, target: &SchemaSnapshot) -> Sche
         target_schema: target.schema.clone(),
         source_is_mariadb: source.is_mariadb,
         target_is_mariadb: target.is_mariadb,
+        source_version_known: source.version_known,
+        target_version_known: target.version_known,
         indexes_compared: any_indexes_compared,
         tables,
         warnings,

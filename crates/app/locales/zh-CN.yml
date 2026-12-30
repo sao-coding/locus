@@ -2008,6 +2008,7 @@ schema_compare:
   unsup_idx_kind: "不支持自动同步索引类型“%{kind}”。"
   note_omitted_generated: "建表时会略过生成列“%{name}”"
   note_omitted_index: "建表时会略过索引“%{name}”（%{reason}）"
+  version_unknown: "无法读取 MySQL/MariaDB 服务器版本，因此不提供同步 SQL（默认值引号和 CHECK 语法依赖版本）。"
   truncated_src: 来源读取被截断：目标多出的表无法确认，不会生成删除 SQL。
   truncated_tgt: 目标读取被截断：目标缺少的表无法确认，不会生成创建 SQL。
   table_truncated: 此表的部分结构超出读取上限，已跳过索引、外键和检查约束比对。

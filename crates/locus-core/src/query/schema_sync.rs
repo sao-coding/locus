@@ -50,9 +50,23 @@ pub struct SyncStatement {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SyncPlan {
     pub can_sync: bool,
-    /// Set when `can_sync` is false (cross-engine or non-SQL engine).
+    /// Set when `can_sync` is false (cross-engine, non-SQL, or unknown MySQL/MariaDB version).
     pub blocked_reason: Option<String>,
+    /// True for SQL Server scripts so `to_script` separates `DECLARE @` batches with `GO`.
+    pub mssql_batches: bool,
     pub statements: Vec<SyncStatement>,
+}
+
+fn one_line_comment(s: &str) -> String {
+    s.replace("\r\n", " ").replace(['\r', '\n'], " ")
+}
+
+fn renumber_mssql_vars(sql: &str, idx: usize) -> String {
+    if !sql.contains("@df0") && !sql.contains("@sql0") {
+        return sql.to_string();
+    }
+    sql.replace("@df0", &format!("@df{idx}"))
+        .replace("@sql0", &format!("@sql{idx}"))
 }
 
 impl SyncPlan {
@@ -68,25 +82,49 @@ impl SyncPlan {
         if !self.can_sync {
             return String::new();
         }
+        let src_lbl = one_line_comment(source_label);
+        let tgt_lbl = one_line_comment(target_label);
         let mut out = String::new();
         out.push_str(&format!(
             "-- {}\n",
             t!(
                 "schema_compare.sql_header",
-                target = target_label,
-                source = source_label
+                target = tgt_lbl,
+                source = src_lbl
             )
         ));
         out.push_str(&format!("-- {}\n\n", t!("schema_compare.sql_not_run")));
+        let mut mssql_var_idx = 0usize;
+        let mut prev_had_code = false;
         for st in &self.statements {
-            if let Some(w) = &st.warning {
-                out.push_str(&format!("-- {}\n", t!("schema_compare.sql_warn", msg = w)));
+            let is_declare_batch = self.mssql_batches && st.sql.contains("DECLARE @");
+            if is_declare_batch && prev_had_code {
+                out.push_str("GO\n");
             }
-            out.push_str(&st.sql);
-            if !st.sql.trim_end().ends_with(';') {
+            if let Some(w) = &st.warning {
+                out.push_str(&format!(
+                    "-- {}\n",
+                    t!("schema_compare.sql_warn", msg = one_line_comment(w))
+                ));
+            }
+            let body = if is_declare_batch {
+                let s = renumber_mssql_vars(&st.sql, mssql_var_idx);
+                mssql_var_idx += 1;
+                s
+            } else {
+                st.sql.clone()
+            };
+            out.push_str(&body);
+            if !is_declare_batch && !body.trim_end().ends_with(';') {
                 out.push(';');
             }
             out.push('\n');
+            if is_declare_batch {
+                out.push_str("GO\n");
+                prev_had_code = false;
+            } else {
+                prev_had_code = true;
+            }
         }
         out
     }
@@ -162,9 +200,14 @@ fn format_sqlite_default(raw: &str) -> String {
     }
 }
 
+fn is_unique_constraint_index(idx: &StructIndex) -> bool {
+    idx.kind.to_ascii_lowercase().contains("(constraint)")
+}
+
 fn index_kind_norm(kind: &str) -> String {
     kind.trim()
         .to_ascii_lowercase()
+        .replace("(constraint)", "")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -176,6 +219,9 @@ fn index_unsupported_reason(d: Dialect, idx: &StructIndex) -> Option<String> {
         return Some(t!("schema_compare.unsup_expr_index").into_owned());
     }
     let k = index_kind_norm(&idx.kind);
+    if k.contains("(expr)") {
+        return Some(t!("schema_compare.unsup_expr_index").into_owned());
+    }
     if k.contains("partial") || k.contains("filtered") {
         return Some(t!("schema_compare.unsup_partial_index").into_owned());
     }
@@ -384,11 +430,13 @@ pub fn unsupported_reason(
                     return Some(t!("schema_compare.unsup_sqlite_autoindex").into_owned());
                 }
             }
-            // PG and SQL Server cannot tell UNIQUE constraint indexes from standalone unique indexes.
+            // Only allow dropping UNIQUE indexes on PG/SQL Server when the catalog
+            // tells us whether they back a UNIQUE constraint (`(constraint)` marker).
             if matches!(target_dialect, Dialect::Postgres | Dialect::SqlServer)
                 && let Some(tg) = target
                 && tg.unique
                 && !tg.primary
+                && !is_unique_constraint_index(tg)
                 && matches!(item.status, DiffStatus::OnlyTarget | DiffStatus::Changed)
             {
                 return Some(t!("schema_compare.unsup_unique_constraint_idx").into_owned());
@@ -719,6 +767,11 @@ fn drop_index_sql(
     }
     match d {
         Dialect::Mysql => format!("ALTER TABLE {qual} DROP INDEX {}", quote(&idx.name)),
+        Dialect::Postgres | Dialect::Oracle | Dialect::SqlServer
+            if is_unique_constraint_index(idx) =>
+        {
+            format!("ALTER TABLE {qual} DROP CONSTRAINT {}", quote(&idx.name))
+        }
         Dialect::Postgres | Dialect::Oracle | Dialect::Sqlite => {
             format!("DROP INDEX {}", qualify(target_schema, &idx.name, quote))
         }
@@ -750,6 +803,19 @@ fn add_index_sql(
                 }
             }
             Dialect::Sqlite => unreachable!("SQLite PK add is unsupported"),
+        };
+    }
+    if idx.unique
+        && is_unique_constraint_index(idx)
+        && matches!(d, Dialect::Postgres | Dialect::Oracle | Dialect::SqlServer)
+    {
+        return if idx.name.is_empty() {
+            format!("ALTER TABLE {qual} ADD UNIQUE ({cols})")
+        } else {
+            format!(
+                "ALTER TABLE {qual} ADD CONSTRAINT {} UNIQUE ({cols})",
+                quote(&idx.name)
+            )
         };
     }
     let uniq = if idx.unique { "UNIQUE " } else { "" };
@@ -956,10 +1022,19 @@ pub fn generate(
             return SyncPlan {
                 can_sync: false,
                 blocked_reason: Some(reason),
+                mssql_batches: false,
                 statements: Vec::new(),
             };
         }
     };
+    if dialect == Dialect::Mysql && (!cmp.source_version_known || !cmp.target_version_known) {
+        return SyncPlan {
+            can_sync: false,
+            blocked_reason: Some(t!("schema_compare.version_unknown").into_owned()),
+            mssql_batches: false,
+            statements: Vec::new(),
+        };
+    }
     let src_flavor = if cmp.source_is_mariadb {
         MysqlFlavor::MariaDb
     } else {
@@ -1300,6 +1375,7 @@ pub fn generate(
     SyncPlan {
         can_sync: true,
         blocked_reason: None,
+        mssql_batches: dialect == Dialect::SqlServer,
         statements: drop_fks,
     }
 }
@@ -2433,5 +2509,223 @@ mod tests {
             .join("\n");
         assert!(joined.contains("COMMENT 'src comment'"), "{joined}");
         assert!(joined.contains("COMMENT 'keep target comment'"), "{joined}");
+    }
+
+    #[test]
+    fn r2_item3_to_script_sanitizes_newlines_and_splits_mssql_defaults() {
+        let s = tbl(
+            "items",
+            vec![
+                col("id", "int", false, None, true),
+                col("a", "int", false, Some("1"), false),
+                col("b", "int", false, Some("2"), false),
+            ],
+        );
+        let t = tbl(
+            "items",
+            vec![
+                col("id", "int", false, None, true),
+                col("a", "int", false, Some("0"), false),
+                col("b", "int", false, Some("0"), false),
+            ],
+        );
+        let cmp = compare_schemas(
+            &SchemaSnapshot {
+                schema: "dbo".into(),
+                tables: vec![s],
+                ..Default::default()
+            },
+            &SchemaSnapshot {
+                schema: "dbo".into(),
+                tables: vec![t],
+                ..Default::default()
+            },
+        );
+        let mut sel = HashSet::new();
+        sel.insert("items/col/a".into());
+        sel.insert("items/col/b".into());
+        let plan = generate(
+            DbKind::SqlServer,
+            DbKind::SqlServer,
+            MysqlCaps::default(),
+            &cmp,
+            &sel,
+            &q_mssql,
+        );
+        let script = plan.to_script("dev\nDROP TABLE bad; --", "prod\r\nSELECT 1;");
+        let stmts: Vec<&str> = db_core::sql::split_statements(&script)
+            .into_iter()
+            .map(|r| &script[r])
+            .collect();
+        assert!(
+            !stmts.iter().any(|st| st
+                .lines()
+                .any(|l| !l.trim_start().starts_with("--") && l.contains("DROP TABLE bad"))),
+            "newline in label broke out of header comment:\n{script}"
+        );
+        assert!(
+            stmts.len() >= 2,
+            "two SQL Server default changes must split into separate batches, got {}:\n{script}",
+            stmts.len()
+        );
+    }
+
+    #[test]
+    fn r2_item1_unknown_mysql_version_blocks_sync_sql() {
+        let s = tbl("t", vec![col("id", "int", false, None, true)]);
+        let cmp = compare_schemas(
+            &SchemaSnapshot {
+                schema: "s".into(),
+                tables: vec![s],
+                dialect: Some(Dialect::Mysql),
+                version_known: false,
+                ..Default::default()
+            },
+            &SchemaSnapshot {
+                schema: "t".into(),
+                tables: vec![],
+                dialect: Some(Dialect::Mysql),
+                version_known: true,
+                ..Default::default()
+            },
+        );
+        let sel = default_selection(Some(Dialect::Mysql), &cmp);
+        let plan = generate(
+            DbKind::Mysql,
+            DbKind::Mysql,
+            MysqlCaps::default(),
+            &cmp,
+            &sel,
+            &q_mysql,
+        );
+        assert!(!plan.can_sync);
+        assert!(plan.blocked_reason.is_some());
+        assert!(plan.statements.is_empty());
+    }
+
+    #[test]
+    fn r2_item2_special_index_markers_compare_diff_and_block_create() {
+        let cases = [
+            (Dialect::Postgres, "btree (partial: (deleted_at IS NULL))"),
+            (Dialect::Postgres, "btree (include: note)"),
+            (Dialect::Postgres, "btree (desc: 1)"),
+            (Dialect::Postgres, "btree (expr)"),
+            (Dialect::Mysql, "BTREE (prefix:1=10)"),
+            (Dialect::Mysql, "BTREE (desc:1)"),
+            (Dialect::SqlServer, "NONCLUSTERED (partial: ([active]=(1)))"),
+            (Dialect::SqlServer, "NONCLUSTERED (include: note)"),
+            (Dialect::SqlServer, "NONCLUSTERED (desc: 1)"),
+            (Dialect::Oracle, "NORMAL (desc)"),
+            (Dialect::Oracle, "FUNCTION-BASED NORMAL"),
+        ];
+        for (d, kind) in cases {
+            let mut s = tbl(
+                "t",
+                vec![
+                    col("id", "int", false, None, true),
+                    col("a", "varchar(50)", true, None, false),
+                ],
+            );
+            s.indexes = vec![StructIndex {
+                name: "ix_a".into(),
+                columns: vec!["a".into()],
+                unique: true,
+                primary: false,
+                kind: kind.into(),
+            }];
+            let mut t = tbl(
+                "t",
+                vec![
+                    col("id", "int", false, None, true),
+                    col("a", "varchar(50)", true, None, false),
+                ],
+            );
+            t.indexes = vec![StructIndex {
+                name: "ix_a".into(),
+                columns: vec!["a".into()],
+                unique: true,
+                primary: false,
+                kind: if d == Dialect::SqlServer {
+                    "NONCLUSTERED".into()
+                } else {
+                    "btree".into()
+                },
+            }];
+            let cmp = compare_schemas(
+                &SchemaSnapshot {
+                    schema: "s".into(),
+                    tables: vec![s],
+                    ..Default::default()
+                },
+                &SchemaSnapshot {
+                    schema: "s".into(),
+                    tables: vec![t],
+                    ..Default::default()
+                },
+            );
+            let tb = cmp.table("t").expect("diff detected");
+            assert_eq!(tb.status, DiffStatus::Changed, "{d:?} / {kind}");
+            let it = tb
+                .items
+                .iter()
+                .find(|i| i.section == crate::connection::schema_diff::ItemSection::Index)
+                .expect("index item");
+            assert!(
+                unsupported_reason(d, tb, it).is_some(),
+                "expected unsupported for {d:?} / {kind}"
+            );
+        }
+
+        // PG/MSSQL unique constraint drops use DROP CONSTRAINT instead of being blocked.
+        let mut t = tbl(
+            "u",
+            vec![
+                col("id", "int", false, None, true),
+                col("email", "text", false, None, false),
+            ],
+        );
+        t.indexes = vec![StructIndex {
+            name: "u_email_key".into(),
+            columns: vec!["email".into()],
+            unique: true,
+            primary: false,
+            kind: "btree (constraint)".into(),
+        }];
+        let s = tbl(
+            "u",
+            vec![
+                col("id", "int", false, None, true),
+                col("email", "text", false, None, false),
+            ],
+        );
+        let cmp = compare_schemas(
+            &SchemaSnapshot {
+                schema: "public".into(),
+                tables: vec![s],
+                ..Default::default()
+            },
+            &SchemaSnapshot {
+                schema: "public".into(),
+                tables: vec![t],
+                ..Default::default()
+            },
+        );
+        let mut sel = HashSet::new();
+        sel.insert("u/idx/u_email_key".into());
+        let pg = generate(
+            DbKind::Postgres,
+            DbKind::Postgres,
+            MysqlCaps::default(),
+            &cmp,
+            &sel,
+            &q_pg,
+        );
+        assert!(
+            pg.statements
+                .iter()
+                .any(|st| st.sql.contains(r#"DROP CONSTRAINT "u_email_key""#)),
+            "expected DROP CONSTRAINT on PG, got: {:?}",
+            pg.statements
+        );
     }
 }
