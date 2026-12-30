@@ -944,6 +944,9 @@ impl Driver for DriverHandle {
     fn catalog(&self) -> Option<&dyn Catalog> {
         self.inner.catalog()
     }
+    fn local_file_path(&self) -> Option<&Path> {
+        self.inner.local_file_path()
+    }
     fn ident_fold(&self) -> db_core::complete::Fold {
         self.inner.ident_fold()
     }
