@@ -376,7 +376,7 @@ impl Stand {
             }
             Stand::Head { color, name, count } => h_flex()
                 .flex_none()
-                .h(px(scale::H_COMPACT))
+                .h(px(scale::H_ROW))
                 .mt_auto()
                 .pl(px(scale::S4))
                 .gap(px(scale::S4))

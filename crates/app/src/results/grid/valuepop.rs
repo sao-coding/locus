@@ -244,7 +244,7 @@ impl ResultGrid {
             .as_ref()
             .filter(|e| e.r == r && e.c == c)
             .map(|e| e.icon.clone());
-        // The icon sits over the cell's right edge: the text keeps its place under it.
+        // The icon sits over the cell's right edge; the text stops short of it.
         let icon = div()
             .id(("vp-hit", n))
             .test_support()
@@ -293,6 +293,8 @@ impl ResultGrid {
                     .test_support()
                     .min_w_0()
                     .flex_1()
+                    // Room for the icon and its inset, and a gap before them.
+                    .mr(px(ICON + sc::S2 + sc::S2))
                     .overflow_hidden()
                     .child(content),
             )

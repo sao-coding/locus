@@ -613,7 +613,8 @@ fn bar_labels_share_one_baseline_with_cjk_metrics() {
     }
 }
 
-/// The number of changed settings stands on the baseline of the category's name.
+/// The number of changed settings stands on the baseline of the category's name, and its
+/// digit, a whole number of pixels high, is centred in the row.
 #[test]
 fn settings_counts_share_the_baseline_of_their_category() {
     with_fallback_text(|cx| {
@@ -637,9 +638,35 @@ fn settings_counts_share_the_baseline_of_their_category() {
                     .unwrap_or_else(|| panic!("{text:?} is not in the row"));
                 painted_baseline(window, t, size, false, cx)
             };
-            assert_eq!(
-                base("1", scale::TX_SM),
-                base(&t!("sp.cat_queries"), scale::TX_BASE)
+            let digit = base("1", scale::TX_BASE);
+            assert_eq!(digit, base(&t!("sp.cat_queries"), scale::TX_BASE));
+            // As rasterized: the baseline alone does not show a digit that sits low.
+            let ts = cx.text_system();
+            let id = ts.resolve_font(&font(cx.theme().font_family.clone()));
+            let caps = f32::from(ts.cap_height(id, cx.theme().font_size)).round();
+            let off = digit - caps / 2. - f32::from(row.center().y);
+            assert!(off.abs() <= 0.25, "digit off the row's centre by {off}");
+            // The size drawn, told by the width of the digit: the lines above assume it.
+            let drawn = text_named(window, "1")
+                .iter()
+                .find(|t| row.contains(&t.bounds().center()))
+                .map(|t| f32::from(t.bounds().size.width))
+                .unwrap();
+            let width = |size: f32| {
+                let run = TextRun {
+                    len: 1,
+                    font: font(cx.theme().font_family.clone()),
+                    color: Hsla::default(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let ts = window.text_system();
+                f32::from(ts.layout_line("1", px(size), &[run], None).width)
+            };
+            assert!(
+                (drawn - width(scale::TX_BASE)).abs() < (drawn - width(scale::TX_SM)).abs(),
+                "the count is {drawn} px wide: smaller than body text"
             );
         });
     });

@@ -370,7 +370,8 @@ impl SettingsPage {
                             .truncate(),
                     )
                     .children((changed > 0).then(|| {
-                        bar_text(changed.to_string(), TX_SM, cx)
+                        // Body size: a 13 px digit is 9 px high and cannot centre on whole pixels.
+                        bar_text(changed.to_string(), TX_BASE, cx)
                             .flex_none()
                             .text_color(t.acc_text)
                     }))

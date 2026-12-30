@@ -2368,8 +2368,19 @@ mod tests {
                     assert_left_aligned(&[("name", head), ("tab icon", icon)], 0.5);
                     let row = at(gpui_kit::SharedString::from(format!("tab-{first}")).into());
                     assert!(row.left() > line.right(), "a tab lies on the line");
+                    let group = at(("tab-group", 0usize).into());
+                    assert_eq!(
+                        group.size.height, row.size.height,
+                        "header as high as a tab"
+                    );
+                    assert_eq!(
+                        line.top(),
+                        group.bottom(),
+                        "the line starts under the header"
+                    );
                     assert_v_centers_aligned(
                         &[
+                            ("header", group),
                             ("dot", dot),
                             ("name", head),
                             ("chevron", at(("tab-group-chevron", 0usize).into())),
