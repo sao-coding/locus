@@ -70,12 +70,8 @@ pub enum ObjectsEvent {
     NewQuery(String),
     /// "Diagram" on a schema.
     OpenDiagram { conn_id: String, schema: String },
-    /// "Compare structure with …" on a schema: `a` is the base picked first
-    /// ("Set as comparison base"), `b` the schema right-clicked now. Both are (connection id, schema).
-    CompareSchemas {
-        a: (String, String),
-        b: (String, String),
-    },
+    /// "Compare structure…" on a schema: opens the compare page with this schema as source.
+    CompareSchema { conn_id: String, schema: String },
     /// "Export table…" on a table or view.
     ExportTable {
         conn_id: String,
@@ -255,8 +251,6 @@ pub struct ObjectTree {
     edit: Option<RenameEdit>,
     /// Scroll the selected row into view once the rows are rebuilt (after a rename).
     reveal: bool,
-    /// (connection id, schema) picked with "Set as comparison base", for "Compare structure with …".
-    compare_base: Option<(String, String)>,
     /// The row that needs the most room: it sets how far the tree scrolls sideways.
     widest: Option<usize>,
     /// Newest read of each node on its way; the answer of an older one is dropped.

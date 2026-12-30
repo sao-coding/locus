@@ -300,89 +300,45 @@ impl ObjectTree {
             .context_menu({
                 let me = cx.entity().downgrade();
                 let (c, s) = (conn_of_schema.clone(), schema.clone());
-                let conn_name = |id: &str| {
-                    self.conns
-                        .iter()
-                        .find(|x| x.0 == id)
-                        .map_or_else(|| id.to_string(), |x| x.1.clone())
-                };
-                // "Compare structure with …" once a base is picked, on any other schema.
-                let base = self
-                    .compare_base
-                    .clone()
-                    .filter(|b| *b != (c.clone(), s.clone()))
-                    .map(|b| {
-                        let label = t!(
-                            "schema_compare.menu_with",
-                            schema = b.1,
-                            conn = conn_name(&b.0)
-                        )
-                        .into_owned();
-                        (b, label)
-                    });
-                let base_set = t!(
-                    "schema_compare.base_set",
-                    schema = s.clone(),
-                    conn = conn_name(&c)
-                )
-                .into_owned();
                 move |menu: PopupMenu, _, _| {
                     let (me0, c0) = (me.clone(), c.clone());
                     let (me1, c1, s1) = (me.clone(), c.clone(), s.clone());
                     let (me2, c2, s2) = (me.clone(), c.clone(), s.clone());
-                    let base_set = base_set.clone();
-                    let mut menu = menu
-                        .item(crate::ui::menu::item(
-                            t!("shell.new_query_here").to_string(),
-                            Some("query"),
-                            move |_, cx| {
-                                let _ = me0.update(cx, |_, cx| {
-                                    cx.emit(ObjectsEvent::NewQuery(c0.clone()))
-                                });
-                            },
-                        ))
-                        .separator()
-                        .item(crate::ui::menu::item(
-                            t!("imp.menu_new").to_string(),
-                            Some("table"),
-                            move |_, cx| {
-                                let _ = me1.update(cx, |_, cx| {
-                                    cx.emit(ObjectsEvent::ImportInto {
-                                        conn_id: c1.clone(),
-                                        schema: s1.clone(),
-                                        table: None,
-                                    })
-                                });
-                            },
-                        ))
-                        .separator()
-                        .item(crate::ui::menu::item(
-                            t!("schema_compare.menu_base").to_string(),
-                            Some("layers"),
-                            move |_, cx| {
-                                let _ = me2.update(cx, |t, cx| {
-                                    t.compare_base = Some((c2.clone(), s2.clone()));
-                                    crate::shell::toast::show(base_set.clone(), cx);
-                                    cx.notify();
-                                });
-                            },
-                        ));
-                    if let Some((a, label)) = base.clone() {
-                        let (me3, b) = (me.clone(), (c.clone(), s.clone()));
-                        menu = menu.item(crate::ui::menu::item(
-                            label,
-                            Some("table-properties"),
-                            move |_, cx| {
-                                let _ = me3.update(cx, |_, cx| {
-                                    cx.emit(ObjectsEvent::CompareSchemas {
-                                        a: a.clone(),
-                                        b: b.clone(),
-                                    })
-                                });
-                            },
-                        ));
-                    }
-                    menu
+                    menu.item(crate::ui::menu::item(
+                        t!("shell.new_query_here").to_string(),
+                        Some("query"),
+                        move |_, cx| {
+                            let _ =
+                                me0.update(cx, |_, cx| cx.emit(ObjectsEvent::NewQuery(c0.clone())));
+                        },
+                    ))
+                    .separator()
+                    .item(crate::ui::menu::item(
+                        t!("imp.menu_new").to_string(),
+                        Some("table"),
+                        move |_, cx| {
+                            let _ = me1.update(cx, |_, cx| {
+                                cx.emit(ObjectsEvent::ImportInto {
+                                    conn_id: c1.clone(),
+                                    schema: s1.clone(),
+                                    table: None,
+                                })
+                            });
+                        },
+                    ))
+                    .separator()
+                    .item(crate::ui::menu::item(
+                        t!("schema_compare.menu").to_string(),
+                        Some("columns-2"),
+                        move |_, cx| {
+                            let _ = me2.update(cx, |_, cx| {
+                                cx.emit(ObjectsEvent::CompareSchema {
+                                    conn_id: c2.clone(),
+                                    schema: s2.clone(),
+                                })
+                            });
+                        },
+                    ))
                 }
             })
             .into_any_element()

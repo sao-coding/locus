@@ -1927,30 +1927,84 @@ rename:
   select_first: "请先在 Schema 面板选中一个数据表。"
   failed: "重命名失败：%{msg}"
 schema_compare:
-  menu_base: 设为比对基准
-  menu_with: "与 %{schema}（%{conn}）比对结构"
-  base_set: "比对基准：%{schema}（%{conn}）。在另一个 schema 上右键就能跟它比对。"
+  menu: 比对结构…
   title: 比对结构
-  side_a: "A：%{conn} · %{schema}"
-  side_b: "B：%{conn} · %{schema}"
+  source: 来源
+  target: 目标
+  pick_target: 选择目标…
+  choose_source: 选择来源
+  choose_target: 选择目标
+  swap: 对调来源和目标
+  refresh: 重新读取两边
+  copy: 复制差异报告
+  copied: 已复制差异报告。
+  search_ph: 搜索表、字段
+  flt_diff: "有差异 %{n}"
+  flt_same: "相同 %{n}"
+  flt_all: "全部 %{n}"
+  group_missing: "目标缺少 %{n}"
+  group_diff: "两边不同 %{n}"
+  group_extra: "目标多出 %{n}"
+  group_same: "相同 %{n}"
+  no_match: 没有匹配的表
+  no_target_title: 请选择目标 schema
+  no_target_hint: 选择一个连接和 schema 与来源比对。同步 SQL 会将目标修改为与来源一致。
+  restored_title: 尚未重新读取
+  restored_hint: 从上次会话恢复，不会自动连接。点击“重新读取两边”开始比对。
   reading: 正在读取两边的结构…
+  reading_progress: "读取中：来源 %{sd}/%{st}，目标 %{td}/%{tt}…"
   failed: "读不到 %{conn}：%{msg}"
-  copy: 复制为文本
-  copied: 已复制。
-  close: 关闭
-  only_a_tables: "只有 A 有的表（%{n}）"
-  only_b_tables: "只有 B 有的表（%{n}）"
-  changed_tables: "字段不同的表（%{n}）"
-  only_a_col: "只有 A 有：%{col}"
-  only_b_col: "只有 B 有：%{col}"
-  type: "%{col}：类型 %{a} → %{b}"
-  nullable: "%{col}：可为 NULL %{a} → %{b}"
-  pk: "%{col}：主键 %{a} → %{b}"
-  "yes": 是
-  "no": 否
-  same: "另有 %{n} 个表两边相同。"
-  identical: "两边的表和字段都相同（%{n} 个表）。"
-  truncated: "有一边的字段超过一次能读的上限，最后几个表没读到，可能会被列成缺少。"
+  desc_missing: 目标没有这张表，同步时会整张创建
+  desc_extra: 只有目标有这张表，同步时默认保留
+  desc_diff: "%{n} 处不同"
+  desc_same: 两边相同
+  show_same: 显示相同的项目
+  col_name: 名称
+  col_src: "来源 · %{label}"
+  col_tgt: "目标 · %{label}"
+  sec_columns: 字段
+  sec_indexes: 索引
+  sec_fks: 外键
+  sec_checks: 检查约束
+  section_skipped: 未比对（一侧无法读取或不支持）
+  absent: 没有
+  warn_drop_table: 会删除整张表和里面的数据
+  warn_drop_col: 会删除这个字段和里面的数据
+  warn_drop_idx: 会删除这个索引
+  warn_drop_fk: 会删除这个外键
+  warn_drop_check: 会删除这个检查约束
+  warn_narrow_type: 长度变短：超出的数据会被截断，或执行失败
+  warn_not_null: 改为 NOT NULL：现有数据如果有 NULL 会失败
+  warn_unique_idx: 唯一索引：现有数据如果重复会失败
+  warn_required_no_default: 必填字段没有默认值：表已有数据时会失败
+  sql_header: "让“%{target}”的结构与“%{source}”一致"
+  sql_not_run: 尚未执行，请先检查
+  sql_warn: "注意：%{msg}"
+  preview_sql: 预览 SQL
+  hide_sql: 收起 SQL
+  open_query: 在新查询打开
+  select_hint: 勾选要同步的差异
+  footer_summary: "%{n} 条语句，会修改 %{target}"
+  footer_risky: "，%{n} 条有风险"
+  cross_engine: "不同数据库引擎（%{source} → %{target}）：仅显示差异，不生成同步 SQL。"
+  cross_engine_non_sql: 仅 SQL 数据库支持生成同步 SQL。
+  unsup_sqlite_alter: SQLite 无法直接修改此字段定义，需要重建表。
+  unsup_sqlite_add_pk: SQLite 无法用 ALTER TABLE 添加主键或自增字段。
+  unsup_sqlite_autoindex: SQLite 无法直接添加或删除主键／UNIQUE 约束索引，需要重建表。
+  unsup_sqlite_fk: SQLite 无法直接添加、删除或修改外键，需要重建表。
+  unsup_sqlite_check: SQLite 无法直接添加、删除或修改检查约束，需要重建表。
+  truncated_src: 来源读取被截断：目标多出的表无法确认，不会生成删除 SQL。
+  truncated_tgt: 目标读取被截断：目标缺少的表无法确认，不会生成创建 SQL。
+  table_truncated: 此表的部分结构超出读取上限，已跳过索引、外键和检查约束比对。
+  table_unread_src: "读不到来源的表详情：%{msg}"
+  table_unread_tgt: "读不到目标的表详情：%{msg}"
+  fk_unread_src: "读不到来源的外键：%{msg}"
+  fk_unread_tgt: "读不到目标的外键：%{msg}"
+  no_detail_support: 此驱动程序不提供完整表结构，仅比对基本字段信息。
+  report_src: "来源：%{label}"
+  report_tgt: "目标：%{label}"
+  same_note: "另有 %{n} 个表两边相同。"
+  identical: "两边 %{n} 个表完全相同。"
 tblv:
   where_ph: "WHERE 条件，如 email LIKE '%@x.com'（按 Enter 应用）"
   sql: SQL

@@ -908,3 +908,17 @@ fn a_tree_row_names_itself_in_its_tooltip(cx: &mut TestAppContext) {
         });
     }
 }
+
+#[gpui_kit::test]
+fn schema_menu_has_one_compare_item_and_emits_source(cx: &mut TestAppContext) {
+    let f = fixture(cx, 500., DbKind::Postgres, server());
+    f.toggle(cx, "main");
+    let items = f.menu(cx, "app");
+    assert!(items.contains(&l("schema_compare.menu")), "{items:?}");
+    f.pick(cx, &l("schema_compare.menu"));
+    assert!(matches!(
+        f.events.borrow().last(),
+        Some(ObjectsEvent::CompareSchema { conn_id, schema })
+            if conn_id == "c" && schema == "app"
+    ));
+}

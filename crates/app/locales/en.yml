@@ -1926,30 +1926,84 @@ rename:
   select_first: "Select a table in the Schema panel first."
   failed: "Rename failed: %{msg}"
 schema_compare:
-  menu_base: Set as comparison base
-  menu_with: "Compare structure with %{schema} (%{conn})"
-  base_set: "Comparison base: %{schema} (%{conn}). Right-click another schema to compare with it."
+  menu: Compare structure…
   title: Compare structure
-  side_a: "A: %{conn} · %{schema}"
-  side_b: "B: %{conn} · %{schema}"
-  reading: Reading the structure of both schemas…
+  source: Source
+  target: Target
+  pick_target: Choose target…
+  choose_source: Choose source
+  choose_target: Choose target
+  swap: Swap source and target
+  refresh: Refresh both sides
+  copy: Copy diff report
+  copied: Report copied.
+  search_ph: Search tables or columns
+  flt_diff: "Different %{n}"
+  flt_same: "Same %{n}"
+  flt_all: "All %{n}"
+  group_missing: "Missing in target %{n}"
+  group_diff: "Different %{n}"
+  group_extra: "Extra in target %{n}"
+  group_same: "Same %{n}"
+  no_match: No matching tables
+  no_target_title: Choose a target schema
+  no_target_hint: Pick a connection and schema to compare against the source. Sync SQL changes the target to match the source.
+  restored_title: Ready to compare
+  restored_hint: Restored from your last session without reconnecting. Click Refresh to read both schemas.
+  reading: Reading both schemas…
+  reading_progress: "Reading source (%{sd}/%{st}) and target (%{td}/%{tt})…"
   failed: "Could not read %{conn}: %{msg}"
-  copy: Copy as text
-  copied: Copied.
-  close: Close
-  only_a_tables: "Tables only in A (%{n})"
-  only_b_tables: "Tables only in B (%{n})"
-  changed_tables: "Tables with different columns (%{n})"
-  only_a_col: "Only in A: %{col}"
-  only_b_col: "Only in B: %{col}"
-  type: "%{col}: type %{a} → %{b}"
-  nullable: "%{col}: nullable %{a} → %{b}"
-  pk: "%{col}: primary key %{a} → %{b}"
-  "yes": "yes"
-  "no": "no"
-  same: "%{n} table(s) are the same."
-  identical: "Same tables and columns on both sides (%{n} tables)."
-  truncated: "One side has more columns than a single read allows: its last tables were not read, so they may show as missing."
+  desc_missing: Missing in target — will be created
+  desc_extra: Only in target — kept by default
+  desc_diff: "%{n} differences"
+  desc_same: Identical on both sides
+  show_same: Show identical items
+  col_name: Name
+  col_src: "Source · %{label}"
+  col_tgt: "Target · %{label}"
+  sec_columns: Columns
+  sec_indexes: Indexes
+  sec_fks: Foreign keys
+  sec_checks: Checks
+  section_skipped: Not compared (unavailable or incomplete on one side)
+  absent: None
+  warn_drop_table: Will drop this table and all its data
+  warn_drop_col: Will drop this column and its data
+  warn_drop_idx: Will drop this index
+  warn_drop_fk: Will drop this foreign key
+  warn_drop_check: Will drop this check constraint
+  warn_narrow_type: "Type shortened or narrowed: existing data may be truncated or fail"
+  warn_not_null: "Changing to NOT NULL: will fail if existing rows contain NULL"
+  warn_unique_idx: "Unique index: will fail if existing rows have duplicates"
+  warn_required_no_default: "Required column without a default: will fail if the table already has rows"
+  sql_header: "Change \"%{target}\" to match \"%{source}\""
+  sql_not_run: "Not executed yet; please review before running"
+  sql_warn: "Warning: %{msg}"
+  preview_sql: Preview SQL
+  hide_sql: Hide SQL
+  open_query: Open in new query
+  select_hint: Select differences to sync
+  footer_summary: "%{n} statements, will change %{target}"
+  footer_risky: "· %{n} risky"
+  cross_engine: "Different engines (%{source} → %{target}): showing differences only, no sync SQL."
+  cross_engine_non_sql: Sync SQL is only available for SQL databases.
+  unsup_sqlite_alter: SQLite cannot change this column definition without rebuilding the table.
+  unsup_sqlite_add_pk: SQLite cannot add a primary key or auto-increment column with ALTER TABLE.
+  unsup_sqlite_autoindex: SQLite cannot add or drop primary-key or UNIQUE constraint indexes without rebuilding the table.
+  unsup_sqlite_fk: SQLite cannot add, drop, or modify foreign keys without rebuilding the table.
+  unsup_sqlite_check: SQLite cannot add, drop, or modify CHECK constraints without rebuilding the table.
+  truncated_src: Source read was truncated; tables listed as extra in target are unverified and excluded from sync SQL.
+  truncated_tgt: Target read was truncated; tables listed as missing in target are unverified and excluded from sync SQL.
+  table_truncated: Some structure details on this table hit the read limit; indexes, foreign keys, and checks are skipped.
+  table_unread_src: "Could not read source table details: %{msg}"
+  table_unread_tgt: "Could not read target table details: %{msg}"
+  fk_unread_src: "Could not read source foreign keys: %{msg}"
+  fk_unread_tgt: "Could not read target foreign keys: %{msg}"
+  no_detail_support: This driver does not provide detailed table structure; only basic column facts are compared.
+  report_src: "Source: %{label}"
+  report_tgt: "Target: %{label}"
+  same_note: "%{n} table(s) are identical."
+  identical: "All %{n} table(s) match on both sides."
 tblv:
   where_ph: "WHERE condition, e.g. email LIKE '%@x.com' (Enter to apply)"
   sql: SQL

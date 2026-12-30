@@ -172,6 +172,9 @@ impl Locus {
         let t = crate::shell::theme::tokens(cx);
         let tab = self.active_tab(cx);
         if let Some(page) = tab.read(cx).pageslot.kind {
+            if page == locus_core::workspace::spaces::TabPage::SchemaCompare {
+                return self.render_compare_header(&tab, cx);
+            }
             if matches!(
                 page,
                 locus_core::workspace::spaces::TabPage::Redis

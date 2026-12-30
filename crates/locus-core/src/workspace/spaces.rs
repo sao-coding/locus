@@ -129,6 +129,8 @@ pub enum TabPage {
     Saved,
     /// A read-only diff (one per file and side); its spec is JSON in the tab's `sql`.
     Diff,
+    /// Schema structure compare page; its picked `{ source, target }` is JSON in `sql`.
+    SchemaCompare,
 }
 
 pub fn default_limit() -> Option<u64> {

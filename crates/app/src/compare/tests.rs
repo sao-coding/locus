@@ -1,0 +1,316 @@
+//! UI integration tests for the "Compare structure" page tab: opening with no
+//! target, picking a target, ticking (including mixed table checkbox), swapping,
+//! SQL preview, opening a query tab without running it, restored tabs not
+//! auto-connecting, and layout / alignment assertions.
+
+use super::load::LoadedCompare;
+use super::*;
+use crate::shell::ui_inspect::{assert_clean, assert_v_centers_aligned, bounds, dump_to_file};
+use crate::shell::ui_tests::{frame, in_window, locus, sqlite};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AnyWindowHandle, TestAppContext};
+use locus_core::connection::db::{StructColumn, StructForeignKey, StructIndex};
+use locus_core::connection::schema_diff::{SchemaSnapshot, TableDef};
+use locus_core::connection::store::{DbKind, Env};
+use std::prelude::v1::test;
+
+fn col(name: &str, ty: &str, nullable: bool, default: Option<&str>, pk: bool) -> StructColumn {
+    StructColumn {
+        name: name.into(),
+        type_name: ty.into(),
+        nullable,
+        default: default.map(str::to_string),
+        primary_key: pk,
+        auto_increment: false,
+        comment: None,
+        extra: None,
+    }
+}
+
+fn tbl(name: &str, columns: Vec<StructColumn>) -> TableDef {
+    TableDef {
+        name: name.into(),
+        columns,
+        indexes: Vec::new(),
+        foreign_keys: Vec::new(),
+        checks: Vec::new(),
+        detail_loaded: true,
+        fks_loaded: true,
+        detail_error: None,
+        detail_truncated: false,
+    }
+}
+
+fn sample_loaded(source_kind: DbKind, target_kind: DbKind) -> LoadedCompare {
+    let mut s_orders = tbl(
+        "orders",
+        vec![
+            col("id", "bigint", false, None, true),
+            col("coupon_id", "bigint", true, None, false),
+            col("amount", "decimal(12,2)", false, None, false),
+            col("status", "varchar(20)", false, Some("'pending'"), false),
+            col("note", "varchar(200)", true, None, false),
+        ],
+    );
+    s_orders.indexes = vec![
+        StructIndex {
+            name: "PRIMARY".into(),
+            columns: vec!["id".into()],
+            unique: true,
+            primary: true,
+            kind: "BTREE".into(),
+        },
+        StructIndex {
+            name: "idx_status".into(),
+            columns: vec!["status".into()],
+            unique: false,
+            primary: false,
+            kind: "BTREE".into(),
+        },
+    ];
+    s_orders.foreign_keys = vec![StructForeignKey {
+        name: "fk_orders_coupon".into(),
+        schema: "shop".into(),
+        table: "orders".into(),
+        columns: vec!["coupon_id".into()],
+        ref_schema: "shop".into(),
+        ref_table: "coupons".into(),
+        ref_columns: vec!["id".into()],
+        on_delete: "NO ACTION".into(),
+        on_update: "NO ACTION".into(),
+    }];
+    let s_coupons = tbl(
+        "coupons",
+        vec![
+            col("id", "bigint", false, None, true),
+            col("code", "varchar(32)", false, None, false),
+        ],
+    );
+    let s_same = tbl("products", vec![col("id", "bigint", false, None, true)]);
+
+    let mut t_orders = tbl(
+        "orders",
+        vec![
+            col("id", "bigint", false, None, true),
+            col("amount", "decimal(10,2)", false, None, false),
+            col("status", "varchar(20)", true, None, false),
+            col("note", "varchar(500)", true, None, false),
+            col("legacy_no", "varchar(30)", true, None, false),
+        ],
+    );
+    t_orders.indexes = vec![
+        StructIndex {
+            name: "PRIMARY".into(),
+            columns: vec!["id".into()],
+            unique: true,
+            primary: true,
+            kind: "BTREE".into(),
+        },
+        StructIndex {
+            name: "idx_legacy".into(),
+            columns: vec!["legacy_no".into()],
+            unique: false,
+            primary: false,
+            kind: "BTREE".into(),
+        },
+    ];
+    let t_bak = tbl(
+        "orders_bak_2024",
+        vec![col("id", "bigint", false, None, true)],
+    );
+
+    LoadedCompare {
+        source_kind,
+        target_kind,
+        target_version: Some("8.0.35".into()),
+        source: SchemaSnapshot {
+            schema: "shop".into(),
+            tables: vec![s_orders, s_coupons, s_same.clone()],
+            ..Default::default()
+        },
+        target: SchemaSnapshot {
+            schema: "shop".into(),
+            tables: vec![t_orders, t_bak, s_same],
+            ..Default::default()
+        },
+    }
+}
+
+fn open_compare(
+    cx: &mut TestAppContext,
+    w: f32,
+) -> (AnyWindowHandle, Entity<Locus>, Entity<ComparePage>) {
+    let mut c1 = sqlite("c1", "Orders Dev", Env::Dev);
+    c1.kind = DbKind::Mysql;
+    let mut c2 = sqlite("c2", "Orders Prod", Env::Prod);
+    c2.kind = DbKind::Mysql;
+    let (h, view) = locus(cx, w, vec![c1, c2], &["c1", "c2"], Some("c1"));
+    in_window(cx, h, |window, cx| {
+        view.update(cx, |l, cx| {
+            l.open_schema_compare("c1".into(), "shop".into(), window, cx);
+        });
+    });
+    for _ in 0..3 {
+        frame(cx, h);
+    }
+    let page = view.read_with(cx, |l, cx| {
+        l.active_tab(cx)
+            .read(cx)
+            .pageslot
+            .view
+            .clone()
+            .unwrap()
+            .downcast::<ComparePage>()
+            .unwrap()
+    });
+    (h, view, page)
+}
+
+fn click(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) {
+    let id = SharedString::from(id.to_string());
+    in_window(cx, h, |w, cx| w.click(id, cx));
+    for _ in 0..3 {
+        frame(cx, h);
+    }
+}
+
+#[gpui_kit::test]
+fn opens_without_target_then_picks_swaps_ticks_and_opens_query_without_running(
+    cx: &mut TestAppContext,
+) {
+    let (h, locus_ent, page) = open_compare(cx, 1180.);
+
+    // Initially no target chosen: empty state prompt is shown.
+    in_window(cx, h, |w, _| {
+        assert!(w.try_find("cmp-empty").is_some());
+        assert!(w.try_find("cmp-choose-target").is_some());
+        assert_clean(w, "compare-no-target");
+    });
+
+    // Inject loaded schemas as target picker finishes (avoids real network/MySQL).
+    page.update(cx, |p, cx| {
+        p.set_schemas(
+            "c2".into(),
+            SchemaListState::Loaded(vec!["shop".into()]),
+            cx,
+        );
+        p.set_side(PickerSide::Target, ("c2".into(), "shop".into()), cx);
+        let read_id = p.read_id;
+        p.apply_loaded(read_id, Ok(sample_loaded(DbKind::Mysql, DbKind::Mysql)), cx);
+    });
+    for _ in 0..3 {
+        frame(cx, h);
+    }
+
+    // Safe differences ticked; risky (drop table, narrow type, NOT NULL, drop col/idx) NOT ticked.
+    page.read_with(cx, |p, _| {
+        assert!(p.selected.contains("coupons"));
+        assert!(!p.selected.contains("orders_bak_2024"));
+        assert!(p.selected.contains("orders/col/coupon_id"));
+        assert!(p.selected.contains("orders/col/amount"));
+        assert!(!p.selected.contains("orders/col/status"));
+        assert!(!p.selected.contains("orders/col/note"));
+        assert!(!p.selected.contains("orders/col/legacy_no"));
+        // Orders has both ticked and unticked items -> mixed/indeterminate checkbox!
+        let cmp = p.result.as_ref().unwrap();
+        let (has, all, mixed) = p.item_checkbox_state(cmp.table("orders").unwrap());
+        assert!(has && !all && mixed);
+    });
+
+    // Toggle SQL preview open and inspect layout.
+    click(cx, h, "cmp-toggle-sql");
+    in_window(cx, h, |w, _| {
+        assert!(w.try_find("cmp-sql-pane").is_some());
+        let src = bounds(w, "cmp-source");
+        let swap = bounds(w, "cmp-swap");
+        let tgt = bounds(w, "cmp-target");
+        assert_v_centers_aligned(&[("src", src), ("swap", swap), ("tgt", tgt)], 1.0);
+        dump_to_file(w, "schema-compare-sql");
+        assert_clean(w, "schema-compare-sql");
+    });
+
+    // Select the changed table `orders` (coupons sorts first alphabetically).
+    click(cx, h, "cmp-tbl-orders");
+    // Toggle an individual item off, verify selection changes.
+    click(cx, h, "cmp-ichk-orders/col/coupon_id");
+    page.read_with(cx, |p, _| {
+        assert!(!p.selected.contains("orders/col/coupon_id"));
+    });
+    click(cx, h, "cmp-ichk-orders/col/coupon_id");
+
+    // Swap source and target.
+    page.update(cx, |p, cx| {
+        p.swap(cx);
+        assert_eq!(p.source.as_ref().unwrap().0, "c2");
+        assert_eq!(p.target.as_ref().unwrap().0, "c1");
+        let read_id = p.read_id;
+        p.apply_loaded(read_id, Ok(sample_loaded(DbKind::Mysql, DbKind::Mysql)), cx);
+    });
+    for _ in 0..3 {
+        frame(cx, h);
+    }
+
+    // Outdated result with old read_id is ignored.
+    page.update(cx, |p, cx| {
+        let stale = p.read_id.wrapping_sub(1);
+        p.apply_loaded(stale, Err("should be ignored".into()), cx);
+        assert!(p.error.is_none());
+    });
+
+    // Open in new query tab: MUST NOT run the SQL.
+    let tabs_before = locus_ent.read_with(cx, |l, _| l.space().tabs.len());
+    click(cx, h, "cmp-open-sql");
+    locus_ent.read_with(cx, |l, cx| {
+        assert_eq!(l.space().tabs.len(), tabs_before + 1);
+        let tab = l.active_tab(cx).read(cx);
+        assert!(!tab.has_run, "sync SQL must never run automatically");
+        assert_eq!(tab.conn_id.as_deref(), Some("c1"));
+        let sql = tab.editor.read(cx).state.read(cx).value().to_string();
+        assert!(sql.contains("CREATE TABLE `shop`.`coupons`"), "{sql}");
+    });
+}
+
+#[gpui_kit::test]
+fn restored_tab_with_both_sides_does_not_auto_connect(cx: &mut TestAppContext) {
+    let spec = CompareSpec {
+        source: Some(("c1".into(), "shop".into())),
+        target: Some(("c2".into(), "shop".into())),
+    };
+    let mut c1 = sqlite("c1", "Dev", Env::Dev);
+    let mut c2 = sqlite("c2", "Prod", Env::Prod);
+    c1.kind = DbKind::Mysql;
+    c2.kind = DbKind::Mysql;
+    let (h, view) = locus(cx, 1180., vec![c1, c2], &["c1", "c2"], Some("c1"));
+    in_window(cx, h, |window, cx| {
+        view.update(cx, |l, cx| {
+            let mut data = l.blank_tab(Some("c1".into()), cx);
+            data.page = Some(locus_core::workspace::spaces::TabPage::SchemaCompare);
+            data.sql = spec.to_json();
+            let tab = l.make_tab(&data, window, cx);
+            l.space_mut().add_tab(tab, cx);
+            l.show_tab(&data.id, window, cx);
+        });
+    });
+    for _ in 0..3 {
+        frame(cx, h);
+    }
+    let page = view.read_with(cx, |l, cx| {
+        l.active_tab(cx)
+            .read(cx)
+            .pageslot
+            .view
+            .clone()
+            .unwrap()
+            .downcast::<ComparePage>()
+            .unwrap()
+    });
+    page.read_with(cx, |p, _| {
+        assert!(p.restored_idle);
+        assert!(!p.loading);
+        assert!(p.result.is_none());
+    });
+    in_window(cx, h, |w, _| {
+        assert!(w.try_find("cmp-load-restored").is_some());
+        assert_clean(w, "compare-restored");
+    });
+}
