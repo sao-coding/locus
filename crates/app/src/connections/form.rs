@@ -7,6 +7,7 @@
 
 mod pick;
 mod render;
+pub(crate) use render::pressable;
 #[cfg(test)]
 mod tests;
 mod views;

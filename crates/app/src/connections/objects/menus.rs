@@ -241,6 +241,17 @@ impl ObjectTree {
                     table,
                 }),
             ))
+            .when(table, |m| {
+                m.item(item(
+                    t!("tcopy.menu").to_string(),
+                    Some("copy"),
+                    ev(|conn_id, schema, table| ObjectsEvent::CopyTable {
+                        conn_id,
+                        schema,
+                        table,
+                    }),
+                ))
+            })
             .when(can_rename, |m| {
                 let (me, sel) = (me.clone(), sel.clone());
                 m.separator().item(row(

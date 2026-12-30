@@ -462,6 +462,22 @@ pub(crate) fn narrowing_warnings(
             }
         }
         (
+            NeutralType::TinyInt { .. }
+            | NeutralType::SmallInt { .. }
+            | NeutralType::Int { .. }
+            | NeutralType::BigInt { .. },
+            NeutralType::Decimal {
+                precision: Some(p),
+                scale,
+            },
+        ) => {
+            let (min, max) = int_range(src);
+            let digits = min.unsigned_abs().max(max).to_string().len();
+            if digits > usize::from(p.saturating_sub(scale.unwrap_or(0))) {
+                push(&mut out, NarrowingReason::IntegerRange);
+            }
+        }
+        (
             NeutralType::Decimal {
                 precision: sp,
                 scale: ss,
@@ -1346,6 +1362,8 @@ fn emit_postgres(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>
         NeutralType::Float64 => "double precision".to_string(),
         NeutralType::Text { max_len, fixed } => match (max_len, fixed) {
             (Some(n), true) if *n <= 10_485_760 => format!("char({n})"),
+            // The byte limit of MySQL TEXT, not a length somebody chose.
+            (Some(65_535), false) => "text".to_string(),
             (Some(n), false) if *n <= 10_485_760 => format!("varchar({n})"),
             _ => "text".to_string(),
         },

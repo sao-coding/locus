@@ -230,6 +230,7 @@ fn type_mapping_decimals_floats_bools_json_uuid_binary() {
         map_type(Mysql, Postgres, "varchar(120)").target_sql,
         "varchar(120)"
     );
+    assert_eq!(map_type(Mysql, Postgres, "text").target_sql, "text");
     assert_eq!(
         map_type(Mysql, SqlServer, "varchar(120)").target_sql,
         "NVARCHAR(120)"
@@ -915,6 +916,20 @@ fn case_folding_for_oracle_and_postgres_create_mode() {
     )
     .unwrap_err();
     assert!(err.contains("collision"), "{err}");
+}
+
+#[test]
+fn whole_numbers_warn_only_when_the_target_number_has_too_few_digits() {
+    let warns = |src: &str, dst: &str| {
+        let (s, d) = (map_type(DbKind::Mysql, DbKind::Postgres, src), dst);
+        let to = map_type(DbKind::Postgres, DbKind::Postgres, d);
+        !super::types::narrowing_warnings(src, d, DbKind::Postgres, &s.neutral, &to.neutral)
+            .is_empty()
+    };
+    assert!(!warns("bigint unsigned", "numeric(20,0)"));
+    assert!(warns("bigint unsigned", "numeric(19,0)"));
+    assert!(!warns("int", "numeric(12,2)"));
+    assert!(warns("int", "numeric(11,2)"));
 }
 
 #[test]

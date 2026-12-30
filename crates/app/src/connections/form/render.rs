@@ -20,7 +20,7 @@ pub(super) fn enter_presses() -> Div {
 }
 
 /// A row or tile of the dialog that Tab reaches and Enter or Space presses.
-pub(super) fn pressable(
+pub(crate) fn pressable(
     id: impl Into<ElementId>,
     window: &mut Window,
     cx: &mut App,

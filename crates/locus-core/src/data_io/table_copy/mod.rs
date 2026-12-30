@@ -22,6 +22,7 @@
 //!
 //! The target table is **never** dropped or truncated by this module.
 
+pub mod estimate;
 pub mod run;
 pub mod sqlgen;
 pub mod types;
@@ -31,6 +32,7 @@ mod tests;
 
 pub use crate::data_io::export_stream::Cancel;
 pub use crate::data_io::import::{OnError, RowError, TxScope};
+pub use estimate::estimated_rows;
 pub use run::{copy_table, copy_tables, new_cancel};
 pub use types::{
     MappedType, NarrowingReason, NeutralType, WarningDetail, WarningKind, emit_type, map_type,
