@@ -12,9 +12,7 @@ fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
 }
 
-#[tokio::test]
-#[ignore = "needs a live Oracle server (ORACLE_TEST_* environment)"]
-async fn structure_of_a_user_table() {
+async fn connect() -> SidecarDriver {
     let options = ConnectOptions {
         allow_legacy_certs: false,
         program: None,
@@ -27,14 +25,20 @@ async fn structure_of_a_user_table() {
         database: Some(env("ORACLE_TEST_SERVICE")),
         tls: TlsMode::Disabled,
     };
-    let d = SidecarDriver::spawn_driver(
+    SidecarDriver::spawn_driver(
         &tokio::runtime::Handle::current(),
         sidecar_exe(),
         "oracle",
         options,
     )
     .await
-    .unwrap_or_else(|e| panic!("sidecar did not connect: {:?} {}", e.kind, e.message));
+    .unwrap_or_else(|e| panic!("sidecar did not connect: {:?} {}", e.kind, e.message))
+}
+
+#[tokio::test]
+#[ignore = "needs a live Oracle server (ORACLE_TEST_* environment)"]
+async fn structure_of_a_user_table() {
+    let d = connect().await;
     let owner = std::env::var("ORACLE_TEST_OWNER")
         .unwrap_or_else(|_| env("ORACLE_TEST_USER").to_uppercase());
     let c = d.catalog().unwrap();
@@ -83,4 +87,56 @@ async fn run(d: &SidecarDriver, sql: &str) {
             assert!(matches!(o, Outcome::Done { .. }), "{sql}: {o:?}");
         }
     }
+}
+
+/// `ORACLE_TEST_SYNONYM` = `schema.name` of a synonym of a table, in any case.
+#[tokio::test]
+#[ignore = "needs a live Oracle server (ORACLE_TEST_* environment)"]
+async fn structure_behind_a_synonym() {
+    let written = env("ORACLE_TEST_SYNONYM");
+    let (schema, name) = written.split_once('.').expect("schema.name");
+    let d = std::sync::Arc::new(connect().await);
+    let run = d.clone();
+    let fetch: db_core::dictionary::Fetch = std::sync::Arc::new(move |s| {
+        let d = run.clone();
+        Box::pin(async move {
+            let mut h = d.execute(s.sql, s.params, opts());
+            let mut out = Vec::new();
+            while let Some(ev) = h.next().await {
+                match ev {
+                    QueryEvent::Batch(b) => {
+                        for r in 0..b.rows() {
+                            out.push(
+                                (0..b.columns())
+                                    .map(|c| match b.cell(r, c) {
+                                        db_core::Cell::Text(t) => Some(t.to_string()),
+                                        _ => None,
+                                    })
+                                    .collect(),
+                            );
+                        }
+                    }
+                    QueryEvent::Finished(Outcome::Failed(e)) => return Err(e),
+                    _ => {}
+                }
+            }
+            Ok(out)
+        })
+    });
+    let o = db_core::locate::oracle_table(fetch, schema, name)
+        .await
+        .unwrap()
+        .expect("not found");
+    let c = d.catalog().unwrap();
+    let s = c.structure(&o.schema, &o.name, 200).await.unwrap();
+    let ddl = c.ddl(&o.schema, o.kind, &o.name).await.unwrap();
+    println!(
+        "{written} -> {}.{}: {} columns, {} indexes, DDL {} bytes",
+        o.schema,
+        o.name,
+        s.columns.len(),
+        s.indexes.len(),
+        ddl.len()
+    );
+    assert!(!s.columns.is_empty() && ddl.contains(&o.name));
 }

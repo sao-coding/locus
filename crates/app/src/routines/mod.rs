@@ -22,6 +22,8 @@ mod ops;
 mod parts;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use mysql_save::tests::rows as test_rows;
 
 /// Which object a Source tab shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,7 +68,7 @@ pub fn dialect_of(kind: DbKind) -> Option<Dialect> {
 }
 
 /// Runs one statement with bound parameters and returns its rows as text.
-async fn fetch(driver: &dyn Driver, s: Stmt) -> Result<Vec<Row>, DbError> {
+pub(crate) async fn fetch(driver: &dyn Driver, s: Stmt) -> Result<Vec<Row>, DbError> {
     rows_of(driver.execute(s.sql, s.params, QueryOptions::default())).await
 }
 
