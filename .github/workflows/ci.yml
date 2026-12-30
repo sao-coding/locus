@@ -449,6 +449,15 @@ jobs:
       - name: server is up
         timeout-minutes: 5
         run: until docker logs oracle 2>&1 | grep -q 'DATABASE IS READY TO USE'; do sleep 2; done
+      # The killed-session test ends its own sessions from a second connection.
+      - name: rights for the killed-session test
+        run: |
+          docker exec -i oracle sqlplus -s -l / as sysdba <<SQL
+          WHENEVER SQLERROR EXIT FAILURE
+          ALTER SESSION SET CONTAINER = $ORACLE_TEST_SERVICE;
+          GRANT SELECT ON SYS.V_\$SESSION TO $ORACLE_TEST_USER;
+          GRANT ALTER SYSTEM TO $ORACLE_TEST_USER;
+          SQL
       - name: live tests (Go)
         working-directory: sidecar
         run: go test -count=1 -run '^TestLive' -v ./internal/backend/oracle/

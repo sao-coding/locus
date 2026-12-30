@@ -788,4 +788,5 @@ async fn a_terminated_session_reports_a_lost_connection() {
         matches!(&o, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
         "{o:?}"
     );
+    assert_eq!(scalar(&d, "SELECT 1").await, "1");
 }

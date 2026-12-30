@@ -9,7 +9,9 @@
 //! require-unverified (default) | disabled.
 mod common;
 use common::*;
-use db_core::{Cell, ConnectOptions, Driver, Outcome, Param, QueryEvent, QueryHandle, TlsMode};
+use db_core::{
+    Cell, ConnectOptions, Driver, ErrorKind, Outcome, Param, QueryEvent, QueryHandle, TlsMode,
+};
 use db_sidecar_client::SidecarDriver;
 use std::time::Duration;
 
@@ -208,4 +210,108 @@ async fn mssql_results_are_named_after_their_statement() {
         }
         assert_eq!(got, want, "{sql}");
     }
+}
+
+/// Kills only sessions this test opened from a second connection and checks that
+/// SQL Server reports `ErrorKind::Connect` and the next query on the driver works.
+#[tokio::test]
+#[ignore = "needs a live SQL Server (MSSQL_TEST_*)"]
+async fn mssql_killed_session_reports_connect_and_recovers() {
+    let d = mssql().await;
+
+    // 1. Open transaction on a session killed while idle.
+    let s = d.session().await.unwrap();
+    let (_, _, o) = collect(s.query("BEGIN TRANSACTION".into(), opts())).await;
+    assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
+    let spid = s.session_id();
+    println!("mssql killing idle spid={spid}");
+    let (_, o) = drain(&mut d.kill_session(spid)).await;
+    assert!(matches!(o, Outcome::Done { .. }), "KILL {spid}: {o:?}");
+    println!("mssql killed idle spid={spid}");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    for sql in ["ROLLBACK", "COMMIT", "SELECT 1"] {
+        println!("mssql running {sql} on killed session");
+        let (_, _, o) = collect(s.query(sql.into(), opts())).await;
+        println!("mssql idle killed {sql} -> {o:?}");
+        assert!(
+            matches!(&o, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+            "{sql}: expected Failed(Connect), got {o:?}"
+        );
+    }
+    drop(s);
+
+    let (c, _, o) = collect(d.query("SELECT 1".into(), opts())).await;
+    assert!(
+        matches!(o, Outcome::Done { .. }) && c == ["1"],
+        "{o:?} {c:?}"
+    );
+
+    // 2. Session killed while WAITFOR DELAY runs.
+    let s2 = d.session().await.unwrap();
+    let spid2 = s2.session_id();
+    println!("mssql starting WAITFOR on spid={spid2}");
+    let mut h = s2.query("WAITFOR DELAY '00:00:30'".into(), opts());
+    started(&mut h).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    println!("mssql killing running spid={spid2}");
+    let (_, o) = drain(&mut d.kill_session(spid2)).await;
+    assert!(matches!(o, Outcome::Done { .. }), "KILL {spid2}: {o:?}");
+    let (_, o2) = tokio::time::timeout(Duration::from_secs(15), drain(&mut h))
+        .await
+        .expect("killed running SQL Server session did not finish in 15 s");
+    println!("mssql running killed session -> {o2:?}");
+    assert!(
+        matches!(&o2, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+        "expected Failed(Connect) after mid-query kill, got {o2:?}"
+    );
+    drop(s2);
+
+    let (c, _, o) = collect(d.query("SELECT 1".into(), opts())).await;
+    assert!(
+        matches!(o, Outcome::Done { .. }) && c == ["1"],
+        "{o:?} {c:?}"
+    );
+    d.shutdown().await;
+}
+
+/// Kills only this test's own sidecar process mid-query and checks that the
+/// host reports `ErrorKind::Connect` and recovers on the next query.
+#[tokio::test]
+#[ignore = "needs a live SQL Server (MSSQL_TEST_*)"]
+async fn mssql_sidecar_crash_reports_connect_and_recovers() {
+    let d = mssql().await;
+    let old_pid = d.sidecar_pid().expect("sidecar pid");
+    let mut h = d.query("WAITFOR DELAY '00:00:30'".into(), opts());
+    let old_spid = started(&mut h).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    process::terminate(old_pid);
+    let (_, o) = tokio::time::timeout(Duration::from_secs(10), drain(&mut h))
+        .await
+        .expect("query did not fail after sidecar crash");
+    println!("mssql sidecar crash (old_spid={old_spid}) -> {o:?}");
+    assert!(
+        matches!(&o, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+        "expected Failed(Connect) after sidecar crash, got {o:?}"
+    );
+    let mut h2 = d.query("SELECT 1".into(), opts());
+    let mut new_spid = 0;
+    let mut o2 = None;
+    while let Some(ev) = h2.next().await {
+        match ev {
+            QueryEvent::Started { session_id } => new_spid = session_id,
+            QueryEvent::Finished(o) => {
+                o2 = Some(o);
+                break;
+            }
+            _ => {}
+        }
+    }
+    println!("mssql next query after crash: new_spid={new_spid}, outcome={o2:?}");
+    assert!(
+        matches!(o2, Some(Outcome::Done { .. })),
+        "new_spid={new_spid} {o2:?}"
+    );
+    let new_pid = d.sidecar_pid().expect("new sidecar pid");
+    assert_ne!(new_pid, old_pid, "expected a fresh sidecar process");
+    d.shutdown().await;
 }

@@ -1,7 +1,8 @@
 //! Oracle through the sidecar. Ignored by default and gated by environment:
 //! `cargo test -p db-sidecar-client --test oracle_live -- --ignored`
 //!
-//! READ ONLY: only SELECT statements and data-dictionary reads, every one with a row
+//! READ ONLY, except for the killed-session test, which ends only sessions it opened
+//! itself: only SELECT statements and data-dictionary reads, every one with a row
 //! cap (<= 1000) and filtered by one owner. Nothing is written, no PL/SQL,
 //! no admin statements. The password comes from the environment and is never
 //! printed.
@@ -12,7 +13,7 @@
 //! user).
 mod common;
 use common::*;
-use db_core::{ConnectOptions, Driver, Outcome, QueryEvent, TlsMode};
+use db_core::{Cell, ConnectOptions, Driver, ErrorKind, Outcome, QueryEvent, TlsMode};
 use db_sidecar_client::SidecarDriver;
 use std::time::Duration;
 
@@ -108,6 +109,106 @@ async fn oracle_select_catalog_and_cancel() {
             break;
         }
     }
+    d.shutdown().await;
+}
+
+/// Kills only sessions this test opened from a second connection and checks that
+/// Oracle reports `ErrorKind::Connect` and the next query on the driver works.
+#[tokio::test]
+#[ignore = "needs a live Oracle server (ORACLE_TEST_*) whose user may read V$SESSION and has ALTER SYSTEM"]
+async fn oracle_killed_session_reports_connect_and_recovers() {
+    let d = oracle().await;
+    let killer = oracle().await;
+
+    let serial_of = |sid: u64| {
+        let killer = &killer;
+        async move {
+            let mut h = killer.query(
+                format!("SELECT SERIAL# FROM V$SESSION WHERE SID = {sid}"),
+                opts(),
+            );
+            let mut serial = None;
+            while let Some(ev) = h.next().await {
+                match ev {
+                    QueryEvent::Batch(b) if b.rows() > 0 => {
+                        if let Cell::Text(t) = b.cell(0, 0) {
+                            serial = Some(t.trim().to_string());
+                        }
+                    }
+                    QueryEvent::Finished(Outcome::Done { .. }) => {
+                        return serial.expect("no V$SESSION row for own SID");
+                    }
+                    QueryEvent::Finished(other) => {
+                        panic!("cannot read SERIAL# for own SID: {other:?}")
+                    }
+                    _ => {}
+                }
+            }
+            panic!("SERIAL# query ended without Finished");
+        }
+    };
+
+    let kill_own = |sid: u64, serial: String| {
+        let killer = &killer;
+        async move {
+            let mut h = killer.query(
+                format!("ALTER SYSTEM KILL SESSION '{sid},{serial}' IMMEDIATE"),
+                opts(),
+            );
+            let (_, o) = drain(&mut h).await;
+            // ORA-00031 ("session marked for kill") is normal when the target
+            // session is busy in a call; it must still stay Kind::Query.
+            assert!(
+                matches!(&o, Outcome::Done { .. })
+                    || matches!(&o, Outcome::Failed(e) if e.kind == ErrorKind::Query && e.code == Some(31)),
+                "ALTER SYSTEM KILL SESSION failed for own session {sid}: {o:?}"
+            );
+        }
+    };
+
+    // 1. Idle session killed before its next statement.
+    let s = d.session().await.unwrap();
+    let sid = s.session_id();
+    let serial = serial_of(sid).await;
+    kill_own(sid, serial).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let mut h = s.query("SELECT 1 FROM DUAL".into(), opts());
+    let (_, o) = drain(&mut h).await;
+    println!("oracle idle killed session -> {o:?}");
+    assert!(
+        matches!(&o, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+        "expected Failed(Connect) after idle kill, got {o:?}"
+    );
+    drop(s);
+
+    // Next query on the pool driver must work.
+    let mut h = d.query("SELECT 1 FROM DUAL".into(), opts());
+    let (rows, o) = drain(&mut h).await;
+    assert!(matches!(o, Outcome::Done { .. }) && rows == 1, "{o:?}");
+
+    // 2. Session killed while a PL/SQL sleep runs.
+    let s2 = d.session().await.unwrap();
+    let sid2 = s2.session_id();
+    let serial2 = serial_of(sid2).await;
+    let mut h2 = s2.query("BEGIN DBMS_SESSION.SLEEP(30); END;".into(), opts());
+    started(&mut h2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    kill_own(sid2, serial2).await;
+    let (_, o2) = tokio::time::timeout(Duration::from_secs(15), drain(&mut h2))
+        .await
+        .expect("killed running Oracle session did not finish in 15 s");
+    println!("oracle running killed session -> {o2:?}");
+    assert!(
+        matches!(&o2, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+        "expected Failed(Connect) after mid-query kill, got {o2:?}"
+    );
+    drop(s2);
+
+    let mut h = d.query("SELECT 1 FROM DUAL".into(), opts());
+    let (rows, o) = drain(&mut h).await;
+    assert!(matches!(o, Outcome::Done { .. }) && rows == 1, "{o:?}");
+
+    killer.shutdown().await;
     d.shutdown().await;
 }
 
