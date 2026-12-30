@@ -511,3 +511,59 @@ fn server_tls_context() {
         );
     }
 }
+
+/// Kills only sessions this test opened from a second connection and checks that
+/// MySQL / MariaDB reports `ErrorKind::Connect` and the next query on the driver works.
+#[test]
+#[ignore = "needs a live MySQL or MariaDB server (BENCH_DSN)"]
+fn killed_session_reports_connect_and_recovers() {
+    let driver = connect();
+
+    // 1. Idle session with an open transaction killed before its next statement.
+    let s = block_on(driver.session()).unwrap();
+    let sid = s.session_id().expect("session id");
+    let o = collect(&mut s.query("START TRANSACTION".into(), QueryOptions::default())).outcome;
+    assert!(matches!(o, Outcome::Done { .. }), "{o:?}");
+    let o = collect(&mut driver.kill_session(sid)).outcome;
+    assert!(matches!(o, Outcome::Done { .. }), "KILL {sid}: {o:?}");
+    std::thread::sleep(Duration::from_millis(200));
+    for sql in ["ROLLBACK", "COMMIT", "SELECT 1"] {
+        let got = collect(&mut s.query(sql.into(), QueryOptions::default()));
+        println!("mysql idle killed {sql} -> {:?}", got.outcome);
+        assert!(
+            matches!(&got.outcome, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+            "{sql}: expected Failed(Connect), got {:?}",
+            got.outcome
+        );
+    }
+    drop(s);
+
+    assert!(next_query_ms(&driver) < lim_ms(1000.0));
+
+    // 2. Session killed while SLEEP(30) runs.
+    let s2 = block_on(driver.session()).unwrap();
+    let sid2 = s2.session_id().expect("session id");
+    let mut h = s2.query(SLEEP_QUERY.into(), QueryOptions::default());
+    let started_id = block_on(async {
+        while let Some(ev) = h.next().await {
+            if let QueryEvent::Started { session_id } = ev {
+                return session_id;
+            }
+        }
+        panic!("stream ended before Started");
+    });
+    assert_eq!(started_id, sid2);
+    std::thread::sleep(Duration::from_millis(300));
+    let o = collect(&mut driver.kill_session(sid2)).outcome;
+    assert!(matches!(o, Outcome::Done { .. }), "KILL {sid2}: {o:?}");
+    let got = collect(&mut h);
+    println!("mysql running killed session -> {:?}", got.outcome);
+    assert!(
+        matches!(&got.outcome, Outcome::Failed(e) if e.kind == ErrorKind::Connect),
+        "expected Failed(Connect) after mid-query kill, got {:?}",
+        got.outcome
+    );
+    drop(s2);
+
+    assert!(next_query_ms(&driver) < lim_ms(1000.0));
+}
