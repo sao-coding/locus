@@ -122,7 +122,7 @@ impl QueryTab {
             let _ = limit;
             // Manual mode: every statement runs on the tab's pinned session.
             let runner: Arc<dyn locus_core::connection::db::Driver> = if tx_manual {
-                match manual_runner(&this, cx, &driver, tx_sess, &tx_conn, tx_begin, tx_classes).await {
+                match manual_runner(&this, cx, &slot, &driver, tx_sess, &tx_conn, tx_begin, tx_classes).await {
                     Some(runner) => runner,
                     None => return,
                 }
@@ -131,6 +131,9 @@ impl QueryTab {
                 match driver.session().await {
                     Ok(s) => Arc::from(s),
                     Err(e) => {
+                        if e.kind == ErrorKind::Connect {
+                            pool::invalidate_with_conn_id(&slot, &driver, &tx_conn, "connection lost").await;
+                        }
                         let _ = this.update_in(cx, |this, window, cx| {
                             this.finish(Outcome::Failed(e), window, cx)
                         });
@@ -898,6 +901,7 @@ impl QueryTab {
 async fn manual_runner(
     this: &WeakEntity<QueryTab>,
     cx: &mut AsyncWindowContext,
+    slot: &Slot,
     driver: &Arc<locus_core::connection::driver::DriverHandle>,
     tx_sess: Option<locus_core::query::txn::TxSession>,
     tx_conn: &str,
@@ -909,6 +913,9 @@ async fn manual_runner(
         None => match locus_core::query::txn::TxSession::open(driver, tx_conn).await {
             Ok(s) => s,
             Err(e) => {
+                if e.kind == ErrorKind::Connect {
+                    pool::invalidate_with_conn_id(slot, driver, tx_conn, "connection lost").await;
+                }
                 let _ = this.update_in(cx, |this, window, cx| {
                     this.finish(Outcome::Failed(e), window, cx)
                 });
