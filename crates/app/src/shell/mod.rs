@@ -284,6 +284,8 @@ pub struct Locus {
     pub(crate) reveal_tab: std::rc::Rc<std::cell::Cell<bool>>,
     /// Folded connection groups of the tab list (connection id, `""` = no connection).
     pub(crate) folded_tab_groups: std::collections::BTreeSet<String>,
+    /// Tab -> the tab beside it that shows the rows opened from its result.
+    pub(crate) rows_beside: std::collections::HashMap<String, String>,
     /// Automatic hue (degrees) of the connections without a chosen colour (saved in spaces.json).
     pub(crate) conn_hues: std::collections::BTreeMap<String, f32>,
     /// Right-hand panel next to the panes.
@@ -519,6 +521,7 @@ impl Locus {
             conn_scroll: ScrollHandle::new(),
             reveal_tab: Default::default(),
             folded_tab_groups: file.folded_tab_groups.iter().cloned().collect(),
+            rows_beside: Default::default(),
             conn_hues: file.conn_hues.clone(),
             right_panel: file
                 .right_panel
@@ -818,6 +821,17 @@ impl Locus {
                 }
                 TabEvent::OpenTable { conn_id, sql } => {
                     this.open_query(conn_id.clone(), sql.clone(), window, cx)
+                }
+                TabEvent::OpenRows { conn_id, to, place } => {
+                    use crate::results::grid::Place;
+                    let from = tab.read(cx).id.clone();
+                    match place {
+                        Place::Tab => this.open_query(conn_id.clone(), to.sql.clone(), window, cx),
+                        Place::Split => {
+                            this.open_rows_beside(&from, conn_id.clone(), to, window, cx)
+                        }
+                        Place::Window => this.open_rows_window(conn_id.clone(), to, window, cx),
+                    }
                 }
                 TabEvent::BrowseTable {
                     conn_id,

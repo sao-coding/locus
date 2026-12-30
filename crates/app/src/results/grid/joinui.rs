@@ -131,9 +131,9 @@ fn a_joined_grid_locks_read_only_columns_and_links_each_table(cx: &mut TestAppCo
     cx.update(|cx| {
         let g = view.read(cx).table.read(cx).delegate();
         let l = g.link_cell(r, c).expect("link on a customers column");
-        assert_eq!(l.sql, "SELECT * FROM `shop`.`customers` WHERE `id` = 7");
+        assert_eq!(l.to.sql, "SELECT * FROM `shop`.`customers` WHERE `id` = 7");
         let l = g.link_cell(0, 0).expect("link on an orders column");
-        assert_eq!(l.sql, "SELECT * FROM `shop`.`orders` WHERE `id` = 1");
+        assert_eq!(l.to.sql, "SELECT * FROM `shop`.`orders` WHERE `id` = 1");
         // An expression column has no table: no link.
         assert!(g.link_cell(0, 4).is_none());
     });

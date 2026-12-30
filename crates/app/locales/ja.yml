@@ -1120,8 +1120,24 @@ selstats:
 fk:
   open_ref: "参照先の行を開く · %{table} (%{cols})"
   show_ref: "参照元の行を表示 · %{table} (%{cols})"
-  open_hint: "参照先の行を開く (Ctrl+クリック)"
-  open_source: "%{table} のこの行を開く"
+  open_hint: "参照先の行を表示 (Ctrl+クリック: 新しいタブ)"
+  open_source: "%{table} のこの行を表示 (Ctrl+クリック: 新しいタブ)"
+  back: "戻る"
+  beside: "この結果の横に開く"
+  window: "新しいウィンドウで開く"
+  tab: "新しいタブで開く"
+  close: "閉じる (Esc)"
+  search: "列名と値を検索"
+  count: "%{shown} / %{all} 列"
+  keys: "キー・リンク・クエリで使う列"
+  others: "その他の列"
+  nulls_show: "NULL の列を表示 (%{n})"
+  nulls_hide: "NULL の列を隠す (%{n})"
+  no_match: "一致する列がありません"
+  loading: 読み込み中…
+  gone: "この行はもう存在しません"
+  whole: "値全体を表示"
+  copy: "値をコピー"
 
 runview:
   status_idle: 準備完了

@@ -52,6 +52,12 @@ pub enum TabEvent {
     Finished(locus_core::workspace::history::Entry),
     /// Open `sql` in a new query tab, run at once (foreign-key lookup, diagram "Query", table view "SQL").
     OpenTable { conn_id: String, sql: String },
+    /// Open the rows a cell of a result links to.
+    OpenRows {
+        conn_id: String,
+        to: crate::results::grid::RowRef,
+        place: crate::results::grid::Place,
+    },
     /// Open a table as a table view (diagram double-click).
     BrowseTable {
         conn_id: String,

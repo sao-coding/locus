@@ -44,6 +44,7 @@ impl QueryTab {
         if cols.is_empty() {
             return;
         }
+        table.update(cx, |t, _| t.delegate_mut().driver = Some(driver.clone()));
         let reason = |key: &str| Some(t!(key).into_owned());
         if driver.is_oracle() {
             table.update(cx, |t, cx| {
@@ -149,14 +150,14 @@ impl QueryTab {
         .detach();
     }
 
-    /// A message from a result grid: open a foreign-key lookup in a new tab, or redraw the
+    /// A message from a result grid: open linked rows, or redraw the
     /// footer (selection numbers).
     pub(super) fn grid_up(&mut self, m: crate::results::grid::GridUp, cx: &mut Context<Self>) {
         use crate::results::grid::GridUp;
         match m {
-            GridUp::Open(sql) => {
+            GridUp::Open(to, place) => {
                 if let Some(conn_id) = self.conn_id.clone() {
-                    cx.emit(TabEvent::OpenTable { conn_id, sql });
+                    cx.emit(TabEvent::OpenRows { conn_id, to, place });
                 }
             }
             GridUp::Stats => cx.notify(),

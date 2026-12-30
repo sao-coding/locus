@@ -217,7 +217,7 @@ impl TableDelegate for ResultGrid {
         let deleted = self
             .source_row(r)
             .is_some_and(|src| self.staged.deleted.contains(&src));
-        let tint = if self.row_selected(r) {
+        let tint = if self.row_selected(r) || self.peek_cell().is_some_and(|(pr, _)| pr == r) {
             Some(tk.sel)
         } else if deleted {
             Some(theme.danger.opacity(0.14))
@@ -320,6 +320,8 @@ impl TableDelegate for ResultGrid {
         let active = self.range.is_some_and(|(_, e)| e == (r, c));
         // Range selection: press starts it (Shift extends), drag moves its end.
         let link = self.link_cell(r, c);
+        let peek = self.peek_card(r, c, cx);
+        let link_bounds = self.peek_link(r, c);
         div()
             .id(("cell", r * 4096 + c))
             .group("fk-cell")
@@ -334,6 +336,7 @@ impl TableDelegate for ResultGrid {
             .when(active && self.range.is_some_and(|(a, e)| a != e), |d| {
                 d.border_1().border_color(tk.sel_ring)
             })
+            .when(peek.is_some(), |d| d.border_1().border_color(tk.sel_ring))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |t, ev: &MouseDownEvent, _, cx| {
@@ -352,7 +355,7 @@ impl TableDelegate for ResultGrid {
                         && !ev.modifiers.shift
                         && let Some(n) = g.nav_out(r, c).into_iter().next()
                     {
-                        g.up(GridUp::Open(n.sql), cx);
+                        g.up(GridUp::Open(n.to, Place::Tab), cx);
                     }
                     g.range_changed(cx);
                     cx.notify();
@@ -378,7 +381,7 @@ impl TableDelegate for ResultGrid {
             )
             .child(content)
             .when_some(link, |d, link| {
-                let (sql, tip) = (link.sql, link.tip);
+                let (to, tip) = (link.to, link.tip);
                 d.child(
                     div()
                         .id(("fk-link", r * 4096 + c))
@@ -396,19 +399,29 @@ impl TableDelegate for ResultGrid {
                         .cursor_pointer()
                         .invisible()
                         .group_hover("fk-cell", |s| s.visible())
-                        .tooltip(move |w, cx| {
-                            crate::shell::style::Tip::new(tip.clone()).build(w, cx)
+                        // With the card open the tip would lie over its title.
+                        .when(peek.is_none(), |d| {
+                            d.tooltip(move |w, cx| {
+                                crate::shell::style::Tip::new(tip.clone()).build(w, cx)
+                            })
                         })
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(move |t, _, _, cx| {
+                            cx.listener(move |t, ev: &MouseDownEvent, window, cx| {
                                 cx.stop_propagation();
-                                t.delegate().up(GridUp::Open(sql.clone()), cx);
+                                let g = t.delegate_mut();
+                                if ev.modifiers.secondary(cx) {
+                                    g.up(GridUp::Open(to.clone(), Place::Tab), cx);
+                                } else {
+                                    g.toggle_peek(r, c, to.clone(), window, cx);
+                                }
                             }),
                         )
+                        .when_some(link_bounds, |d, b| d.on_prepaint(move |at, _, _| b.set(at)))
                         .child(crate::shell::icons::icon("link").size(px(12.))),
                 )
             })
+            .children(peek)
             .into_any_element()
     }
 

@@ -77,6 +77,18 @@ pub fn select_where(
     } else {
         format!("{}.{}", quote(schema), quote(table))
     };
+    if parts.is_empty() {
+        format!("SELECT * FROM {target}")
+    } else {
+        format!(
+            "SELECT * FROM {target} WHERE {}",
+            condition(d, quote, parts)
+        )
+    }
+}
+
+/// The condition of [`select_where`], without `WHERE`.
+pub fn condition(d: Dialect, quote: &dyn Fn(&str) -> String, parts: &[KeyPart]) -> String {
     let conds: Vec<String> = parts
         .iter()
         .map(|p| match &p.value {
@@ -84,11 +96,7 @@ pub fn select_where(
             v => format!("{} = {}", quote(&p.column), sql_literal(v, p.numeric, d)),
         })
         .collect();
-    if conds.is_empty() {
-        format!("SELECT * FROM {target}")
-    } else {
-        format!("SELECT * FROM {target} WHERE {}", conds.join(" AND "))
-    }
+    conds.join(" AND ")
 }
 
 #[cfg(test)]

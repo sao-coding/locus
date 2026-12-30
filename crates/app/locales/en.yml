@@ -1120,8 +1120,24 @@ selstats:
 fk:
   open_ref: "Open referenced row · %{table} (%{cols})"
   show_ref: "Show referencing rows · %{table} (%{cols})"
-  open_hint: "Open the referenced row (Ctrl+click)"
-  open_source: "Open this row of %{table}"
+  open_hint: "Show the referenced row (Ctrl+click: new tab)"
+  open_source: "Show this row of %{table} (Ctrl+click: new tab)"
+  back: "Back"
+  beside: "Open beside this result"
+  window: "Open in a new window"
+  tab: "Open in a new tab"
+  close: "Close (Esc)"
+  search: "Search columns and values"
+  count: "%{shown} / %{all} columns"
+  keys: "Keys, links and columns of the query"
+  others: "Other columns"
+  nulls_show: "Show %{n} NULL columns"
+  nulls_hide: "Hide %{n} NULL columns"
+  no_match: "No column matches"
+  loading: Loading…
+  gone: "This row no longer exists"
+  whole: "Show the whole value"
+  copy: "Copy the value"
 
 runview:
   status_idle: Ready
