@@ -2,14 +2,24 @@ package mysql
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/url"
 	"os"
 	"reflect"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
+	my "github.com/go-sql-driver/mysql"
+
 	"sidecar/internal/backend"
+	"sidecar/internal/proto"
 )
 
 func TestSplitStatements(t *testing.T) {
@@ -155,5 +165,70 @@ func TestErrorInSecondStatement(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].rows[0][0] != "1" {
 		t.Fatalf("first result must be delivered: %+v", got)
+	}
+}
+
+func TestClassify(t *testing.T) {
+	codeCases := []struct {
+		code uint16
+		kind byte
+	}{
+		// Auth
+		{1044, proto.KindAuth},
+		{1045, proto.KindAuth},
+		{1130, proto.KindAuth},
+		{1251, proto.KindAuth},
+		{1698, proto.KindAuth},
+		{1862, proto.KindAuth},
+		// Lost / shutdown / killed / idle timeout
+		{1053, proto.KindConnect},
+		{1927, proto.KindConnect},
+		{2006, proto.KindConnect},
+		{2013, proto.KindConnect},
+		{2055, proto.KindConnect},
+		{3169, proto.KindConnect},
+		{4031, proto.KindConnect},
+		// Usable session (incl. cancel 1317, timeouts 1969/3024, lock timeout 1205, deadlock 1213)
+		{1064, proto.KindQuery},
+		{1094, proto.KindQuery},
+		{1146, proto.KindQuery},
+		{1205, proto.KindQuery},
+		{1213, proto.KindQuery},
+		{1317, proto.KindQuery},
+		{1969, proto.KindQuery},
+		{3024, proto.KindQuery},
+	}
+	for _, c := range codeCases {
+		f := Classify(&my.MySQLError{Number: c.code})
+		if f.Kind != c.kind || f.Code != uint32(c.code) {
+			t.Errorf("MySQL %d -> %+v, want kind=%d code=%d", c.code, f, c.kind, c.code)
+		}
+	}
+
+	errCases := []struct {
+		name string
+		err  error
+		kind byte
+	}{
+		{"ErrInvalidConn", my.ErrInvalidConn, proto.KindConnect},
+		{"ErrBadConn", driver.ErrBadConn, proto.KindConnect},
+		{"sql.ErrConnDone", sql.ErrConnDone, proto.KindConnect},
+		{"io.EOF", io.EOF, proto.KindConnect},
+		{"wrapped io.EOF", fmt.Errorf("read: %w", io.EOF), proto.KindConnect},
+		{"io.ErrUnexpectedEOF", io.ErrUnexpectedEOF, proto.KindConnect},
+		{"net.ErrClosed", net.ErrClosed, proto.KindConnect},
+		{"ECONNRESET", syscall.ECONNRESET, proto.KindConnect},
+		{"EPIPE", syscall.EPIPE, proto.KindConnect},
+		{"OpError", &net.OpError{Op: "read", Net: "tcp", Err: io.EOF}, proto.KindConnect},
+		{"ErrNoTLS", my.ErrNoTLS, proto.KindTLS},
+		{"context.DeadlineExceeded", context.DeadlineExceeded, proto.KindTimeout},
+		{"context.Canceled", context.Canceled, proto.KindInternal},
+		{"unknown", errors.New("boom"), proto.KindInternal},
+	}
+	for _, c := range errCases {
+		f := Classify(c.err)
+		if f.Kind != c.kind {
+			t.Errorf("%s -> %+v, want kind=%d", c.name, f, c.kind)
+		}
 	}
 }

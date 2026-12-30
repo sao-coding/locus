@@ -34,7 +34,6 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"net"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -120,18 +119,39 @@ func Classify(err error) backend.Failure {
 		switch oe.ErrCode {
 		case 1017, 1005, 1045, 28000, 28001, 28002, 28003, 28007, 1031: // bad login, locked, expired, no CREATE SESSION
 			return backend.Failure{Kind: proto.KindAuth, Code: uint32(oe.ErrCode)}
-		case 12154, 12162, 12170, 12504, 12505, 12514, 12516, 12518, 12519, 12520, 12521, 12523, 12526, 12527, 12528, 12537, 12541, 12543, 12545, 12547, 12560:
+		case 28, // session killed (ALTER SYSTEM KILL SESSION)
+			1012,  // not logged on (session ended)
+			1033,  // initialization or shutdown in progress
+			1034,  // Oracle not available
+			1089,  // immediate shutdown or close in progress
+			1090,  // shutdown in progress - connection is not permitted
+			1092,  // instance terminated, disconnection forced
+			2396,  // exceeded maximum idle time, please connect again
+			2397,  // exceeded PRIVATE_SGA limit, logged off
+			2399,  // exceeded maximum connect time, logged off
+			3113,  // end-of-file on communication channel
+			3114,  // not connected to Oracle
+			3135,  // connection lost contact
+			3136,  // inbound connection timed out
+			6413,  // connection not open
+			12152, // TNS: unable to send break message
+			12153, // TNS: not connected
+			// Listener / TNS connect and transport failures.
+			12154, 12162, 12170, 12504, 12505, 12514, 12516, 12518, 12519, 12520,
+			12521, 12523, 12526, 12527, 12528, 12537, 12541, 12543, 12545, 12547,
+			12560, 12564, 12570, 12571:
 			return backend.Failure{Kind: proto.KindConnect, Code: uint32(oe.ErrCode)}
 		}
 		return backend.Failure{Kind: proto.KindQuery, Code: uint32(oe.ErrCode)}
 	}
+	if errors.Is(err, network.ErrConnReset) {
+		return backend.Failure{Kind: proto.KindTimeout}
+	}
 	if isTLS(err) {
 		return backend.Failure{Kind: proto.KindTLS}
 	}
-	var ne net.Error
-	var op *net.OpError
-	if errors.As(err, &op) || errors.As(err, &ne) {
-		return backend.Failure{Kind: proto.KindConnect}
+	if f, ok := backend.ClassifyConn(err); ok {
+		return f
 	}
 	return backend.Failure{Kind: proto.KindInternal}
 }

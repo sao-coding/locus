@@ -2,9 +2,17 @@ package oracle
 
 import (
 	"context"
+	"crypto/tls"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"io"
+	"net"
 	"os"
 	"reflect"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
@@ -147,14 +155,95 @@ func TestURLProgram(t *testing.T) {
 }
 
 func TestClassify(t *testing.T) {
-	cases := []struct {
+	codeCases := []struct {
 		code int
 		kind byte
-	}{{1017, proto.KindAuth}, {28000, proto.KindAuth}, {12541, proto.KindConnect}, {12514, proto.KindConnect}, {942, proto.KindQuery}}
-	for _, c := range cases {
+	}{
+		// Auth
+		{1017, proto.KindAuth},
+		{1005, proto.KindAuth},
+		{1045, proto.KindAuth},
+		{28000, proto.KindAuth},
+		{28001, proto.KindAuth},
+		{28002, proto.KindAuth},
+		{28003, proto.KindAuth},
+		{28007, proto.KindAuth},
+		{1031, proto.KindAuth},
+		// Lost session, killed, shutdown, idle/connect timeout
+		{28, proto.KindConnect},
+		{1012, proto.KindConnect},
+		{1033, proto.KindConnect},
+		{1034, proto.KindConnect},
+		{1089, proto.KindConnect},
+		{1090, proto.KindConnect},
+		{1092, proto.KindConnect},
+		{2396, proto.KindConnect},
+		{2397, proto.KindConnect},
+		{2399, proto.KindConnect},
+		{3113, proto.KindConnect},
+		{3114, proto.KindConnect},
+		{3135, proto.KindConnect},
+		{3136, proto.KindConnect},
+		{6413, proto.KindConnect},
+		{12152, proto.KindConnect},
+		{12153, proto.KindConnect},
+		// Listener / TNS connect & transport
+		{12514, proto.KindConnect},
+		{12537, proto.KindConnect},
+		{12541, proto.KindConnect},
+		{12547, proto.KindConnect},
+		{12564, proto.KindConnect},
+		{12570, proto.KindConnect},
+		{12571, proto.KindConnect},
+		// Errors that leave the session usable (incl. cancel 1013 and OCI timeout 3156)
+		{1, proto.KindQuery},
+		{54, proto.KindQuery},
+		{60, proto.KindQuery},
+		{904, proto.KindQuery},
+		{942, proto.KindQuery},
+		{1001, proto.KindQuery},
+		{1013, proto.KindQuery},
+		{2392, proto.KindQuery},
+		{3156, proto.KindQuery},
+		{4068, proto.KindQuery},
+		{30006, proto.KindQuery},
+	}
+	for _, c := range codeCases {
 		f := Classify(&network.OracleError{ErrCode: c.code})
 		if f.Kind != c.kind || f.Code != uint32(c.code) {
-			t.Errorf("ORA-%05d -> %+v", c.code, f)
+			t.Errorf("ORA-%05d -> %+v, want kind=%d code=%d", c.code, f, c.kind, c.code)
+		}
+	}
+
+	errCases := []struct {
+		name string
+		err  error
+		kind byte
+	}{
+		{"ErrBadConn", driver.ErrBadConn, proto.KindConnect},
+		{"wrapped ErrBadConn", fmt.Errorf("wrap: %w", driver.ErrBadConn), proto.KindConnect},
+		{"sql.ErrConnDone", sql.ErrConnDone, proto.KindConnect},
+		{"io.EOF", io.EOF, proto.KindConnect},
+		{"wrapped io.EOF", fmt.Errorf("read: %w", io.EOF), proto.KindConnect},
+		{"io.ErrUnexpectedEOF", io.ErrUnexpectedEOF, proto.KindConnect},
+		{"io.ErrClosedPipe", io.ErrClosedPipe, proto.KindConnect},
+		{"net.ErrClosed", net.ErrClosed, proto.KindConnect},
+		{"ECONNRESET", syscall.ECONNRESET, proto.KindConnect},
+		{"EPIPE", syscall.EPIPE, proto.KindConnect},
+		{"ECONNABORTED", syscall.ECONNABORTED, proto.KindConnect},
+		{"OpError", &net.OpError{Op: "read", Net: "tcp", Err: io.EOF}, proto.KindConnect},
+		{"context.DeadlineExceeded", context.DeadlineExceeded, proto.KindTimeout},
+		{"wrapped DeadlineExceeded", fmt.Errorf("q: %w", context.DeadlineExceeded), proto.KindTimeout},
+		{"context.Canceled", context.Canceled, proto.KindInternal},
+		{"wrapped Canceled", fmt.Errorf("q: %w", context.Canceled), proto.KindInternal},
+		{"ErrConnReset", network.ErrConnReset, proto.KindTimeout},
+		{"TLS", tls.RecordHeaderError{Msg: "bad"}, proto.KindTLS},
+		{"unknown", errors.New("boom"), proto.KindInternal},
+	}
+	for _, c := range errCases {
+		f := Classify(c.err)
+		if f.Kind != c.kind {
+			t.Errorf("%s -> %+v, want kind=%d", c.name, f, c.kind)
 		}
 	}
 }

@@ -107,16 +107,25 @@ func Classify(err error) backend.Failure {
 		switch me.Number {
 		case 1044, 1045, 1698, 1130, 1251, 1862: // access denied, host not allowed, auth plugin, expired password
 			return backend.Failure{Kind: proto.KindAuth, Code: uint32(me.Number)}
+		case 1053, // server shutdown in progress
+			1927, // MariaDB: connection was killed
+			3169, // MySQL 8.0+: session was killed
+			4031, // MySQL 8.0.24+: client disconnected due to inactivity
+			2006, // server has gone away
+			2013, // lost connection during query
+			2055: // lost connection (extended)
+			return backend.Failure{Kind: proto.KindConnect, Code: uint32(me.Number)}
 		}
 		return backend.Failure{Kind: proto.KindQuery, Code: uint32(me.Number)}
+	}
+	if errors.Is(err, my.ErrInvalidConn) {
+		return backend.Failure{Kind: proto.KindConnect}
 	}
 	if isTLS(err) {
 		return backend.Failure{Kind: proto.KindTLS}
 	}
-	var ne net.Error
-	var oe *net.OpError
-	if errors.As(err, &oe) || errors.As(err, &ne) {
-		return backend.Failure{Kind: proto.KindConnect}
+	if f, ok := backend.ClassifyConn(err); ok {
+		return f
 	}
 	return backend.Failure{Kind: proto.KindInternal}
 }
