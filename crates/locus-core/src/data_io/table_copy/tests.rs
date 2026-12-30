@@ -3693,3 +3693,77 @@ async fn live_extreme_sqlserver() {
         .await;
     exec_sql(&ms, &format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\"")).await;
 }
+
+/// Makes a table of three rows with `setup`, and reads the server's estimate of it.
+async fn check_estimate(
+    d: &DriverHandle,
+    engine: DbKind,
+    schema: &str,
+    table: &str,
+    sql: [&str; 4],
+) {
+    let [drop, create, insert, analyse] = sql;
+    let _ = d.query(drop.to_string(), Default::default()).next().await;
+    exec_sql(d, create).await;
+    exec_sql(d, insert).await;
+    exec_sql(d, analyse).await;
+    let found = estimated_rows(d, engine, schema, table).await;
+    let missing = estimated_rows(d, engine, schema, "locus_w_no_such_table").await;
+    exec_sql(d, drop).await;
+    assert_eq!((found, missing), (Some(3), None), "{engine:?}");
+}
+
+#[tokio::test]
+#[ignore = "needs live MySQL, PostgreSQL, Oracle and SQL Server servers"]
+async fn live_estimated_rows() {
+    let my = async {
+        let Some((d, s)) = connect_mysql_env().await else {
+            return;
+        };
+        let sql = [
+            "DROP TABLE IF EXISTS locus_w_estimate",
+            "CREATE TABLE locus_w_estimate (id INT PRIMARY KEY)",
+            "INSERT INTO locus_w_estimate VALUES (1), (2), (3)",
+            "ANALYZE TABLE locus_w_estimate",
+        ];
+        check_estimate(&d, DbKind::Mysql, &s, "locus_w_estimate", sql).await;
+    };
+    let pg = async {
+        let Some((d, s)) = connect_pg_env().await else {
+            return;
+        };
+        let sql = [
+            "DROP TABLE IF EXISTS locus_w_estimate",
+            "CREATE TABLE locus_w_estimate (id int PRIMARY KEY)",
+            "INSERT INTO locus_w_estimate VALUES (1), (2), (3)",
+            "ANALYZE locus_w_estimate",
+        ];
+        check_estimate(&d, DbKind::Postgres, &s, "locus_w_estimate", sql).await;
+    };
+    let ora = async {
+        let Some(d) = connect_oracle_env().await else {
+            return;
+        };
+        let s = env_var("ORACLE_TEST_USER").unwrap().to_ascii_uppercase();
+        let sql = [
+            "BEGIN EXECUTE IMMEDIATE 'DROP TABLE LOCUS_W_ESTIMATE'; EXCEPTION WHEN OTHERS THEN NULL; END;",
+            "CREATE TABLE LOCUS_W_ESTIMATE (ID NUMBER PRIMARY KEY)",
+            "INSERT INTO LOCUS_W_ESTIMATE SELECT LEVEL FROM DUAL CONNECT BY LEVEL <= 3",
+            "BEGIN DBMS_STATS.GATHER_TABLE_STATS(USER, 'LOCUS_W_ESTIMATE'); END;",
+        ];
+        check_estimate(&d, DbKind::Oracle, &s, "LOCUS_W_ESTIMATE", sql).await;
+    };
+    let ms = async {
+        let Some(d) = connect_mssql_env().await else {
+            return;
+        };
+        let sql = [
+            "DROP TABLE IF EXISTS dbo.locus_w_estimate",
+            "CREATE TABLE dbo.locus_w_estimate (id int PRIMARY KEY)",
+            "INSERT INTO dbo.locus_w_estimate VALUES (1), (2), (3)",
+            "UPDATE STATISTICS dbo.locus_w_estimate",
+        ];
+        check_estimate(&d, DbKind::SqlServer, "dbo", "locus_w_estimate", sql).await;
+    };
+    tokio::join!(my, pg, ora, ms);
+}
