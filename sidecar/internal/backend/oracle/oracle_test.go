@@ -208,6 +208,10 @@ func TestClassify(t *testing.T) {
 		{4068, proto.KindQuery},
 		{30006, proto.KindQuery},
 	}
+	link := &network.OracleError{ErrCode: 3113, ErrMsg: "ORA-03113: end-of-file on communication channel\nORA-02063: preceding line from REMOTE"}
+	if f := Classify(link); f.Kind != proto.KindQuery || f.Code != 3113 {
+		t.Errorf("database link failure -> %+v, want KindQuery", f)
+	}
 	for _, c := range codeCases {
 		f := Classify(&network.OracleError{ErrCode: c.code})
 		if f.Kind != c.kind || f.Code != uint32(c.code) {

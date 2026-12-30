@@ -43,6 +43,9 @@ func TestClassify(t *testing.T) {
 		{"winsock 10053", mssqldb.Error{Number: 10053, Class: 20}, proto.KindConnect},
 		{"winsock 10054", mssqldb.Error{Number: 10054, Class: 20}, proto.KindConnect},
 		{"winsock 10060", mssqldb.Error{Number: 10060, Class: 20}, proto.KindConnect},
+		// A linked server that is unreachable leaves this session usable
+		{"linked server 10054", mssqldb.Error{Number: 10054, Class: 16}, proto.KindQuery},
+		{"linked server 10060", mssqldb.Error{Number: 10060, Class: 16}, proto.KindQuery},
 		// Any severity >= 20 is fatal in SQL Server
 		{"fatal class 20", mssqldb.Error{Number: 50000, Class: 20}, proto.KindConnect},
 		{"fatal class 22", mssqldb.Error{Number: 605, Class: 22}, proto.KindConnect},

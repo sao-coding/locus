@@ -192,9 +192,9 @@ fn is_lost(e: &tokio_postgres::Error) -> bool {
 /// Server shutdown, termination and idle timeouts are normally `FATAL` (or
 /// `PANIC`), which already maps to `Connect`; the explicit SQLSTATEs cover
 /// servers or proxies that omit the non-localised severity field (`V`, PG < 9.6).
-/// Class `08` codes emitted with severity `ERROR` (for example by `dblink` or
-/// `postgres_fdw` when a remote server fails) leave the local session usable,
-/// except `08003` (connection does not exist) and `08P01` (protocol violation).
+/// Class `08` codes emitted with severity `ERROR` leave the local session usable:
+/// `dblink` and `postgres_fdw` raise them when a remote server fails or a named
+/// connection does not exist, and `08P01` is also a wrong number of bound values.
 fn classify_db_error(
     state: &str,
     severity: Option<Severity>,
@@ -212,7 +212,7 @@ fn classify_db_error(
     } else if matches!(severity, Some(Severity::Fatal | Severity::Panic))
         || matches!(
             state,
-            "57P01" | "57P02" | "57P03" | "57P04" | "57P05" | "25P03" | "08003" | "08P01"
+            "57P01" | "57P02" | "57P03" | "57P04" | "57P05" | "25P03"
         )
         || (state.starts_with("08") && severity.is_none())
     {
@@ -1495,14 +1495,14 @@ mod tests {
                 Some(Severity::Error),
                 "connection does not exist",
                 false,
-                ErrorKind::Connect,
+                ErrorKind::Query,
             ),
             (
                 "08P01",
                 Some(Severity::Error),
-                "protocol violation",
+                "bind message supplies 1 parameters",
                 false,
-                ErrorKind::Connect,
+                ErrorKind::Query,
             ),
             (
                 "08001",

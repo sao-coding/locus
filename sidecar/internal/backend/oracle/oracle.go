@@ -116,6 +116,11 @@ func (d *db) Classify(err error) backend.Failure { return Classify(err) }
 func Classify(err error) backend.Failure {
 	var oe *network.OracleError
 	if errors.As(err, &oe) {
+		// ORA-02063 "preceding line from <link>": the remote end of a database
+		// link failed, this session stays usable.
+		if strings.Contains(oe.ErrMsg, "ORA-02063") {
+			return backend.Failure{Kind: proto.KindQuery, Code: uint32(oe.ErrCode)}
+		}
 		switch oe.ErrCode {
 		case 1017, 1005, 1045, 28000, 28001, 28002, 28003, 28007, 1031: // bad login, locked, expired, no CREATE SESSION
 			return backend.Failure{Kind: proto.KindAuth, Code: uint32(oe.ErrCode)}

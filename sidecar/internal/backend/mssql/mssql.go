@@ -188,15 +188,12 @@ func Classify(err error) backend.Failure {
 			17142, // SQL Server service has been paused
 			40143, // Azure SQL: connection dropped / error processing request
 			40197, // Azure SQL: connection closed / error processing request
-			40613, // Azure SQL: database not currently available
-			64,    // transport: specified network name is no longer available
-			233,   // transport: no process is on the other end of the pipe
-			10053, // Winsock: software caused connection abort
-			10054, // Winsock: connection reset by peer
-			10060: // Winsock: connection timed out
+			40613: // Azure SQL: database not currently available
 			return backend.Failure{Kind: proto.KindConnect, Code: uint32(me.Number)}
 		}
 		// Severity (Class) 20-25 errors are fatal in SQL Server and sever the connection.
+		// Winsock numbers (64, 233, 10053, 10054, 10060) below that come from a linked
+		// server that is unreachable; this session stays usable.
 		if me.Class >= 20 {
 			return backend.Failure{Kind: proto.KindConnect, Code: uint32(me.Number)}
 		}
