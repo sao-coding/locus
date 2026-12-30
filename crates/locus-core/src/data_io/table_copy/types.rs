@@ -2,11 +2,12 @@
 //!
 //! Pure, no I/O. Every engine pair maps through [`parse_type`] (source engine
 //! DDL spelling → neutral type) and [`emit_type`] (neutral type → target engine
-//! DDL spelling). Unknown or lossy conversions always attach a warning; nothing
-//! falls back silently.
+//! DDL spelling). Unknown or lossy conversions always attach structured
+//! warnings; nothing falls back silently.
 
 use crate::connection::store::DbKind;
 use crate::query::column_types::shorten_pg_type;
+use std::fmt;
 
 /// Kind of warning emitted while mapping a column or planning a table copy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,16 +15,268 @@ pub enum WarningKind {
     /// Source type could not be parsed; mapped to text as a fallback.
     UnknownTypeFallback,
     /// Target type cannot represent the full range, precision, scale, length,
-    /// or semantics of the source type (for example `BIGINT UNSIGNED` or
-    /// `DECIMAL` into SQLite, `TIMESTAMPTZ` into MySQL, or precision clamping).
+    /// or semantics of the source type.
     LossyType,
     /// Target engine (Oracle) stores empty strings (`''`) as `NULL`.
     OracleEmptyStringAsNull,
     /// Target primary key was omitted or may fail on unbounded LOB types.
     PrimaryKeyIssue,
-    /// A source schema feature (default, index, foreign key, identity) is not
-    /// copied in this version.
-    NotCopied,
+    /// Append mode warning (narrowing, unmapped NOT NULL target, or
+    /// generated/identity target column).
+    AppendIssue,
+}
+
+/// Reason why appending a source type into an existing target column may lose
+/// data or fail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NarrowingReason {
+    IntegerRange,
+    DecimalPrecision,
+    DecimalScale,
+    FloatPrecision,
+    TextLength,
+    BinaryLength,
+    TimeZoneDropped,
+    FractionalPrecision,
+    IncompatibleCategory,
+}
+
+/// Structured, UI-translatable detail for a [`super::CopyWarning`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WarningDetail {
+    NoDeclaredType,
+    UnsupportedSourceType {
+        source_type: String,
+    },
+    UnrecognisedType {
+        engine: DbKind,
+        source_type: String,
+    },
+    PostgresArrayToText {
+        source_type: String,
+    },
+    PostgresMoneyToDecimal,
+    MysqlBitToBinary {
+        source_type: String,
+        bytes: u32,
+    },
+    MysqlEnumOrSetToText {
+        kind: String,
+    },
+    /// MySQL `TIMESTAMP` is rendered in the source session time zone without
+    /// an explicit offset on the wire.
+    MysqlTimestampSessionTz,
+    DecimalClamped {
+        engine: DbKind,
+        from_precision: u16,
+        from_scale: u16,
+        to_precision: u16,
+        to_scale: u16,
+    },
+    UnconstrainedDecimal {
+        engine: DbKind,
+        target_type: String,
+    },
+    SqliteBigIntUnsignedAsText,
+    SqliteDecimalAsText,
+    SqliteJsonAsText,
+    SqliteUuidAsText,
+    TimeTzOffsetDropped {
+        engine: DbKind,
+    },
+    TimePrecisionClamped {
+        engine: DbKind,
+        from: u8,
+        to: u8,
+    },
+    /// Source timestamp with time zone is converted to UTC before dropping the
+    /// offset for a target column/engine without time zone support.
+    DateTimeTzConvertedToUtc {
+        engine: DbKind,
+    },
+    DateTimePrecisionClamped {
+        engine: DbKind,
+        from: u8,
+        to: u8,
+    },
+    UuidAsText {
+        engine: DbKind,
+        target_type: String,
+    },
+    OracleDateIncludesTime,
+    OracleNoStandaloneTime,
+    OracleJsonAsClob,
+    OracleEmptyStringAsNull,
+    SqlServerJsonAsNvarcharMax,
+    RedisNotSqlTarget,
+    PrimaryKeyOmittedSubset,
+    PrimaryKeyLobUnsupported {
+        engine: DbKind,
+        target_type: String,
+    },
+    AppendNarrowing {
+        source_type: String,
+        target_type: String,
+        reason: NarrowingReason,
+    },
+    AppendTargetNotNullUnmapped,
+    AppendTargetGenerated {
+        is_identity: bool,
+        is_generated: bool,
+    },
+}
+
+impl fmt::Display for WarningDetail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoDeclaredType => write!(f, "source column has no declared type; mapped to text"),
+            Self::UnsupportedSourceType { source_type } => {
+                write!(
+                    f,
+                    "unsupported source engine type '{source_type}'; mapped to text"
+                )
+            }
+            Self::UnrecognisedType {
+                engine,
+                source_type,
+            } => {
+                write!(
+                    f,
+                    "unrecognised {engine:?} type '{source_type}'; mapped to text"
+                )
+            }
+            Self::PostgresArrayToText { source_type } => write!(
+                f,
+                "PostgreSQL array type '{source_type}' has no portable target type; mapped to text"
+            ),
+            Self::PostgresMoneyToDecimal => write!(
+                f,
+                "PostgreSQL money formatting is locale-dependent; mapped to decimal(19,2)"
+            ),
+            Self::MysqlBitToBinary { source_type, bytes } => {
+                write!(f, "MySQL {source_type} mapped to binary({bytes})")
+            }
+            Self::MysqlEnumOrSetToText { kind } => {
+                write!(
+                    f,
+                    "MySQL {kind} constraint is not preserved; mapped to text"
+                )
+            }
+            Self::MysqlTimestampSessionTz => write!(
+                f,
+                "MySQL TIMESTAMP values are rendered in the source session time zone without an explicit offset"
+            ),
+            Self::DecimalClamped {
+                engine,
+                from_precision,
+                from_scale,
+                to_precision,
+                to_scale,
+            } => write!(
+                f,
+                "decimal({from_precision},{from_scale}) clamped to {engine:?} DECIMAL({to_precision},{to_scale})"
+            ),
+            Self::UnconstrainedDecimal {
+                engine,
+                target_type,
+            } => write!(
+                f,
+                "unconstrained decimal mapped to {engine:?} {target_type}; values exceeding precision or scale will fail or round"
+            ),
+            Self::SqliteBigIntUnsignedAsText => write!(
+                f,
+                "SQLite INTEGER is signed 64-bit; BIGINT UNSIGNED is stored as TEXT to avoid overflow or float conversion"
+            ),
+            Self::SqliteDecimalAsText => write!(
+                f,
+                "SQLite has no exact decimal type; stored as TEXT to preserve full precision"
+            ),
+            Self::SqliteJsonAsText => write!(f, "SQLite stores JSON as TEXT"),
+            Self::SqliteUuidAsText => write!(f, "SQLite stores UUID as TEXT"),
+            Self::TimeTzOffsetDropped { engine } => write!(
+                f,
+                "{engine:?} TIME does not store time zone offsets; wall-clock time is kept without shifting and offset is dropped"
+            ),
+            Self::TimePrecisionClamped { engine, from, to } => {
+                write!(f, "time({from}) precision clamped to {engine:?} TIME({to})")
+            }
+            Self::DateTimeTzConvertedToUtc { engine } => write!(
+                f,
+                "{engine:?} target column does not store time zone offsets; values are converted to UTC and stored without an offset"
+            ),
+            Self::DateTimePrecisionClamped { engine, from, to } => write!(
+                f,
+                "datetime({from}) precision clamped to {engine:?} maximum {to}"
+            ),
+            Self::UuidAsText {
+                engine,
+                target_type,
+            } => write!(
+                f,
+                "{engine:?} has no native UUID type; mapped to {target_type}"
+            ),
+            Self::OracleDateIncludesTime => write!(
+                f,
+                "Oracle DATE always includes a time component (set to 00:00:00)"
+            ),
+            Self::OracleNoStandaloneTime => {
+                write!(
+                    f,
+                    "Oracle has no standalone TIME type; mapped to VARCHAR2(32)"
+                )
+            }
+            Self::OracleJsonAsClob => write!(
+                f,
+                "JSON mapped to Oracle CLOB for broad version compatibility"
+            ),
+            Self::OracleEmptyStringAsNull => {
+                write!(f, "Oracle stores empty strings ('') as NULL")
+            }
+            Self::SqlServerJsonAsNvarcharMax => {
+                write!(f, "SQL Server stores JSON as NVARCHAR(MAX)")
+            }
+            Self::RedisNotSqlTarget => {
+                write!(f, "Redis is not a SQL target; mapped to TEXT")
+            }
+            Self::PrimaryKeyOmittedSubset => write!(
+                f,
+                "primary key omitted because the selected column subset does not include all key columns"
+            ),
+            Self::PrimaryKeyLobUnsupported {
+                engine,
+                target_type,
+            } => write!(
+                f,
+                "column maps to '{target_type}', which cannot be used directly in a primary key on {engine:?}"
+            ),
+            Self::AppendNarrowing {
+                source_type,
+                target_type,
+                reason,
+            } => write!(
+                f,
+                "narrowing conversion from '{source_type}' to '{target_type}' ({reason:?})"
+            ),
+            Self::AppendTargetNotNullUnmapped => write!(
+                f,
+                "target NOT NULL column has no default and receives no value from source"
+            ),
+            Self::AppendTargetGenerated {
+                is_identity,
+                is_generated,
+            } => match (*is_identity, *is_generated) {
+                (true, true) => write!(
+                    f,
+                    "target column is identity and generated; explicit inserts may fail"
+                ),
+                (true, false) => write!(
+                    f,
+                    "target column is identity / auto-increment; explicit inserts may fail"
+                ),
+                _ => write!(f, "target column is generated; explicit inserts may fail"),
+            },
+        }
+    }
 }
 
 /// Engine-neutral column type covering integers (signed/unsigned), exact
@@ -86,20 +339,19 @@ pub enum NeutralType {
 pub struct MappedType {
     pub neutral: NeutralType,
     pub target_sql: String,
-    pub warnings: Vec<(WarningKind, String)>,
+    pub warnings: Vec<(WarningKind, WarningDetail)>,
 }
 
 /// Maps a source column type string directly to a target engine SQL type
-/// through [`NeutralType`], collecting every warning along the way.
+/// through [`NeutralType`], collecting every structured warning along the way.
 pub fn map_type(source_engine: DbKind, target_engine: DbKind, source_sql: &str) -> MappedType {
     let (neutral, mut warnings) = parse_type(source_engine, source_sql);
     let (target_sql, emit_warnings) = emit_type(target_engine, &neutral);
     warnings.extend(emit_warnings);
-    // Oracle stores '' as NULL in all character columns (VARCHAR2, CHAR, NVARCHAR2, CLOB).
     if target_engine == DbKind::Oracle && is_oracle_empty_string_affected(&neutral) {
         warnings.push((
             WarningKind::OracleEmptyStringAsNull,
-            "Oracle stores empty strings ('') as NULL".to_string(),
+            WarningDetail::OracleEmptyStringAsNull,
         ));
     }
     MappedType {
@@ -109,7 +361,7 @@ pub fn map_type(source_engine: DbKind, target_engine: DbKind, source_sql: &str) 
     }
 }
 
-fn is_oracle_empty_string_affected(t: &NeutralType) -> bool {
+pub(crate) fn is_oracle_empty_string_affected(t: &NeutralType) -> bool {
     matches!(
         t,
         NeutralType::Text { .. }
@@ -120,8 +372,200 @@ fn is_oracle_empty_string_affected(t: &NeutralType) -> bool {
     )
 }
 
+/// Detects narrowing conversions when appending `src` into an existing target
+/// column `dst`.
+pub(crate) fn narrowing_warnings(
+    source_type: &str,
+    target_type: &str,
+    target_engine: DbKind,
+    src: &NeutralType,
+    dst: &NeutralType,
+) -> Vec<(WarningKind, WarningDetail)> {
+    let mut out = Vec::new();
+    let push = |out: &mut Vec<(WarningKind, WarningDetail)>, reason: NarrowingReason| {
+        out.push((
+            WarningKind::AppendIssue,
+            WarningDetail::AppendNarrowing {
+                source_type: source_type.to_string(),
+                target_type: target_type.to_string(),
+                reason,
+            },
+        ));
+    };
+
+    match (src, dst) {
+        (
+            NeutralType::DateTime { with_tz: true, .. },
+            NeutralType::DateTime { with_tz: false, .. },
+        ) => {
+            out.push((
+                WarningKind::LossyType,
+                WarningDetail::DateTimeTzConvertedToUtc {
+                    engine: target_engine,
+                },
+            ));
+        }
+        (NeutralType::Time { with_tz: true, .. }, NeutralType::Time { with_tz: false, .. }) => {
+            out.push((
+                WarningKind::LossyType,
+                WarningDetail::TimeTzOffsetDropped {
+                    engine: target_engine,
+                },
+            ));
+        }
+        _ => {}
+    }
+
+    match (src, dst) {
+        (
+            NeutralType::TinyInt { .. }
+            | NeutralType::SmallInt { .. }
+            | NeutralType::Int { .. }
+            | NeutralType::BigInt { .. },
+            NeutralType::TinyInt { .. }
+            | NeutralType::SmallInt { .. }
+            | NeutralType::Int { .. }
+            | NeutralType::BigInt { .. },
+        ) => {
+            let (smin, smax) = int_range(src);
+            let (dmin, dmax) = int_range(dst);
+            if smin < dmin || smax > dmax {
+                push(&mut out, NarrowingReason::IntegerRange);
+            }
+        }
+        (
+            NeutralType::Decimal {
+                precision: sp,
+                scale: ss,
+            },
+            NeutralType::Decimal {
+                precision: dp,
+                scale: ds,
+            },
+        ) => {
+            let si = sp.zip(*ss).map(|(p, s)| p.saturating_sub(s));
+            let di = dp.zip(*ds).map(|(p, s)| p.saturating_sub(s));
+            match (si, di) {
+                (None, Some(_)) => push(&mut out, NarrowingReason::DecimalPrecision),
+                (Some(a), Some(b)) if a > b => push(&mut out, NarrowingReason::DecimalPrecision),
+                _ => {}
+            }
+            match (ss, ds) {
+                (None, Some(_)) => push(&mut out, NarrowingReason::DecimalScale),
+                (Some(a), Some(b)) if a > b => push(&mut out, NarrowingReason::DecimalScale),
+                _ => {}
+            }
+        }
+        (NeutralType::Float64, NeutralType::Float32) => {
+            push(&mut out, NarrowingReason::FloatPrecision);
+        }
+        (NeutralType::Text { max_len: sl, .. }, NeutralType::Text { max_len: dl, .. }) => {
+            match (sl, dl) {
+                (None, Some(_)) => push(&mut out, NarrowingReason::TextLength),
+                (Some(a), Some(b)) if a > b => push(&mut out, NarrowingReason::TextLength),
+                _ => {}
+            }
+        }
+        (NeutralType::Binary { max_len: sl, .. }, NeutralType::Binary { max_len: dl, .. }) => {
+            match (sl, dl) {
+                (None, Some(_)) => push(&mut out, NarrowingReason::BinaryLength),
+                (Some(a), Some(b)) if a > b => push(&mut out, NarrowingReason::BinaryLength),
+                _ => {}
+            }
+        }
+        (
+            NeutralType::DateTime { precision: sp, .. },
+            NeutralType::DateTime { precision: dp, .. },
+        )
+        | (NeutralType::Time { precision: sp, .. }, NeutralType::Time { precision: dp, .. }) => {
+            if let (Some(a), Some(b)) = (sp, dp)
+                && a > b
+            {
+                push(&mut out, NarrowingReason::FractionalPrecision);
+            }
+        }
+        (a, b) if a != b && !same_safe_category(a, b) => {
+            // Avoid double-warning when SQLite/Oracle/MySQL use text for JSON/UUID/Decimal/Time.
+            let benign_text_store = matches!(
+                (a, b),
+                (
+                    NeutralType::Json | NeutralType::Uuid | NeutralType::Time { .. },
+                    NeutralType::Text { .. }
+                ) | (
+                    NeutralType::Decimal { .. } | NeutralType::BigInt { unsigned: true },
+                    NeutralType::Text { .. }
+                ) if target_engine == DbKind::Sqlite
+            ) || matches!(
+                (a, b),
+                (NeutralType::Json | NeutralType::Uuid | NeutralType::Time { .. }, NeutralType::Text { .. })
+                    if target_engine == DbKind::Oracle
+            ) || matches!(
+                (a, b),
+                (NeutralType::Uuid, NeutralType::Text { max_len: Some(n), .. }) if *n >= 36
+            ) || matches!(
+                (a, b),
+                (NeutralType::Json, NeutralType::Text { max_len: None, .. })
+            ) || matches!(
+                (a, b),
+                (NeutralType::DateTime { .. } | NeutralType::Date, NeutralType::Text { .. })
+                    if target_engine == DbKind::Sqlite
+            );
+            if !benign_text_store {
+                push(&mut out, NarrowingReason::IncompatibleCategory);
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+fn int_range(t: &NeutralType) -> (i128, u128) {
+    match t {
+        NeutralType::TinyInt { unsigned: false } => (i8::MIN as i128, i8::MAX as u128),
+        NeutralType::TinyInt { unsigned: true } => (0, u8::MAX as u128),
+        NeutralType::SmallInt { unsigned: false } => (i16::MIN as i128, i16::MAX as u128),
+        NeutralType::SmallInt { unsigned: true } => (0, u16::MAX as u128),
+        NeutralType::Int { unsigned: false } => (i32::MIN as i128, i32::MAX as u128),
+        NeutralType::Int { unsigned: true } => (0, u32::MAX as u128),
+        NeutralType::BigInt { unsigned: false } => (i64::MIN as i128, i64::MAX as u128),
+        NeutralType::BigInt { unsigned: true } => (0, u64::MAX as u128),
+        _ => (0, 0),
+    }
+}
+
+fn same_safe_category(a: &NeutralType, b: &NeutralType) -> bool {
+    matches!(
+        (a, b),
+        (
+            NeutralType::TinyInt { .. }
+                | NeutralType::SmallInt { .. }
+                | NeutralType::Int { .. }
+                | NeutralType::BigInt { .. },
+            NeutralType::Decimal {
+                precision: None,
+                ..
+            }
+        ) | (NeutralType::Date, NeutralType::DateTime { .. })
+            | (
+                NeutralType::Bool,
+                NeutralType::TinyInt { .. }
+                    | NeutralType::SmallInt { .. }
+                    | NeutralType::Int { .. }
+                    | NeutralType::BigInt { .. }
+                    | NeutralType::Decimal {
+                        precision: Some(1..),
+                        ..
+                    }
+            )
+            | (NeutralType::Float32, NeutralType::Float64)
+            | (NeutralType::Text { .. }, NeutralType::Text { .. })
+            | (NeutralType::Binary { .. }, NeutralType::Binary { .. })
+            | (NeutralType::DateTime { .. }, NeutralType::DateTime { .. })
+            | (NeutralType::Time { .. }, NeutralType::Time { .. })
+    )
+}
+
 /// Splits `base(args) rest` into `(lowercased_base, Option<args>, lowercased_rest)`.
-/// Preserves spaces inside `base` (e.g. `double precision`, `timestamp with time zone`).
 fn split_type(raw: &str) -> (String, Option<String>, String) {
     let trimmed = raw.trim();
     if let Some(open) = trimmed.find('(')
@@ -191,24 +635,21 @@ fn parse_frac_prec(args: Option<&str>) -> Option<u8> {
     args?.trim().parse::<u8>().ok()
 }
 
-fn unknown(raw: &str, reason: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
+fn unknown(raw: &str, detail: WarningDetail) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
     (
         NeutralType::Unknown {
             original: raw.trim().to_string(),
         },
-        vec![(WarningKind::UnknownTypeFallback, reason.to_string())],
+        vec![(WarningKind::UnknownTypeFallback, detail)],
     )
 }
 
 /// Parses a column type spelling from `engine` into a [`NeutralType`] plus any
-/// warnings about unknown or lossy interpretation.
-pub fn parse_type(engine: DbKind, raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
+/// structured warnings about unknown or lossy interpretation.
+pub fn parse_type(engine: DbKind, raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return unknown(
-            trimmed,
-            "source column has no declared type; mapped to text",
-        );
+        return unknown(trimmed, WarningDetail::NoDeclaredType);
     }
     match engine {
         DbKind::Mysql => parse_mysql(trimmed),
@@ -218,12 +659,14 @@ pub fn parse_type(engine: DbKind, raw: &str) -> (NeutralType, Vec<(WarningKind, 
         DbKind::SqlServer => parse_sqlserver(trimmed),
         DbKind::Redis => unknown(
             trimmed,
-            &format!("unsupported source engine type '{trimmed}'; mapped to text"),
+            WarningDetail::UnsupportedSourceType {
+                source_type: trimmed.to_string(),
+            },
         ),
     }
 }
 
-fn parse_mysql(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
+fn parse_mysql(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
     let (base, args, rest) = split_type(raw);
     let unsigned = base.contains("unsigned") || rest.contains("unsigned");
     let clean_base = base
@@ -289,10 +732,19 @@ fn parse_mysql(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
             precision: parse_frac_prec(args.as_deref()),
             with_tz: false,
         },
-        "timestamp" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
-            with_tz: true,
-        },
+        "timestamp" => {
+            // MySQL renders TIMESTAMP in the session time zone without an offset.
+            return (
+                NeutralType::DateTime {
+                    precision: parse_frac_prec(args.as_deref()),
+                    with_tz: false,
+                },
+                vec![(
+                    WarningKind::LossyType,
+                    WarningDetail::MysqlTimestampSessionTz,
+                )],
+            );
+        }
         "year" => NeutralType::SmallInt { unsigned: true },
         "binary" => NeutralType::Binary {
             max_len: parse_len(args.as_deref()).or(Some(1)),
@@ -331,7 +783,10 @@ fn parse_mysql(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
                     },
                     vec![(
                         WarningKind::LossyType,
-                        format!("MySQL {raw} mapped to binary({bytes})"),
+                        WarningDetail::MysqlBitToBinary {
+                            source_type: raw.to_string(),
+                            bytes,
+                        },
                     )],
                 );
             }
@@ -345,41 +800,39 @@ fn parse_mysql(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
                 },
                 vec![(
                     WarningKind::LossyType,
-                    format!(
-                        "MySQL {} constraint is not preserved; mapped to text",
-                        clean_base.to_ascii_uppercase()
-                    ),
+                    WarningDetail::MysqlEnumOrSetToText {
+                        kind: clean_base.to_ascii_uppercase(),
+                    },
                 )],
             );
         }
         _ => {
             return unknown(
                 raw,
-                &format!("unrecognised MySQL type '{raw}'; mapped to text"),
+                WarningDetail::UnrecognisedType {
+                    engine: DbKind::Mysql,
+                    source_type: raw.to_string(),
+                },
             );
         }
     };
     (ty, Vec::new())
 }
 
-fn parse_postgres(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
+fn parse_postgres(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
     let shortened = shorten_pg_type(raw);
     let lower = shortened.to_ascii_lowercase();
     if lower.ends_with("[]") {
         return unknown(
             raw,
-            &format!("PostgreSQL array type '{raw}' has no portable target type; mapped to text"),
+            WarningDetail::PostgresArrayToText {
+                source_type: raw.to_string(),
+            },
         );
     }
     let (base, args, rest) = split_type(&shortened);
-    let full_base = if rest.is_empty() {
-        base.as_str()
-    } else {
-        // e.g. timestamp(6) with time zone -> handled below
-        base.as_str()
-    };
 
-    let ty = match full_base {
+    let ty = match base.as_str() {
         "bool" | "boolean" => NeutralType::Bool,
         "smallint" | "int2" | "smallserial" | "serial2" => {
             NeutralType::SmallInt { unsigned: false }
@@ -442,22 +895,24 @@ fn parse_postgres(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
                 },
                 vec![(
                     WarningKind::LossyType,
-                    "PostgreSQL money formatting is locale-dependent; mapped to decimal(19,2)"
-                        .to_string(),
+                    WarningDetail::PostgresMoneyToDecimal,
                 )],
             );
         }
         _ => {
             return unknown(
                 raw,
-                &format!("unrecognised PostgreSQL type '{raw}'; mapped to text"),
+                WarningDetail::UnrecognisedType {
+                    engine: DbKind::Postgres,
+                    source_type: raw.to_string(),
+                },
             );
         }
     };
     (ty, Vec::new())
 }
 
-fn parse_sqlite(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
+fn parse_sqlite(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
     let (base, args, rest) = split_type(raw);
     let unsigned = base.contains("unsigned") || rest.contains("unsigned");
     let clean = collapse_ws(&base.replace("unsigned", ""));
@@ -511,23 +966,22 @@ fn parse_sqlite(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
         _ => {
             return unknown(
                 raw,
-                &format!("unrecognised SQLite type '{raw}'; mapped to text"),
+                WarningDetail::UnrecognisedType {
+                    engine: DbKind::Sqlite,
+                    source_type: raw.to_string(),
+                },
             );
         }
     };
     (ty, Vec::new())
 }
 
-fn parse_oracle(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
+fn parse_oracle(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
     let (base, args, rest) = split_type(raw);
     let ty = match base.as_str() {
         "number" => {
             let (p, s) = parse_prec_scale(args.as_deref());
             match (p, s) {
-                (Some(1), Some(0)) => NeutralType::Decimal {
-                    precision: Some(1),
-                    scale: Some(0),
-                },
                 (Some(p), s) => NeutralType::Decimal {
                     precision: Some(p),
                     scale: s.or(Some(0)),
@@ -564,7 +1018,7 @@ fn parse_oracle(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
             max_len: None,
             fixed: false,
         },
-        // Oracle DATE always carries year..second!
+        // Oracle DATE always carries year..second.
         "date" => NeutralType::DateTime {
             precision: Some(0),
             with_tz: false,
@@ -590,18 +1044,21 @@ fn parse_oracle(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
         _ => {
             return unknown(
                 raw,
-                &format!("unrecognised Oracle type '{raw}'; mapped to text"),
+                WarningDetail::UnrecognisedType {
+                    engine: DbKind::Oracle,
+                    source_type: raw.to_string(),
+                },
             );
         }
     };
     (ty, Vec::new())
 }
 
-fn parse_sqlserver(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
+fn parse_sqlserver(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
     let (base, args, _) = split_type(raw);
     let ty = match base.as_str() {
         "bit" => NeutralType::Bool,
-        // SQL Server TINYINT is unsigned 0..255!
+        // SQL Server TINYINT is unsigned 0..255.
         "tinyint" => NeutralType::TinyInt { unsigned: true },
         "smallint" => NeutralType::SmallInt { unsigned: false },
         "int" => NeutralType::Int { unsigned: false },
@@ -667,7 +1124,10 @@ fn parse_sqlserver(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
         _ => {
             return unknown(
                 raw,
-                &format!("unrecognised SQL Server type '{raw}'; mapped to text"),
+                WarningDetail::UnrecognisedType {
+                    engine: DbKind::SqlServer,
+                    source_type: raw.to_string(),
+                },
             );
         }
     };
@@ -675,8 +1135,8 @@ fn parse_sqlserver(raw: &str) -> (NeutralType, Vec<(WarningKind, String)>) {
 }
 
 /// Emits the target-engine SQL DDL type string for a [`NeutralType`], plus any
-/// warnings when the target cannot represent the type losslessly.
-pub fn emit_type(engine: DbKind, ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
+/// structured warnings when the target cannot represent the type losslessly.
+pub fn emit_type(engine: DbKind, ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
     match engine {
         DbKind::Mysql => emit_mysql(ty),
         DbKind::Postgres => emit_postgres(ty),
@@ -687,13 +1147,13 @@ pub fn emit_type(engine: DbKind, ty: &NeutralType) -> (String, Vec<(WarningKind,
             "TEXT".to_string(),
             vec![(
                 WarningKind::UnknownTypeFallback,
-                "Redis is not a SQL target; mapped to TEXT".to_string(),
+                WarningDetail::RedisNotSqlTarget,
             )],
         ),
     }
 }
 
-fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
+fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
     let mut w = Vec::new();
     let sql = match ty {
         NeutralType::Bool => "TINYINT(1)".to_string(),
@@ -712,7 +1172,13 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                 if cp != *p || cs != *s {
                     w.push((
                         WarningKind::LossyType,
-                        format!("decimal({p},{s}) clamped to MySQL DECIMAL({cp},{cs})"),
+                        WarningDetail::DecimalClamped {
+                            engine: DbKind::Mysql,
+                            from_precision: *p,
+                            from_scale: *s,
+                            to_precision: cp,
+                            to_scale: cs,
+                        },
                     ));
                 }
                 format!("DECIMAL({cp},{cs})")
@@ -722,7 +1188,13 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                 if cp != *p {
                     w.push((
                         WarningKind::LossyType,
-                        format!("decimal({p}) clamped to MySQL DECIMAL({cp},0)"),
+                        WarningDetail::DecimalClamped {
+                            engine: DbKind::Mysql,
+                            from_precision: *p,
+                            from_scale: 0,
+                            to_precision: cp,
+                            to_scale: 0,
+                        },
                     ));
                 }
                 format!("DECIMAL({cp},0)")
@@ -730,8 +1202,10 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             (None, _) => {
                 w.push((
                     WarningKind::LossyType,
-                    "unconstrained decimal mapped to MySQL DECIMAL(65,30); values exceeding precision or scale will fail or round"
-                        .to_string(),
+                    WarningDetail::UnconstrainedDecimal {
+                        engine: DbKind::Mysql,
+                        target_type: "DECIMAL(65,30)".to_string(),
+                    },
                 ));
                 "DECIMAL(65,30)".to_string()
             }
@@ -750,8 +1224,9 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             if *with_tz {
                 w.push((
                     WarningKind::LossyType,
-                    "MySQL TIME does not store time zone offsets; offset will be dropped"
-                        .to_string(),
+                    WarningDetail::TimeTzOffsetDropped {
+                        engine: DbKind::Mysql,
+                    },
                 ));
             }
             match precision {
@@ -760,7 +1235,11 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                     if cp != *p {
                         w.push((
                             WarningKind::LossyType,
-                            format!("time({p}) precision clamped to MySQL TIME({cp})"),
+                            WarningDetail::TimePrecisionClamped {
+                                engine: DbKind::Mysql,
+                                from: *p,
+                                to: cp,
+                            },
                         ));
                     }
                     format!("TIME({cp})")
@@ -772,8 +1251,9 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             if *with_tz {
                 w.push((
                     WarningKind::LossyType,
-                    "MySQL DATETIME does not store time zone offsets; wall-clock time is kept without its offset"
-                        .to_string(),
+                    WarningDetail::DateTimeTzConvertedToUtc {
+                        engine: DbKind::Mysql,
+                    },
                 ));
             }
             match precision {
@@ -782,7 +1262,11 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                     if cp != *p {
                         w.push((
                             WarningKind::LossyType,
-                            format!("datetime({p}) precision clamped to MySQL DATETIME({cp})"),
+                            WarningDetail::DateTimePrecisionClamped {
+                                engine: DbKind::Mysql,
+                                from: *p,
+                                to: cp,
+                            },
                         ));
                     }
                     format!("DATETIME({cp})")
@@ -800,7 +1284,10 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
         NeutralType::Uuid => {
             w.push((
                 WarningKind::LossyType,
-                "MySQL has no native UUID type; mapped to CHAR(36)".to_string(),
+                WarningDetail::UuidAsText {
+                    engine: DbKind::Mysql,
+                    target_type: "CHAR(36)".to_string(),
+                },
             ));
             "CHAR(36)".to_string()
         }
@@ -809,7 +1296,7 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
     (sql, w)
 }
 
-fn emit_postgres(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
+fn emit_postgres(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
     let mut w = Vec::new();
     let sql = match ty {
         NeutralType::Bool => "boolean".to_string(),
@@ -849,7 +1336,11 @@ fn emit_postgres(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             {
                 w.push((
                     WarningKind::LossyType,
-                    format!("timestamp({p}) precision clamped to PostgreSQL maximum 6"),
+                    WarningDetail::DateTimePrecisionClamped {
+                        engine: DbKind::Postgres,
+                        from: *p,
+                        to: 6,
+                    },
                 ));
             }
             let p = precision
@@ -870,7 +1361,7 @@ fn emit_postgres(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
     (sql, w)
 }
 
-fn emit_sqlite(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
+fn emit_sqlite(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
     let mut w = Vec::new();
     let sql = match ty {
         NeutralType::Bool => "INTEGER".to_string(),
@@ -881,17 +1372,12 @@ fn emit_sqlite(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
         NeutralType::BigInt { unsigned: true } => {
             w.push((
                 WarningKind::LossyType,
-                "SQLite INTEGER is signed 64-bit; BIGINT UNSIGNED is stored as TEXT to avoid overflow or float conversion"
-                    .to_string(),
+                WarningDetail::SqliteBigIntUnsignedAsText,
             ));
             "TEXT".to_string()
         }
         NeutralType::Decimal { .. } => {
-            w.push((
-                WarningKind::LossyType,
-                "SQLite has no exact decimal type; stored as TEXT to preserve full precision"
-                    .to_string(),
-            ));
+            w.push((WarningKind::LossyType, WarningDetail::SqliteDecimalAsText));
             "TEXT".to_string()
         }
         NeutralType::Float32 | NeutralType::Float64 => "REAL".to_string(),
@@ -901,17 +1387,11 @@ fn emit_sqlite(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
         }
         NeutralType::Binary { .. } => "BLOB".to_string(),
         NeutralType::Json => {
-            w.push((
-                WarningKind::LossyType,
-                "SQLite stores JSON as TEXT".to_string(),
-            ));
+            w.push((WarningKind::LossyType, WarningDetail::SqliteJsonAsText));
             "TEXT".to_string()
         }
         NeutralType::Uuid => {
-            w.push((
-                WarningKind::LossyType,
-                "SQLite stores UUID as TEXT".to_string(),
-            ));
+            w.push((WarningKind::LossyType, WarningDetail::SqliteUuidAsText));
             "TEXT".to_string()
         }
         NeutralType::Unknown { .. } => "TEXT".to_string(),
@@ -919,7 +1399,7 @@ fn emit_sqlite(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
     (sql, w)
 }
 
-fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
+fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
     let mut w = Vec::new();
     let sql = match ty {
         NeutralType::Bool => "NUMBER(1)".to_string(),
@@ -935,7 +1415,13 @@ fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                 if cp != *p || cs != *s {
                     w.push((
                         WarningKind::LossyType,
-                        format!("decimal({p},{s}) clamped to Oracle NUMBER({cp},{cs})"),
+                        WarningDetail::DecimalClamped {
+                            engine: DbKind::Oracle,
+                            from_precision: *p,
+                            from_scale: *s,
+                            to_precision: cp,
+                            to_scale: cs,
+                        },
                     ));
                 }
                 format!("NUMBER({cp},{cs})")
@@ -945,7 +1431,13 @@ fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                 if cp != *p {
                     w.push((
                         WarningKind::LossyType,
-                        format!("decimal({p}) clamped to Oracle NUMBER({cp})"),
+                        WarningDetail::DecimalClamped {
+                            engine: DbKind::Oracle,
+                            from_precision: *p,
+                            from_scale: 0,
+                            to_precision: cp,
+                            to_scale: 0,
+                        },
                     ));
                 }
                 format!("NUMBER({cp})")
@@ -963,14 +1455,14 @@ fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
         NeutralType::Date => {
             w.push((
                 WarningKind::LossyType,
-                "Oracle DATE always includes a time component (set to 00:00:00)".to_string(),
+                WarningDetail::OracleDateIncludesTime,
             ));
             "DATE".to_string()
         }
         NeutralType::Time { .. } => {
             w.push((
                 WarningKind::LossyType,
-                "Oracle has no standalone TIME type; mapped to VARCHAR2(32)".to_string(),
+                WarningDetail::OracleNoStandaloneTime,
             ));
             "VARCHAR2(32)".to_string()
         }
@@ -989,16 +1481,16 @@ fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             _ => "BLOB".to_string(),
         },
         NeutralType::Json => {
-            w.push((
-                WarningKind::LossyType,
-                "JSON mapped to Oracle CLOB for broad version compatibility".to_string(),
-            ));
+            w.push((WarningKind::LossyType, WarningDetail::OracleJsonAsClob));
             "CLOB".to_string()
         }
         NeutralType::Uuid => {
             w.push((
                 WarningKind::LossyType,
-                "Oracle has no native UUID type; mapped to VARCHAR2(36)".to_string(),
+                WarningDetail::UuidAsText {
+                    engine: DbKind::Oracle,
+                    target_type: "VARCHAR2(36)".to_string(),
+                },
             ));
             "VARCHAR2(36)".to_string()
         }
@@ -1007,7 +1499,7 @@ fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
     (sql, w)
 }
 
-fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
+fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
     let mut w = Vec::new();
     let sql = match ty {
         NeutralType::Bool => "BIT".to_string(),
@@ -1026,7 +1518,13 @@ fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                 if cp != *p || cs != *s {
                     w.push((
                         WarningKind::LossyType,
-                        format!("decimal({p},{s}) clamped to SQL Server DECIMAL({cp},{cs})"),
+                        WarningDetail::DecimalClamped {
+                            engine: DbKind::SqlServer,
+                            from_precision: *p,
+                            from_scale: *s,
+                            to_precision: cp,
+                            to_scale: cs,
+                        },
                     ));
                 }
                 format!("DECIMAL({cp},{cs})")
@@ -1036,7 +1534,13 @@ fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                 if cp != *p {
                     w.push((
                         WarningKind::LossyType,
-                        format!("decimal({p}) clamped to SQL Server DECIMAL({cp},0)"),
+                        WarningDetail::DecimalClamped {
+                            engine: DbKind::SqlServer,
+                            from_precision: *p,
+                            from_scale: 0,
+                            to_precision: cp,
+                            to_scale: 0,
+                        },
                     ));
                 }
                 format!("DECIMAL({cp},0)")
@@ -1044,8 +1548,10 @@ fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             (None, _) => {
                 w.push((
                     WarningKind::LossyType,
-                    "unconstrained decimal mapped to SQL Server DECIMAL(38,10); values exceeding precision or scale will fail or round"
-                        .to_string(),
+                    WarningDetail::UnconstrainedDecimal {
+                        engine: DbKind::SqlServer,
+                        target_type: "DECIMAL(38,10)".to_string(),
+                    },
                 ));
                 "DECIMAL(38,10)".to_string()
             }
@@ -1062,8 +1568,9 @@ fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             if *with_tz {
                 w.push((
                     WarningKind::LossyType,
-                    "SQL Server TIME does not store time zone offsets; offset will be dropped"
-                        .to_string(),
+                    WarningDetail::TimeTzOffsetDropped {
+                        engine: DbKind::SqlServer,
+                    },
                 ));
             }
             match precision {
@@ -1072,7 +1579,11 @@ fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
                     if cp != *p {
                         w.push((
                             WarningKind::LossyType,
-                            format!("time({p}) precision clamped to SQL Server TIME({cp})"),
+                            WarningDetail::TimePrecisionClamped {
+                                engine: DbKind::SqlServer,
+                                from: *p,
+                                to: cp,
+                            },
                         ));
                     }
                     format!("TIME({cp})")
@@ -1086,7 +1597,11 @@ fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
             {
                 w.push((
                     WarningKind::LossyType,
-                    format!("datetime({p}) precision clamped to SQL Server maximum 7"),
+                    WarningDetail::DateTimePrecisionClamped {
+                        engine: DbKind::SqlServer,
+                        from: *p,
+                        to: 7,
+                    },
                 ));
             }
             let p = precision
@@ -1106,7 +1621,7 @@ fn emit_sqlserver(ty: &NeutralType) -> (String, Vec<(WarningKind, String)>) {
         NeutralType::Json => {
             w.push((
                 WarningKind::LossyType,
-                "SQL Server stores JSON as NVARCHAR(MAX)".to_string(),
+                WarningDetail::SqlServerJsonAsNvarcharMax,
             ));
             "NVARCHAR(MAX)".to_string()
         }

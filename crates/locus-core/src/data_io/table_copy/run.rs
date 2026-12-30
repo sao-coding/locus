@@ -2,9 +2,10 @@
 //!
 //! Reads from the source [`Driver`] via a bounded `QueryHandle` channel
 //! (reusing [`crate::data_io::export_stream::Cancel`]), converts each batch to
-//! bound [`Param`] values (including `Param::Bytes` for binary columns), and
-//! writes to the target on one pinned session using savepoints and the
-//! [`OnError`] / [`TxScope`] policies from [`crate::data_io::import`].
+//! bound [`Param`] values (including `Param::Bytes` for binary columns and
+//! exact UTC conversion for `with_tz` timestamps written to offset-free
+//! targets), and writes to the target on one pinned session using savepoints
+//! and the [`OnError`] / [`TxScope`] policies from [`crate::data_io::import`].
 //!
 //! Never executes `DROP TABLE` or `TRUNCATE TABLE` on the target.
 
@@ -19,6 +20,7 @@ use crate::data_io::import::{OnError, RowError, TxScope};
 use crate::query::apply::exec;
 use crate::query::txn;
 use db_core::{DbError, Driver, Outcome, Param, QueryEvent, QueryOptions};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -42,6 +44,19 @@ fn err_msg(e: &DbError) -> String {
     match e.code {
         Some(c) => format!("[{c}] {}", e.message),
         None => e.message.clone(),
+    }
+}
+
+fn same_local_file(a: Option<&Path>, b: Option<&Path>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return false;
+    };
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
     }
 }
 
@@ -134,7 +149,12 @@ pub async fn copy_table(
     .await;
 
     if let Err(e) = res {
-        rep.fatal = Some(e);
+        if rep.cancelled || cancel.is_cancelled() {
+            rep.cancelled = true;
+            rep.fatal = None;
+        } else {
+            rep.fatal = Some(e);
+        }
     }
     rep.rows_skipped = error_count.saturating_sub(
         if rep.fatal.is_some() && options.on_error == OnError::Stop {
@@ -217,6 +237,21 @@ async fn copy_inner(
     if plan.columns.is_empty() {
         return Err("no column is mapped".into());
     }
+    // Streaming a read while committing writes on the same SQLite file triggers
+    // SQLITE_BUSY ("database is locked") in rollback-journal mode. Fail before
+    // creating any target object.
+    if plan.source_engine == DbKind::Sqlite
+        && plan.target_engine == DbKind::Sqlite
+        && same_local_file(
+            source_driver.local_file_path(),
+            target_driver.local_file_path(),
+        )
+    {
+        return Err(
+            "source and target point to the same SQLite file; streaming a read while writing would lock the database"
+                .into(),
+        );
+    }
     if cancel.is_cancelled() {
         rep.cancelled = true;
         return Ok(());
@@ -232,7 +267,7 @@ async fn copy_inner(
     let cols: Vec<(String, super::types::NeutralType)> = plan
         .columns
         .iter()
-        .map(|c| (c.target_name.clone(), c.neutral_type.clone()))
+        .map(|c| (c.target_name.clone(), c.target_neutral.clone()))
         .collect();
     let cx = WriteCtx {
         session: &*session,
@@ -289,7 +324,6 @@ async fn copy_inner(
             QueryEvent::Started { .. } | QueryEvent::Notice { .. } => {}
             QueryEvent::Columns(meta) => {
                 if saw_columns {
-                    // Only the first result set is copied.
                     handle.cancel();
                     continue;
                 }
@@ -330,15 +364,33 @@ async fn copy_inner(
                     }
                     rep.rows_read += 1;
                     let row_num = rep.rows_read;
-                    let params: Vec<Param> = (0..ncols)
-                        .map(|c| {
-                            cell_to_param(
-                                plan.target_engine,
-                                &plan.columns[c].neutral_type,
-                                batch.cell(r, c),
-                            )
-                        })
-                        .collect();
+                    let mut params = Vec::with_capacity(ncols);
+                    let mut conv_err = None;
+                    for c in 0..ncols {
+                        let cp = &plan.columns[c];
+                        match cell_to_param(
+                            plan.target_engine,
+                            &cp.source_neutral,
+                            &cp.target_neutral,
+                            batch.cell(r, c),
+                        ) {
+                            Ok(p) => params.push(p),
+                            Err(msg) => {
+                                conv_err = Some(format!("column '{}': {msg}", cp.source_name));
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(msg) = conv_err {
+                        record_error(&mut rep.errors, error_count, row_num, msg.clone());
+                        if options.on_error == OnError::Stop {
+                            fatal = Some(format!("row {row_num}: {msg}"));
+                            handle.cancel();
+                            pending.clear();
+                            break 'stream;
+                        }
+                        continue;
+                    }
                     pending.push(RowData { row_num, params });
                     if pending.len() >= batch_size {
                         if let Err(e) = flush_batch(
@@ -353,7 +405,11 @@ async fn copy_inner(
                         )
                         .await
                         {
-                            fatal = Some(e);
+                            if cancel.is_cancelled() {
+                                rep.cancelled = true;
+                            } else {
+                                fatal = Some(e);
+                            }
                             handle.cancel();
                             pending.clear();
                             break 'stream;
@@ -380,8 +436,14 @@ async fn copy_inner(
     }
 
     cancel.detach();
-    // Explicitly drop handle before finishing if cancelled early so server stops immediately.
     drop(handle);
+
+    // If the user cancelled, report cancelled even if the driver surfaced Failed
+    // (e.g. SQLITE_INTERRUPT, ORA-01013, PostgreSQL 57014).
+    if cancel.is_cancelled() {
+        rep.cancelled = true;
+        fatal = None;
+    }
 
     if !rep.cancelled && fatal.is_none() {
         match stream_outcome {
@@ -399,7 +461,11 @@ async fn copy_inner(
                     )
                     .await
                 {
-                    fatal = Some(e);
+                    if cancel.is_cancelled() {
+                        rep.cancelled = true;
+                    } else {
+                        fatal = Some(e);
+                    }
                 }
             }
             Some(Outcome::Cancelled) => {

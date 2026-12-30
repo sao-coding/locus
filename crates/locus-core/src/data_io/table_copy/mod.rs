@@ -2,12 +2,13 @@
 //!
 //! Architecture:
 //! 1. **Pure planning** ([`plan_table_copy`], [`plan_tables`]) turns source
-//!    [`TableStructure`] metadata into a [`TableCopyPlan`]: the `CREATE TABLE`
-//!    SQL (when creating a new table), the `SELECT` SQL, column mappings
-//!    through [`NeutralType`], warnings for lossy / unsupported / Oracle
-//!    empty-string types, and an explicit list of schema features not copied in
-//!    this version (defaults, non-PK indexes, foreign keys, identity/serial).
-//!    Planning performs no I/O and writes nothing.
+//!    (and for [`CopyMode::Append`], target) [`TableStructure`] metadata into a
+//!    [`TableCopyPlan`]: the `CREATE TABLE` SQL (when creating a new table),
+//!    the `SELECT` SQL, column mappings through [`NeutralType`], structured
+//!    warnings ([`WarningDetail`]), and structured [`NotCopiedItem`] entries
+//!    for schema features not copied in this version (defaults, non-PK indexes,
+//!    foreign keys, identity/auto-increment). Planning performs no I/O and
+//!    writes nothing.
 //! 2. **Production gate**: [`copy_table`] and [`copy_tables`] require a
 //!    [`GatedTarget`], which the caller creates via
 //!    [`GatedTarget::after_production_gate`] **only after** checking the target
@@ -31,12 +32,20 @@ mod tests;
 pub use crate::data_io::export_stream::Cancel;
 pub use crate::data_io::import::{OnError, RowError, TxScope};
 pub use run::{copy_table, copy_tables, new_cancel};
-pub use types::{MappedType, NeutralType, WarningKind, emit_type, map_type, parse_type};
+pub use types::{
+    MappedType, NarrowingReason, NeutralType, WarningDetail, WarningKind, emit_type, map_type,
+    parse_type,
+};
 
 use crate::connection::store::DbKind;
 use db_core::structure::TableStructure;
 use db_core::{DbError, Driver};
+use std::collections::HashSet;
+use std::fmt;
 use std::time::Duration;
+
+/// Row cap requested from [`db_core::Catalog::structure`] by [`inspect_and_plan`].
+pub const STRUCTURE_CAP: u32 = 10_000;
 
 /// Identifies a table on a connection.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -102,26 +111,71 @@ impl Default for CopyOptions {
 pub struct ColumnPlan {
     pub source_name: String,
     pub source_type: String,
+    pub source_neutral: NeutralType,
     pub target_name: String,
-    pub neutral_type: NeutralType,
+    pub target_neutral: NeutralType,
     pub target_type: String,
     pub nullable: bool,
     pub primary_key: bool,
 }
 
-/// A warning emitted during pure planning.
+/// A structured warning emitted during pure planning.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopyWarning {
     pub kind: WarningKind,
-    /// Affected column name, if column-specific.
+    /// Affected column name (source column for mapping warnings, target column
+    /// for unmapped target warnings), if column-specific.
     pub column: Option<String>,
-    pub message: String,
+    pub detail: WarningDetail,
+}
+
+impl fmt::Display for CopyWarning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.column {
+            Some(col) => write!(f, "{col}: {}", self.detail),
+            None => write!(f, "{}", self.detail),
+        }
+    }
+}
+
+/// Schema feature intentionally not copied in this version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotCopiedKind {
+    Defaults,
+    NonPrimaryIndexes,
+    ForeignKeys,
+    Identity,
+}
+
+/// Structured entry for a schema feature not copied by the plan.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotCopiedItem {
+    pub kind: NotCopiedKind,
+    /// Count present on the source table (0 when none exist, still included so
+    /// the UI always explains what the copy does not reproduce).
+    pub count: usize,
+}
+
+impl fmt::Display for NotCopiedItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let label = match self.kind {
+            NotCopiedKind::Defaults => "column defaults",
+            NotCopiedKind::NonPrimaryIndexes => "non-primary indexes",
+            NotCopiedKind::ForeignKeys => "foreign keys",
+            NotCopiedKind::Identity => "identity / auto-increment",
+        };
+        if self.count > 0 {
+            write!(f, "{label} ({}) are not copied in this version", self.count)
+        } else {
+            write!(f, "{label} are not copied in this version")
+        }
+    }
 }
 
 /// Output of the pure planning step.
 ///
 /// **Caller responsibility:** show this plan (SQL, column mapping, warnings,
-/// and `not_copied` notes) to the user and pass `target` through the
+/// and `not_copied` items) to the user and pass `target` through the
 /// Production gate before calling [`copy_table`] or [`copy_tables`].
 #[must_use = "review the copy plan and gate writes on target before executing"]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,9 +191,7 @@ pub struct TableCopyPlan {
     pub columns: Vec<ColumnPlan>,
     pub primary_key: Vec<String>,
     pub warnings: Vec<CopyWarning>,
-    /// Features intentionally not copied in this version (defaults, non-PK
-    /// indexes, foreign keys, identity/auto-increment).
-    pub not_copied: Vec<String>,
+    pub not_copied: Vec<NotCopiedItem>,
 }
 
 /// Proof token required by [`copy_table`] / [`copy_tables`].
@@ -229,16 +281,71 @@ impl MultiTableReport {
     }
 }
 
+/// Checks whether `name` is an ordinary unquoted identifier in `source_engine`
+/// (as opposed to one that requires quoting, such as mixed-case or containing
+/// spaces/punctuation).
+fn is_ordinary_source_ident(engine: DbKind, name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    match engine {
+        DbKind::Oracle => {
+            first.is_ascii_uppercase()
+                && chars.all(|c| {
+                    c.is_ascii_uppercase() || c.is_ascii_digit() || matches!(c, '_' | '$' | '#')
+                })
+        }
+        DbKind::Postgres => {
+            (first.is_ascii_lowercase() || first == '_')
+                && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        }
+        DbKind::Mysql | DbKind::Sqlite | DbKind::SqlServer | DbKind::Redis => {
+            (first.is_ascii_alphabetic() || first == '_')
+                && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        }
+    }
+}
+
+/// Folds an ordinary unquoted identifier to the target engine's natural case
+/// in `CreateNew` mode (Oracle → upper-case, PostgreSQL from Oracle →
+/// lower-case). Names that need quoting are kept as-is.
+pub fn fold_ident_for_target(source_engine: DbKind, target_engine: DbKind, name: &str) -> String {
+    if !is_ordinary_source_ident(source_engine, name) {
+        return name.to_string();
+    }
+    if target_engine == DbKind::Oracle && source_engine != DbKind::Oracle {
+        name.to_ascii_uppercase()
+    } else if target_engine == DbKind::Postgres && source_engine == DbKind::Oracle {
+        name.to_ascii_lowercase()
+    } else {
+        name.to_string()
+    }
+}
+
+fn is_generated_extra(extra: Option<&str>) -> bool {
+    let Some(e) = extra else { return false };
+    let l = e.to_ascii_lowercase();
+    l.contains("generated") || l.contains("virtual") || l.contains("stored")
+}
+
 /// Pure planning function for a single table copy. Performs no I/O and writes
 /// nothing to either connection.
 ///
-/// Maps every selected column through [`NeutralType`], preserves `NOT NULL` and
-/// `PRIMARY KEY` (in index key order when available), collects warnings for
-/// lossy/unknown/Oracle-empty-string types, and explicitly lists schema
-/// features that are not copied in this version.
+/// * In [`CopyMode::CreateNew`], `target_structure` is ignored; ordinary
+///   identifiers are folded to the target's natural case (erroring on
+///   collisions), `NOT NULL` and `PRIMARY KEY` are preserved, and `not_copied`
+///   lists schema features not copied in this version.
+/// * In [`CopyMode::Append`], `target_structure` is **required**; source
+///   columns are matched against the target (exact first, then
+///   case-insensitively, erroring on ambiguity or missing target column),
+///   conversions and placeholders use the target's real column types, and
+///   warnings cover narrowing, unmapped `NOT NULL` target columns without
+///   defaults, and mapped identity/generated target columns.
 pub fn plan_table_copy(
     spec: &TableCopySpec,
-    structure: &TableStructure,
+    source_structure: &TableStructure,
+    target_structure: Option<&TableStructure>,
 ) -> Result<TableCopyPlan, String> {
     if spec.source.table.trim().is_empty() {
         return Err("source table name is empty".into());
@@ -246,7 +353,7 @@ pub fn plan_table_copy(
     if spec.target.table.trim().is_empty() {
         return Err("target table name is empty".into());
     }
-    if structure.columns.is_empty() {
+    if source_structure.columns.is_empty() {
         return Err(format!(
             "source table '{}' has no columns",
             spec.source.table
@@ -255,19 +362,19 @@ pub fn plan_table_copy(
 
     // Select source columns in requested order (or full table order).
     let selected_cols: Vec<_> = match &spec.columns {
-        None => structure.columns.iter().collect(),
+        None => source_structure.columns.iter().collect(),
         Some(wanted) => {
             if wanted.is_empty() {
                 return Err("selected column list is empty".into());
             }
             let mut out = Vec::with_capacity(wanted.len());
             for name in wanted {
-                let Some(col) = structure
+                let Some(col) = source_structure
                     .columns
                     .iter()
                     .find(|c| c.name == *name)
                     .or_else(|| {
-                        structure
+                        source_structure
                             .columns
                             .iter()
                             .find(|c| c.name.eq_ignore_ascii_case(name))
@@ -287,116 +394,247 @@ pub fn plan_table_copy(
     let mut columns = Vec::with_capacity(selected_cols.len());
     let mut create_cols = Vec::with_capacity(selected_cols.len());
     let mut warnings = Vec::new();
-
-    for col in &selected_cols {
-        let mapped = map_type(spec.source_engine, spec.target_engine, &col.type_name);
-        for (kind, message) in mapped.warnings {
-            warnings.push(CopyWarning {
-                kind,
-                column: Some(col.name.clone()),
-                message,
-            });
-        }
-        columns.push(ColumnPlan {
-            source_name: col.name.clone(),
-            source_type: col.type_name.clone(),
-            target_name: col.name.clone(),
-            neutral_type: mapped.neutral,
-            target_type: mapped.target_sql.clone(),
-            nullable: col.nullable,
-            primary_key: col.primary_key,
-        });
-        create_cols.push(sqlgen::CreateColumn {
-            name: col.name.clone(),
-            sql_type: mapped.target_sql,
-            nullable: col.nullable,
-        });
-    }
-
-    // Determine primary key order from the primary index if present, otherwise column order.
-    let source_pk: Vec<String> = structure
-        .indexes
-        .iter()
-        .find(|i| i.primary && !i.columns.is_empty())
-        .map(|i| i.columns.clone())
-        .unwrap_or_else(|| {
-            structure
-                .columns
-                .iter()
-                .filter(|c| c.primary_key)
-                .map(|c| c.name.clone())
-                .collect()
-        });
-
+    let mut target_ref = spec.target.clone();
     let mut primary_key = Vec::new();
-    if spec.mode == CopyMode::CreateNew && !source_pk.is_empty() {
-        let all_present = source_pk
-            .iter()
-            .all(|pk| columns.iter().any(|c| c.source_name == *pk));
-        if !all_present {
-            warnings.push(CopyWarning {
-                kind: WarningKind::PrimaryKeyIssue,
-                column: None,
-                message: "primary key omitted because the selected column subset does not include all key columns".to_string(),
-            });
-        } else {
-            let mut has_lob_pk = false;
-            for pk_name in &source_pk {
-                if let Some(col) = columns.iter().find(|c| c.source_name == *pk_name)
-                    && types::is_unbounded_lob_for_pk(spec.target_engine, &col.target_type)
-                {
-                    has_lob_pk = true;
+
+    match spec.mode {
+        CopyMode::CreateNew => {
+            target_ref.table =
+                fold_ident_for_target(spec.source_engine, spec.target_engine, &spec.target.table);
+            let mut seen_names = HashSet::new();
+            for col in &selected_cols {
+                let target_name =
+                    fold_ident_for_target(spec.source_engine, spec.target_engine, &col.name);
+                if !seen_names.insert(target_name.clone()) {
+                    return Err(format!(
+                        "column name collision after case folding: '{target_name}'"
+                    ));
+                }
+                let mapped = map_type(spec.source_engine, spec.target_engine, &col.type_name);
+                for (kind, detail) in mapped.warnings {
                     warnings.push(CopyWarning {
-                        kind: WarningKind::PrimaryKeyIssue,
-                        column: Some(pk_name.clone()),
-                        message: format!(
-                            "column '{pk_name}' maps to '{}', which cannot be used directly in a primary key on {:?}",
-                            col.target_type, spec.target_engine
-                        ),
+                        kind,
+                        column: Some(col.name.clone()),
+                        detail,
+                    });
+                }
+                columns.push(ColumnPlan {
+                    source_name: col.name.clone(),
+                    source_type: col.type_name.clone(),
+                    source_neutral: mapped.neutral.clone(),
+                    target_name: target_name.clone(),
+                    target_neutral: mapped.neutral,
+                    target_type: mapped.target_sql.clone(),
+                    nullable: col.nullable,
+                    primary_key: col.primary_key,
+                });
+                create_cols.push(sqlgen::CreateColumn {
+                    name: target_name,
+                    sql_type: mapped.target_sql,
+                    nullable: col.nullable,
+                });
+            }
+
+            let source_pk: Vec<String> = source_structure
+                .indexes
+                .iter()
+                .find(|i| i.primary && !i.columns.is_empty())
+                .map(|i| i.columns.clone())
+                .unwrap_or_else(|| {
+                    source_structure
+                        .columns
+                        .iter()
+                        .filter(|c| c.primary_key)
+                        .map(|c| c.name.clone())
+                        .collect()
+                });
+
+            if !source_pk.is_empty() {
+                let mapped_pk: Option<Vec<&ColumnPlan>> = source_pk
+                    .iter()
+                    .map(|pk| columns.iter().find(|c| c.source_name == *pk))
+                    .collect();
+                match mapped_pk {
+                    None => {
+                        warnings.push(CopyWarning {
+                            kind: WarningKind::PrimaryKeyIssue,
+                            column: None,
+                            detail: WarningDetail::PrimaryKeyOmittedSubset,
+                        });
+                    }
+                    Some(pk_cols) => {
+                        let mut has_lob_pk = false;
+                        for col in &pk_cols {
+                            if types::is_unbounded_lob_for_pk(spec.target_engine, &col.target_type)
+                            {
+                                has_lob_pk = true;
+                                warnings.push(CopyWarning {
+                                    kind: WarningKind::PrimaryKeyIssue,
+                                    column: Some(col.target_name.clone()),
+                                    detail: WarningDetail::PrimaryKeyLobUnsupported {
+                                        engine: spec.target_engine,
+                                        target_type: col.target_type.clone(),
+                                    },
+                                });
+                            }
+                        }
+                        if !has_lob_pk {
+                            primary_key =
+                                pk_cols.into_iter().map(|c| c.target_name.clone()).collect();
+                        }
+                    }
+                }
+            }
+        }
+        CopyMode::Append => {
+            let tgt = target_structure.ok_or_else(|| {
+                "append mode requires target table structure metadata".to_string()
+            })?;
+            if tgt.columns.is_empty() {
+                return Err(format!(
+                    "target table '{}' has no columns",
+                    spec.target.table
+                ));
+            }
+            let mut matched_target_indices = HashSet::new();
+            for col in &selected_cols {
+                // Exact match first, then case-insensitive; ambiguity is an error.
+                let exact: Vec<(usize, _)> = tgt
+                    .columns
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, tc)| tc.name == col.name)
+                    .collect();
+                let (tgt_idx, tgt_col) = if exact.len() == 1 {
+                    exact[0]
+                } else {
+                    let ci: Vec<(usize, _)> = tgt
+                        .columns
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, tc)| tc.name.eq_ignore_ascii_case(&col.name))
+                        .collect();
+                    match ci.len() {
+                        0 => {
+                            return Err(format!(
+                                "source column '{}' has no matching column in target table '{}'",
+                                col.name, spec.target.table
+                            ));
+                        }
+                        1 => ci[0],
+                        _ => {
+                            return Err(format!(
+                                "source column '{}' matches multiple columns in target table '{}' case-insensitively",
+                                col.name, spec.target.table
+                            ));
+                        }
+                    }
+                };
+                if !matched_target_indices.insert(tgt_idx) {
+                    return Err(format!(
+                        "multiple source columns map to target column '{}'",
+                        tgt_col.name
+                    ));
+                }
+
+                let (src_neutral, src_warnings) = parse_type(spec.source_engine, &col.type_name);
+                let (tgt_neutral, _tgt_warnings) =
+                    parse_type(spec.target_engine, &tgt_col.type_name);
+                for (kind, detail) in src_warnings {
+                    warnings.push(CopyWarning {
+                        kind,
+                        column: Some(col.name.clone()),
+                        detail,
+                    });
+                }
+                for (kind, detail) in types::narrowing_warnings(
+                    &col.type_name,
+                    &tgt_col.type_name,
+                    spec.target_engine,
+                    &src_neutral,
+                    &tgt_neutral,
+                ) {
+                    warnings.push(CopyWarning {
+                        kind,
+                        column: Some(col.name.clone()),
+                        detail,
+                    });
+                }
+                if spec.target_engine == DbKind::Oracle
+                    && types::is_oracle_empty_string_affected(&tgt_neutral)
+                {
+                    warnings.push(CopyWarning {
+                        kind: WarningKind::OracleEmptyStringAsNull,
+                        column: Some(tgt_col.name.clone()),
+                        detail: WarningDetail::OracleEmptyStringAsNull,
+                    });
+                }
+                let is_generated = is_generated_extra(tgt_col.extra.as_deref());
+                if tgt_col.auto_increment || is_generated {
+                    warnings.push(CopyWarning {
+                        kind: WarningKind::AppendIssue,
+                        column: Some(tgt_col.name.clone()),
+                        detail: WarningDetail::AppendTargetGenerated {
+                            is_identity: tgt_col.auto_increment,
+                            is_generated,
+                        },
+                    });
+                }
+                columns.push(ColumnPlan {
+                    source_name: col.name.clone(),
+                    source_type: col.type_name.clone(),
+                    source_neutral: src_neutral,
+                    target_name: tgt_col.name.clone(),
+                    target_neutral: tgt_neutral,
+                    target_type: tgt_col.type_name.clone(),
+                    nullable: tgt_col.nullable,
+                    primary_key: tgt_col.primary_key,
+                });
+            }
+            for (idx, tc) in tgt.columns.iter().enumerate() {
+                if !matched_target_indices.contains(&idx)
+                    && !tc.nullable
+                    && !tc.auto_increment
+                    && tc.default.is_none()
+                    && !is_generated_extra(tc.extra.as_deref())
+                {
+                    warnings.push(CopyWarning {
+                        kind: WarningKind::AppendIssue,
+                        column: Some(tc.name.clone()),
+                        detail: WarningDetail::AppendTargetNotNullUnmapped,
                     });
                 }
             }
-            if !has_lob_pk {
-                primary_key = source_pk;
-            }
         }
     }
 
-    // Always report features not copied in this version.
-    let mut not_copied = Vec::new();
     let default_count = selected_cols.iter().filter(|c| c.default.is_some()).count();
     let auto_count = selected_cols.iter().filter(|c| c.auto_increment).count();
-    let non_pk_indexes = structure.indexes.iter().filter(|i| !i.primary).count();
-    let fk_count = structure.foreign_keys.len();
+    let non_pk_indexes = source_structure
+        .indexes
+        .iter()
+        .filter(|i| !i.primary)
+        .count();
+    let fk_count = source_structure.foreign_keys.len();
 
-    if default_count > 0 {
-        not_copied.push(format!(
-            "column defaults ({default_count}) are not copied in this version"
-        ));
-    } else {
-        not_copied.push("column defaults are not copied in this version".into());
-    }
-    if non_pk_indexes > 0 {
-        not_copied.push(format!(
-            "non-primary indexes ({non_pk_indexes}) are not copied in this version"
-        ));
-    } else {
-        not_copied.push("non-primary indexes are not copied in this version".into());
-    }
-    if fk_count > 0 {
-        not_copied.push(format!(
-            "foreign keys ({fk_count}) are not copied in this version"
-        ));
-    } else {
-        not_copied.push("foreign keys are not copied in this version".into());
-    }
-    if auto_count > 0 {
-        not_copied.push(format!(
-            "identity / auto-increment ({auto_count}) is not copied in this version"
-        ));
-    } else {
-        not_copied.push("identity / auto-increment is not copied in this version".into());
-    }
+    let not_copied = vec![
+        NotCopiedItem {
+            kind: NotCopiedKind::Defaults,
+            count: default_count,
+        },
+        NotCopiedItem {
+            kind: NotCopiedKind::NonPrimaryIndexes,
+            count: non_pk_indexes,
+        },
+        NotCopiedItem {
+            kind: NotCopiedKind::ForeignKeys,
+            count: fk_count,
+        },
+        NotCopiedItem {
+            kind: NotCopiedKind::Identity,
+            count: auto_count,
+        },
+    ];
 
     let select_cols: Vec<String> = columns.iter().map(|c| c.source_name.clone()).collect();
     let select_sql = sqlgen::select_sql(
@@ -410,8 +648,8 @@ pub fn plan_table_copy(
     let create_table_sql = if spec.mode == CopyMode::CreateNew {
         Some(sqlgen::create_table_sql(
             spec.target_engine,
-            spec.target.schema.as_deref(),
-            &spec.target.table,
+            target_ref.schema.as_deref(),
+            &target_ref.table,
             &create_cols,
             &primary_key,
         ))
@@ -423,7 +661,7 @@ pub fn plan_table_copy(
         source_engine: spec.source_engine,
         source: spec.source.clone(),
         target_engine: spec.target_engine,
-        target: spec.target.clone(),
+        target: target_ref,
         mode: spec.mode,
         select_sql,
         create_table_sql,
@@ -437,28 +675,91 @@ pub fn plan_table_copy(
 /// Pure planning function for multiple tables. Performs no I/O and writes
 /// nothing to either connection.
 pub fn plan_tables(
-    specs: &[(TableCopySpec, TableStructure)],
+    specs: &[(TableCopySpec, TableStructure, Option<TableStructure>)],
 ) -> Result<Vec<TableCopyPlan>, String> {
     specs
         .iter()
-        .map(|(spec, structure)| plan_table_copy(spec, structure))
+        .map(|(spec, src, tgt)| plan_table_copy(spec, src, tgt.as_ref()))
         .collect()
 }
 
-/// Convenience read-only helper: inspects `spec.source`'s structure through
-/// `source_driver.catalog()` and calls the pure [`plan_table_copy`]. Never
+/// Verifies that none of the lists returned by `Catalog::structure` were cut
+/// at `cap`. Returns an explicit error if any list reached the limit.
+pub fn check_structure_not_truncated(
+    table: &str,
+    s: &TableStructure,
+    cap: u32,
+) -> Result<(), String> {
+    let limit = cap as usize;
+    let index_cols: usize = s.indexes.iter().map(|i| i.columns.len()).sum();
+    let fk_cols: usize = s.foreign_keys.iter().map(|f| f.columns.len()).sum();
+    let ref_cols: usize = s.referenced_by.iter().map(|f| f.columns.len()).sum();
+    for (label, len) in [
+        ("columns", s.columns.len()),
+        ("indexes", s.indexes.len()),
+        ("index key columns", index_cols),
+        ("foreign keys", s.foreign_keys.len()),
+        ("foreign key columns", fk_cols),
+        ("referenced_by", s.referenced_by.len()),
+        ("referenced_by columns", ref_cols),
+        ("checks", s.checks.len()),
+        ("triggers", s.triggers.len()),
+    ] {
+        if len >= limit {
+            return Err(format!(
+                "table '{table}' metadata ({label}) reached the catalog read cap of {cap} and may be incomplete"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Convenience read-only helper: inspects `spec.source` (and `spec.target` in
+/// [`CopyMode::Append`]) through `catalog().structure(..., STRUCTURE_CAP)`,
+/// rejects truncated metadata, and calls the pure [`plan_table_copy`]. Never
 /// writes to either connection.
 pub async fn inspect_and_plan(
     source_driver: &dyn Driver,
+    target_driver: Option<&dyn Driver>,
     spec: &TableCopySpec,
 ) -> Result<TableCopyPlan, DbError> {
-    let cat = source_driver.catalog().ok_or_else(|| {
+    let src_cat = source_driver.catalog().ok_or_else(|| {
         DbError::new(
             db_core::ErrorKind::Internal,
             "source driver does not expose catalog metadata",
         )
     })?;
-    let schema = spec.source.schema.as_deref().unwrap_or("");
-    let structure = cat.structure(schema, &spec.source.table, 1000).await?;
-    plan_table_copy(spec, &structure).map_err(|m| DbError::new(db_core::ErrorKind::Query, m))
+    let src_schema = spec.source.schema.as_deref().unwrap_or("");
+    let src_struct = src_cat
+        .structure(src_schema, &spec.source.table, STRUCTURE_CAP)
+        .await?;
+    check_structure_not_truncated(&spec.source.table, &src_struct, STRUCTURE_CAP)
+        .map_err(|m| DbError::new(db_core::ErrorKind::Internal, m))?;
+
+    let tgt_struct = if spec.mode == CopyMode::Append {
+        let tgt_drv = target_driver.ok_or_else(|| {
+            DbError::new(
+                db_core::ErrorKind::Internal,
+                "append mode requires target_driver to inspect target table structure",
+            )
+        })?;
+        let tgt_cat = tgt_drv.catalog().ok_or_else(|| {
+            DbError::new(
+                db_core::ErrorKind::Internal,
+                "target driver does not expose catalog metadata",
+            )
+        })?;
+        let tgt_schema = spec.target.schema.as_deref().unwrap_or("");
+        let s = tgt_cat
+            .structure(tgt_schema, &spec.target.table, STRUCTURE_CAP)
+            .await?;
+        check_structure_not_truncated(&spec.target.table, &s, STRUCTURE_CAP)
+            .map_err(|m| DbError::new(db_core::ErrorKind::Internal, m))?;
+        Some(s)
+    } else {
+        None
+    };
+
+    plan_table_copy(spec, &src_struct, tgt_struct.as_ref())
+        .map_err(|m| DbError::new(db_core::ErrorKind::Query, m))
 }
