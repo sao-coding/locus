@@ -9,8 +9,8 @@ pub use db_core::locate;
 pub use db_core::routine;
 pub use db_core::routine::{CompileError, Part};
 pub use db_core::sql::{
-    SqlDialect, count_wrapper, is_anonymous_block, select_body, single_table, split_statements,
-    statement_at,
+    SingleSelect, SingleSelectCols, SqlDialect, count_wrapper, is_anonymous_block, select_body,
+    single_table, single_table_select, split_statements, statement_at,
 };
 pub use db_core::tabname::{dedupe, elide, result_name};
 pub use db_core::tsql::{BatchLabels, Gave, batches};
