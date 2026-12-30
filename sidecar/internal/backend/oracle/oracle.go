@@ -125,26 +125,33 @@ func Classify(err error) backend.Failure {
 		case 1017, 1005, 1045, 28000, 28001, 28002, 28003, 28007, 1031: // bad login, locked, expired, no CREATE SESSION
 			return backend.Failure{Kind: proto.KindAuth, Code: uint32(oe.ErrCode)}
 		case 28, // session killed (ALTER SYSTEM KILL SESSION)
-			1012,  // not logged on (session ended)
-			1033,  // initialization or shutdown in progress
-			1034,  // Oracle not available
-			1089,  // immediate shutdown or close in progress
-			1090,  // shutdown in progress - connection is not permitted
-			1092,  // instance terminated, disconnection forced
-			2396,  // exceeded maximum idle time, please connect again
-			2397,  // exceeded PRIVATE_SGA limit, logged off
-			2399,  // exceeded maximum connect time, logged off
-			3113,  // end-of-file on communication channel
-			3114,  // not connected to Oracle
-			3135,  // connection lost contact
-			3136,  // inbound connection timed out
-			6413,  // connection not open
-			12152, // TNS: unable to send break message
+			1012, // not logged on (session ended)
+			1033, // initialization or shutdown in progress
+			1034, // Oracle not available
+			1089, // immediate shutdown or close in progress
+			1090, // shutdown in progress - connection is not permitted
+			1092, // instance terminated, disconnection forced
+			2396, // exceeded maximum idle time, please connect again
+			2397, // exceeded PRIVATE_SGA limit, logged off
+			2399, // exceeded maximum connect time, logged off
+			3113, // end-of-file on communication channel
+			3114, // not connected to Oracle
+			3135, // connection lost contact
+			3136, // inbound connection timed out
+			6413: // connection not open
+			return backend.Failure{Kind: proto.KindConnect, Code: uint32(oe.ErrCode)}
+		case 12152, // TNS: unable to send break message
 			12153, // TNS: not connected
 			// Listener / TNS connect and transport failures.
 			12154, 12162, 12170, 12504, 12505, 12514, 12516, 12518, 12519, 12520,
 			12521, 12523, 12526, 12527, 12528, 12537, 12541, 12543, 12545, 12547,
 			12560, 12564, 12570, 12571:
+			// The driver makes these itself, without an error position (-1), when
+			// this connection fails. One the server sent in an answer is about a
+			// database link: this session stays usable.
+			if oe.ErrPos() >= 0 {
+				return backend.Failure{Kind: proto.KindQuery, Code: uint32(oe.ErrCode)}
+			}
 			return backend.Failure{Kind: proto.KindConnect, Code: uint32(oe.ErrCode)}
 		}
 		return backend.Failure{Kind: proto.KindQuery, Code: uint32(oe.ErrCode)}

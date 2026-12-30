@@ -212,8 +212,14 @@ func TestClassify(t *testing.T) {
 	if f := Classify(link); f.Kind != proto.KindQuery || f.Code != 3113 {
 		t.Errorf("database link failure -> %+v, want KindQuery", f)
 	}
+	// The same codes in an answer of the server (with an error position).
+	for _, code := range []int{12154, 12514, 12541, 12170} {
+		if f := Classify(&network.OracleError{ErrCode: code}); f.Kind != proto.KindQuery {
+			t.Errorf("ORA-%05d sent by the server -> %+v, want KindQuery", code, f)
+		}
+	}
 	for _, c := range codeCases {
-		f := Classify(&network.OracleError{ErrCode: c.code})
+		f := Classify(network.NewOracleError(c.code))
 		if f.Kind != c.kind || f.Code != uint32(c.code) {
 			t.Errorf("ORA-%05d -> %+v, want kind=%d code=%d", c.code, f, c.kind, c.code)
 		}
