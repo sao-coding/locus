@@ -336,7 +336,7 @@ fn type_mapping_dates_times_and_timezones() {
     );
     assert_eq!(
         map_type(Postgres, SqlServer, "timestamptz").target_sql,
-        "DATETIMEOFFSET"
+        "DATETIMEOFFSET(6)"
     );
     assert_eq!(
         map_type(Oracle, Postgres, "TIMESTAMP(6) WITH TIME ZONE").target_sql,
@@ -347,18 +347,98 @@ fn type_mapping_dates_times_and_timezones() {
         "timestamptz(6)"
     );
 
-    // MySQL DATETIME cannot store offset -> warns that values are converted to UTC.
+    // MySQL DATETIME cannot store offset -> emits DATETIME(6) (preserving PG microseconds) and warns UTC.
     let tz_my = map_type(Postgres, Mysql, "timestamptz");
-    assert_eq!(tz_my.target_sql, "DATETIME");
+    assert_eq!(tz_my.target_sql, "DATETIME(6)");
     assert!(tz_my.warnings.iter().any(|(_, d)| *d
         == WarningDetail::DateTimeTzConvertedToUtc {
             engine: DbKind::Mysql
         }));
     assert!(tz_my.warnings[0].1.to_string().contains("UTC"));
 
-    // TIME WITH TIME ZONE into target without offset -> warns, does not shift.
+    // Verify real default fractional-second precisions per engine.
+    assert_eq!(
+        map_type(Postgres, Postgres, "timestamp").neutral,
+        NeutralType::DateTime {
+            precision: Some(6),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(Postgres, Postgres, "time").neutral,
+        NeutralType::Time {
+            precision: Some(6),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(Oracle, Postgres, "TIMESTAMP").neutral,
+        NeutralType::DateTime {
+            precision: Some(6),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(SqlServer, Postgres, "datetime2").neutral,
+        NeutralType::DateTime {
+            precision: Some(7),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(SqlServer, Postgres, "datetimeoffset").neutral,
+        NeutralType::DateTime {
+            precision: Some(7),
+            with_tz: true
+        }
+    );
+    assert_eq!(
+        map_type(SqlServer, Postgres, "time").neutral,
+        NeutralType::Time {
+            precision: Some(7),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(SqlServer, Postgres, "datetime").neutral,
+        NeutralType::DateTime {
+            precision: Some(3),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(SqlServer, Postgres, "smalldatetime").neutral,
+        NeutralType::DateTime {
+            precision: Some(0),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(Mysql, Postgres, "DATETIME").neutral,
+        NeutralType::DateTime {
+            precision: Some(0),
+            with_tz: false
+        }
+    );
+    assert_eq!(
+        map_type(Mysql, Postgres, "TIME").neutral,
+        NeutralType::Time {
+            precision: Some(0),
+            with_tz: false
+        }
+    );
+
+    // SQL Server datetime2 (7) -> PG timestamp (6) emits truncation warning.
+    let ss_pg = map_type(SqlServer, Postgres, "datetime2");
+    assert_eq!(ss_pg.target_sql, "timestamp(6)");
+    assert!(ss_pg.warnings.iter().any(|(_, d)| matches!(
+        d,
+        WarningDetail::DateTimePrecisionClamped { from: 7, to: 6, .. }
+    ) && d.to_string().contains("truncated")));
+
+    // TIME WITH TIME ZONE into target without offset -> warns, does not shift, preserves microseconds.
     let ttz_my = map_type(Postgres, Mysql, "timetz");
-    assert_eq!(ttz_my.target_sql, "TIME");
+    assert_eq!(ttz_my.target_sql, "TIME(6)");
     assert!(ttz_my.warnings.iter().any(|(_, d)| *d
         == WarningDetail::TimeTzOffsetDropped {
             engine: DbKind::Mysql
@@ -565,6 +645,155 @@ fn utc_conversion_exact_rollovers_and_invalid_offsets() {
         .unwrap(),
         Param::Text("12:00:00".into())
     );
+
+    // Sub-minute offset (e.g. PostgreSQL historical LMT) converts to UTC with +00:00.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Postgres,
+            &tz_ty,
+            &tz_ty,
+            Cell::Text("1890-01-01 00:00:00+08:05:43")
+        )
+        .unwrap(),
+        Param::Text("1889-12-31 15:54:17+00:00".into())
+    );
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &tz_ty,
+            &naive_ty,
+            Cell::Text("1890-01-01 00:00:00+08:05:43")
+        )
+        .unwrap(),
+        Param::Text("1889-12-31 15:54:17".into())
+    );
+
+    // infinity, -infinity, and BC dates return row errors (never altered).
+    for bad in [
+        "infinity",
+        "-infinity",
+        "0044-03-15 00:00:00 BC",
+        "0044-03-15 00:00:00+00:05 BC",
+    ] {
+        assert!(
+            sqlgen::cell_to_param(DbKind::Postgres, &tz_ty, &tz_ty, Cell::Text(bad)).is_err(),
+            "expected Err for {bad}"
+        );
+    }
+    assert!(
+        sqlgen::cell_to_param(
+            DbKind::Postgres,
+            &NeutralType::Date,
+            &NeutralType::Date,
+            Cell::Text("0044-03-15 BC")
+        )
+        .is_err()
+    );
+
+    // Naive timestamp appended into with_tz target gets deterministic +00:00.
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Postgres,
+            &naive_ty,
+            &tz_ty,
+            Cell::Text("2026-07-04 12:00:00.123456")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 12:00:00.123456+00:00".into())
+    );
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Oracle,
+            &naive_ty,
+            &tz_ty,
+            Cell::Text("2026-07-04 12:00:00.123456")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 12:00:00.123456 +00:00".into())
+    );
+
+    // Truncation (never rounding) is identical across targets.
+    let ts0 = NeutralType::DateTime {
+        precision: Some(0),
+        with_tz: false,
+    };
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Postgres,
+            &NeutralType::DateTime {
+                precision: Some(9),
+                with_tz: false
+            },
+            &naive_ty,
+            Cell::Text("2026-07-04 12:00:00.123456999")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 12:00:00.123456".into())
+    );
+    assert_eq!(
+        sqlgen::cell_to_param(
+            DbKind::Mysql,
+            &naive_ty,
+            &ts0,
+            Cell::Text("2026-07-04 12:00:00.999999")
+        )
+        .unwrap(),
+        Param::Text("2026-07-04 12:00:00".into())
+    );
+
+    // Append narrowing warns on default-precision drop and naive->tz assumption.
+    let src_naive_6 = TableStructure {
+        columns: vec![col("ts", "timestamp", true, false)],
+        ..Default::default()
+    };
+    let tgt_tz = TableStructure {
+        columns: vec![col("ts", "timestamptz", true, false)],
+        ..Default::default()
+    };
+    let p_naive_tz = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Postgres,
+            source: TableRef::new(None, "s"),
+            target_engine: DbKind::Postgres,
+            target: TableRef::new(None, "t"),
+            mode: CopyMode::Append,
+            columns: None,
+            where_clause: None,
+        },
+        &src_naive_6,
+        Some(&tgt_tz),
+    )
+    .unwrap();
+    assert!(p_naive_tz.warnings.iter().any(|w| w.detail
+        == WarningDetail::DateTimeNaiveAssumedUtc {
+            engine: DbKind::Postgres
+        }));
+
+    let tgt_my_0 = TableStructure {
+        columns: vec![col("ts", "DATETIME", true, false)],
+        ..Default::default()
+    };
+    let p_prec = plan_table_copy(
+        &TableCopySpec {
+            source_engine: DbKind::Postgres,
+            source: TableRef::new(None, "s"),
+            target_engine: DbKind::Mysql,
+            target: TableRef::new(None, "t"),
+            mode: CopyMode::Append,
+            columns: None,
+            where_clause: None,
+        },
+        &src_naive_6,
+        Some(&tgt_my_0),
+    )
+    .unwrap();
+    assert!(p_prec.warnings.iter().any(|w| matches!(
+        w.detail,
+        WarningDetail::AppendNarrowing {
+            reason: NarrowingReason::FractionalPrecision,
+            ..
+        }
+    ) && w.to_string().contains("truncated")));
 }
 
 #[test]
@@ -2678,4 +2907,737 @@ async fn live_bench_100k_mysql_to_postgres() {
         &format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{tbl}\""),
     )
     .await;
+}
+
+// ---- Systematic extreme-value live tests (each source -> MySQL AND PostgreSQL) ----
+
+fn has_column_warning(plan: &TableCopyPlan, col_name: &str) -> bool {
+    plan.warnings.iter().any(|w| {
+        w.column
+            .as_deref()
+            .is_some_and(|c| c.eq_ignore_ascii_case(col_name))
+    })
+}
+
+fn values_equal(ty: &NeutralType, src: &Option<Vec<u8>>, dst: &Option<Vec<u8>>) -> bool {
+    match (src, dst) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            if a == b {
+                return true;
+            }
+            match ty {
+                NeutralType::Binary { .. } => false,
+                NeutralType::Bool => {
+                    let norm = |x: &[u8]| match std::str::from_utf8(x)
+                        .ok()?
+                        .trim()
+                        .to_ascii_lowercase()
+                        .as_str()
+                    {
+                        "1" | "t" | "true" => Some(true),
+                        "0" | "f" | "false" => Some(false),
+                        _ => None,
+                    };
+                    norm(a).is_some() && norm(a) == norm(b)
+                }
+                NeutralType::Float32 => {
+                    let sa = std::str::from_utf8(a)
+                        .ok()
+                        .and_then(|s| s.parse::<f32>().ok());
+                    let sb = std::str::from_utf8(b)
+                        .ok()
+                        .and_then(|s| s.parse::<f32>().ok());
+                    matches!((sa, sb), (Some(x), Some(y)) if x.to_bits() == y.to_bits())
+                }
+                NeutralType::Float64 => {
+                    let sa = std::str::from_utf8(a)
+                        .ok()
+                        .and_then(|s| s.parse::<f64>().ok());
+                    let sb = std::str::from_utf8(b)
+                        .ok()
+                        .and_then(|s| s.parse::<f64>().ok());
+                    matches!((sa, sb), (Some(x), Some(y)) if x.to_bits() == y.to_bits())
+                }
+                NeutralType::Uuid => {
+                    let (Ok(sa), Ok(sb)) = (std::str::from_utf8(a), std::str::from_utf8(b)) else {
+                        return false;
+                    };
+                    sa.eq_ignore_ascii_case(sb)
+                }
+                NeutralType::Json => {
+                    let (Ok(sa), Ok(sb)) = (std::str::from_utf8(a), std::str::from_utf8(b)) else {
+                        return false;
+                    };
+                    serde_json::from_str::<serde_json::Value>(sa).ok()
+                        == serde_json::from_str::<serde_json::Value>(sb).ok()
+                }
+                NeutralType::DateTime { with_tz: true, .. } => {
+                    // Compare exact UTC instants with fractional digits verbatim.
+                    let utc_key = |x: &[u8]| -> Option<String> {
+                        let s = std::str::from_utf8(x).ok()?;
+                        let tz_ty = NeutralType::DateTime {
+                            precision: Some(9),
+                            with_tz: true,
+                        };
+                        let naive_ty = NeutralType::DateTime {
+                            precision: Some(9),
+                            with_tz: false,
+                        };
+                        match sqlgen::cell_to_param(
+                            DbKind::Sqlite,
+                            &tz_ty,
+                            &naive_ty,
+                            Cell::Text(s),
+                        )
+                        .ok()?
+                        {
+                            Param::Text(u) => {
+                                let (base, frac) = u.split_once('.').unwrap_or((&u, ""));
+                                let frac = frac.trim_end_matches('0');
+                                Some(if frac.is_empty() {
+                                    base.to_string()
+                                } else {
+                                    format!("{base}.{frac}")
+                                })
+                            }
+                            _ => None,
+                        }
+                    };
+                    utc_key(a).is_some() && utc_key(a) == utc_key(b)
+                }
+                NeutralType::DateTime { .. } | NeutralType::Time { .. } => {
+                    // Normalize T vs space and trailing fractional zeros only.
+                    let norm_dt = |x: &[u8]| -> Option<String> {
+                        let s = std::str::from_utf8(x).ok()?.trim().replace('T', " ");
+                        let (base, frac_and_tz) = s.split_once('.').unwrap_or((&s, ""));
+                        if frac_and_tz.is_empty() {
+                            return Some(base.to_string());
+                        }
+                        let end = frac_and_tz
+                            .find(|c: char| !c.is_ascii_digit())
+                            .unwrap_or(frac_and_tz.len());
+                        let frac = frac_and_tz[..end].trim_end_matches('0');
+                        let tz = &frac_and_tz[end..];
+                        let tz = match tz {
+                            "+00" | "+00:00" | "Z" => "",
+                            other => other,
+                        };
+                        if frac.is_empty() {
+                            Some(format!("{base}{tz}"))
+                        } else {
+                            Some(format!("{base}.{frac}{tz}"))
+                        }
+                    };
+                    norm_dt(a) == norm_dt(b)
+                }
+                NeutralType::Decimal { .. } => {
+                    // Exact string equality after normalizing trailing zeros after decimal point only.
+                    let norm_dec = |x: &[u8]| -> Option<String> {
+                        let s = std::str::from_utf8(x).ok()?.trim();
+                        if let Some((i, f)) = s.split_once('.') {
+                            let f = f.trim_end_matches('0');
+                            if f.is_empty() {
+                                Some(i.to_string())
+                            } else {
+                                Some(format!("{i}.{f}"))
+                            }
+                        } else {
+                            Some(s.to_string())
+                        }
+                    };
+                    norm_dec(a) == norm_dec(b)
+                }
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+async fn verify_extreme_copy(
+    label: &str,
+    src: &DriverHandle,
+    src_engine: DbKind,
+    src_schema: &str,
+    src_table: &str,
+    dst: &DriverHandle,
+    dst_engine: DbKind,
+    dst_schema: &str,
+    dst_table: &str,
+    pk_col_src: &str,
+) {
+    let drop_dst = match dst_engine {
+        DbKind::Mysql => format!("DROP TABLE IF EXISTS `{dst_schema}`.`{dst_table}`"),
+        _ => format!("DROP TABLE IF EXISTS \"{dst_schema}\".\"{dst_table}\""),
+    };
+    exec_sql(dst, &drop_dst).await;
+
+    let plan = inspect_and_plan(
+        src,
+        None,
+        &TableCopySpec {
+            source_engine: src_engine,
+            source: TableRef::new(Some(src_schema.to_string()), src_table),
+            target_engine: dst_engine,
+            target: TableRef::new(Some(dst_schema.to_string()), dst_table),
+            mode: CopyMode::CreateNew,
+            columns: None,
+            where_clause: None,
+        },
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{label}: plan failed: {e:?}"));
+    let gated = GatedTarget::after_production_gate(&plan);
+    let rep = copy_table(
+        src,
+        dst,
+        &plan,
+        &gated,
+        &CopyOptions::default(),
+        &new_cancel(),
+        |_| {},
+    )
+    .await;
+    assert!(
+        rep.ok(),
+        "{label}: copy failed: {:?}\nDDL:\n{}\nwarnings: {:?}",
+        rep.fatal,
+        plan.create_table_sql.as_deref().unwrap_or(""),
+        plan.warnings
+    );
+
+    let src_select = format!(
+        "{} ORDER BY {}",
+        plan.select_sql,
+        crate::data_io::import::sqlgen::quote_ident(src_engine, pk_col_src)
+    );
+    let dst_pk = plan
+        .columns
+        .iter()
+        .find(|c| c.source_name == pk_col_src)
+        .unwrap()
+        .target_name
+        .clone();
+    let dst_cols: Vec<String> = plan.columns.iter().map(|c| c.target_name.clone()).collect();
+    let dst_select = format!(
+        "{} ORDER BY {}",
+        sqlgen::select_sql(
+            dst_engine,
+            Some(&plan.target.schema.clone().unwrap_or_default()),
+            &plan.target.table,
+            &dst_cols,
+            None,
+        ),
+        crate::data_io::import::sqlgen::quote_ident(dst_engine, &dst_pk)
+    );
+
+    let src_rows = read_all(src, &src_select).await;
+    let dst_rows = read_all(dst, &dst_select).await;
+    assert_eq!(
+        src_rows.len(),
+        dst_rows.len(),
+        "{label}: row count mismatch"
+    );
+
+    let mut unwarned = Vec::new();
+    let mut warned_diffs = Vec::new();
+    for (r_idx, (sr, dr)) in src_rows.iter().zip(dst_rows.iter()).enumerate() {
+        for (c_idx, cp) in plan.columns.iter().enumerate() {
+            if !values_equal(&cp.source_neutral, &sr[c_idx], &dr[c_idx]) {
+                let fmt = |v: &Option<Vec<u8>>| match v {
+                    None => "NULL".to_string(),
+                    Some(b) => match std::str::from_utf8(b) {
+                        Ok(s) => format!("{s:?}"),
+                        Err(_) => format!("hex({})", hex::encode(b)),
+                    },
+                };
+                let msg = format!(
+                    "row {r_idx} col '{}' ({} -> {}): src={} dst={}",
+                    cp.source_name,
+                    cp.source_type,
+                    cp.target_type,
+                    fmt(&sr[c_idx]),
+                    fmt(&dr[c_idx])
+                );
+                if has_column_warning(&plan, &cp.source_name) {
+                    warned_diffs.push(msg);
+                } else {
+                    unwarned.push(msg);
+                }
+            }
+        }
+    }
+    for d in &warned_diffs {
+        println!("[WARNED DIFF] {label}: {d}");
+    }
+    exec_sql(dst, &drop_dst).await;
+    assert!(
+        unwarned.is_empty(),
+        "{label}: unwarned differences found:\n{}",
+        unwarned.join("\n")
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs live MySQL and PostgreSQL servers"]
+async fn live_extreme_mysql() {
+    let (Some((mysql, my_db)), Some((pg, pg_schema))) =
+        (connect_mysql_env().await, connect_pg_env().await)
+    else {
+        return;
+    };
+    let tbl = "locus_w_tablecopy_ext_my";
+    let _ = mysql
+        .query(
+            format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`"),
+            Default::default(),
+        )
+        .next()
+        .await;
+    exec_sql(
+        &mysql,
+        &format!(
+            "CREATE TABLE `{my_db}`.`{tbl}` (
+                id INT NOT NULL PRIMARY KEY,
+                ti_s TINYINT,
+                ti_u TINYINT UNSIGNED,
+                si_s SMALLINT,
+                si_u SMALLINT UNSIGNED,
+                i_u INT UNSIGNED,
+                bi_s BIGINT,
+                bi_u BIGINT UNSIGNED,
+                dec_max DECIMAL(65,30),
+                f32_col FLOAT,
+                f64_col DOUBLE,
+                b_col TINYINT(1),
+                txt_col VARCHAR(255),
+                bin_col VARBINARY(256),
+                d_col DATE,
+                t_col TIME(6),
+                dt_col DATETIME(6),
+                js_col JSON
+            ) CHARACTER SET utf8mb4"
+        ),
+    )
+    .await;
+    let all_bytes: Vec<u8> = (0u8..=255u8).collect();
+    exec_params(
+        &mysql,
+        &format!("INSERT INTO `{my_db}`.`{tbl}` VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+        vec![
+            Param::Text("1".into()),
+            Param::Text("-128".into()),
+            Param::Text("255".into()),
+            Param::Text("-32768".into()),
+            Param::Text("65535".into()),
+            Param::Text("4294967295".into()),
+            Param::Text("-9223372036854775808".into()),
+            Param::Text("18446744073709551615".into()),
+            Param::Text(
+                "12345678901234567890123456789012345.123456789012345678901234567890".into(),
+            ),
+            Param::Text("1.234567".into()),
+            Param::Text("1.2345678901234567e10".into()),
+            Param::Text("1".into()),
+            Param::Text("🚀🎉日本語café".into()),
+            Param::Bytes(all_bytes),
+            Param::Text("2026-12-31".into()),
+            Param::Text("23:59:59.123456".into()),
+            Param::Text("2026-12-31 23:59:59.654321".into()),
+            Param::Text("{\"emoji\":\"🚀\",\"n\":1}".into()),
+        ],
+    )
+    .await;
+    exec_params(
+        &mysql,
+        &format!("INSERT INTO `{my_db}`.`{tbl}` VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+        vec![
+            Param::Text("2".into()),
+            Param::Text("127".into()),
+            Param::Text("0".into()),
+            Param::Text("32767".into()),
+            Param::Text("0".into()),
+            Param::Text("0".into()),
+            Param::Text("9223372036854775807".into()),
+            Param::Text("0".into()),
+            Param::Text(
+                "-99999999999999999999999999999999999.999999999999999999999999999999".into(),
+            ),
+            Param::Null,
+            Param::Text("0.12345678901234566".into()),
+            Param::Text("0".into()),
+            Param::Text(String::new()),
+            Param::Bytes(vec![]),
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+        ],
+    )
+    .await;
+
+    verify_extreme_copy(
+        "extreme mysql->mysql",
+        &mysql,
+        DbKind::Mysql,
+        &my_db,
+        tbl,
+        &mysql,
+        DbKind::Mysql,
+        &my_db,
+        "locus_w_tablecopy_ext_my_to_my",
+        "id",
+    )
+    .await;
+    verify_extreme_copy(
+        "extreme mysql->postgres",
+        &mysql,
+        DbKind::Mysql,
+        &my_db,
+        tbl,
+        &pg,
+        DbKind::Postgres,
+        &pg_schema,
+        "locus_w_tablecopy_ext_my_to_pg",
+        "id",
+    )
+    .await;
+    exec_sql(&mysql, &format!("DROP TABLE IF EXISTS `{my_db}`.`{tbl}`")).await;
+}
+
+#[tokio::test]
+#[ignore = "needs live PostgreSQL and MySQL servers"]
+async fn live_extreme_postgres() {
+    let (Some((pg, pg_schema)), Some((mysql, my_db))) =
+        (connect_pg_env().await, connect_mysql_env().await)
+    else {
+        return;
+    };
+    let tbl = "locus_w_tablecopy_ext_pg";
+    exec_sql(
+        &pg,
+        &format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{tbl}\""),
+    )
+    .await;
+    exec_sql(
+        &pg,
+        &format!(
+            "CREATE TABLE \"{pg_schema}\".\"{tbl}\" (
+                id integer NOT NULL PRIMARY KEY,
+                si smallint,
+                bi bigint,
+                dec_max numeric(38,10),
+                f32_col real,
+                f64_col double precision,
+                b_col boolean,
+                txt_col varchar(255),
+                bin_col bytea,
+                d_col date,
+                t_col time,
+                ts_col timestamp,
+                tstz_col timestamptz,
+                js_col json,
+                uid_col uuid
+            )"
+        ),
+    )
+    .await;
+    let all_bytes: Vec<u8> = (0u8..=255u8).collect();
+    exec_params(
+        &pg,
+        &format!("INSERT INTO \"{pg_schema}\".\"{tbl}\" VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+        vec![
+            Param::Text("1".into()),
+            Param::Text("-32768".into()),
+            Param::Text("-9223372036854775808".into()),
+            Param::Text("1234567890123456789012345678.1234567891".into()),
+            Param::Text("1.234567".into()),
+            Param::Text("1.2345678901234567e10".into()),
+            Param::Text("true".into()),
+            Param::Text("🚀🎉日本語café".into()),
+            Param::Bytes(all_bytes),
+            Param::Text("2026-12-31".into()),
+            Param::Text("23:59:59.123456".into()),
+            Param::Text("2026-12-31 23:59:59.654321".into()),
+            Param::Text("2026-07-04 12:00:00.123456+08:00".into()),
+            Param::Text("{\"emoji\":\"🚀\",\"n\":1}".into()),
+            Param::Text("550e8400-e29b-41d4-a716-446655440000".into()),
+        ],
+    )
+    .await;
+    exec_params(
+        &pg,
+        &format!("INSERT INTO \"{pg_schema}\".\"{tbl}\" VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+        vec![
+            Param::Text("2".into()),
+            Param::Text("32767".into()),
+            Param::Text("9223372036854775807".into()),
+            Param::Text("-9999999999999999999999999999.9999999999".into()),
+            Param::Null,
+            Param::Text("0.12345678901234566".into()),
+            Param::Text("false".into()),
+            Param::Text(String::new()),
+            Param::Bytes(vec![]),
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Text("2026-07-04 12:00:00.654321-05:00".into()),
+            Param::Null,
+            Param::Null,
+        ],
+    )
+    .await;
+
+    verify_extreme_copy(
+        "extreme postgres->postgres",
+        &pg,
+        DbKind::Postgres,
+        &pg_schema,
+        tbl,
+        &pg,
+        DbKind::Postgres,
+        &pg_schema,
+        "locus_w_tablecopy_ext_pg_to_pg",
+        "id",
+    )
+    .await;
+    verify_extreme_copy(
+        "extreme postgres->mysql",
+        &pg,
+        DbKind::Postgres,
+        &pg_schema,
+        tbl,
+        &mysql,
+        DbKind::Mysql,
+        &my_db,
+        "locus_w_tablecopy_ext_pg_to_my",
+        "id",
+    )
+    .await;
+    exec_sql(
+        &pg,
+        &format!("DROP TABLE IF EXISTS \"{pg_schema}\".\"{tbl}\""),
+    )
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "needs live Oracle, MySQL, and PostgreSQL servers"]
+async fn live_extreme_oracle() {
+    let (Some(ora), Some((mysql, my_db)), Some((pg, pg_schema))) = (
+        connect_oracle_env().await,
+        connect_mysql_env().await,
+        connect_pg_env().await,
+    ) else {
+        return;
+    };
+    let schema = env_var("ORACLE_TEST_USER").unwrap().to_ascii_uppercase();
+    let tbl = "LOCUS_W_TABLECOPY_EXT_ORA";
+    let _ = ora
+        .query(
+            format!("BEGIN EXECUTE IMMEDIATE 'DROP TABLE \"{schema}\".\"{tbl}\"'; EXCEPTION WHEN OTHERS THEN NULL; END;"),
+            Default::default(),
+        )
+        .next()
+        .await;
+    exec_sql(
+        &ora,
+        &format!(
+            "CREATE TABLE \"{schema}\".\"{tbl}\" (
+                ID NUMBER(19) NOT NULL PRIMARY KEY,
+                DEC_MAX NUMBER(38,10),
+                F32_COL BINARY_FLOAT,
+                F64_COL BINARY_DOUBLE,
+                TXT_COL VARCHAR2(255 CHAR),
+                BIN_COL RAW(256),
+                D_COL DATE,
+                TS9_COL TIMESTAMP(9),
+                TSTZ_COL TIMESTAMP(6) WITH TIME ZONE
+            )"
+        ),
+    )
+    .await;
+    let all_bytes: Vec<u8> = (0u8..=255u8).collect();
+    exec_params(
+        &ora,
+        &format!(
+            "INSERT INTO \"{schema}\".\"{tbl}\" VALUES (?,?,?,?,?,?,TO_DATE(?,'YYYY-MM-DD HH24:MI:SS'),TO_TIMESTAMP(?,'YYYY-MM-DD HH24:MI:SS.FF9'),TO_TIMESTAMP_TZ(?,'YYYY-MM-DD HH24:MI:SS.FF6 TZH:TZM'))"
+        ),
+        vec![
+            Param::Text("1".into()),
+            Param::Text("1234567890123456789012345678.1234567891".into()),
+            Param::Text("1.234567".into()),
+            Param::Text("1.2345678901234567e10".into()),
+            Param::Text("🚀🎉日本語café".into()),
+            Param::Bytes(all_bytes),
+            Param::Text("2026-12-31 23:59:59".into()),
+            Param::Text("2026-12-31 23:59:59.123456789".into()),
+            Param::Text("2026-07-04 12:00:00.123456 +08:00".into()),
+        ],
+    )
+    .await;
+    exec_params(
+        &ora,
+        &format!("INSERT INTO \"{schema}\".\"{tbl}\" VALUES (?,?,?,?,?,?,?,?,?)"),
+        vec![
+            Param::Text("2".into()),
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+        ],
+    )
+    .await;
+
+    verify_extreme_copy(
+        "extreme oracle->mysql",
+        &ora,
+        DbKind::Oracle,
+        &schema,
+        tbl,
+        &mysql,
+        DbKind::Mysql,
+        &my_db,
+        "locus_w_tablecopy_ext_ora_to_my",
+        "ID",
+    )
+    .await;
+    verify_extreme_copy(
+        "extreme oracle->postgres",
+        &ora,
+        DbKind::Oracle,
+        &schema,
+        tbl,
+        &pg,
+        DbKind::Postgres,
+        &pg_schema,
+        "locus_w_tablecopy_ext_ora_to_pg",
+        "ID",
+    )
+    .await;
+    exec_sql(&ora, &format!("DROP TABLE \"{schema}\".\"{tbl}\"")).await;
+}
+
+#[tokio::test]
+#[ignore = "needs live SQL Server, MySQL, and PostgreSQL servers"]
+async fn live_extreme_sqlserver() {
+    let (Some(ms), Some((mysql, my_db)), Some((pg, pg_schema))) = (
+        connect_mssql_env().await,
+        connect_mysql_env().await,
+        connect_pg_env().await,
+    ) else {
+        return;
+    };
+    let tbl = "locus_w_tablecopy_ext_ms";
+    let _ = ms
+        .query(
+            format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\""),
+            Default::default(),
+        )
+        .next()
+        .await;
+    exec_sql(
+        &ms,
+        &format!(
+            "CREATE TABLE \"dbo\".\"{tbl}\" (
+                id BIGINT NOT NULL PRIMARY KEY,
+                ti TINYINT,
+                si SMALLINT,
+                i_col INT,
+                dec_max DECIMAL(38,10),
+                f32_col REAL,
+                f64_col FLOAT,
+                b_col BIT,
+                txt_col NVARCHAR(255),
+                bin_col VARBINARY(256),
+                d_col DATE,
+                t_col TIME,
+                dt_col DATETIME,
+                dt2_col DATETIME2,
+                dto_col DATETIMEOFFSET,
+                uid_col UNIQUEIDENTIFIER
+            )"
+        ),
+    )
+    .await;
+    let all_bytes: Vec<u8> = (0u8..=255u8).collect();
+    exec_params(
+        &ms,
+        &format!("INSERT INTO \"dbo\".\"{tbl}\" VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+        vec![
+            Param::Text("1".into()),
+            Param::Text("255".into()),
+            Param::Text("-32768".into()),
+            Param::Text("-2147483648".into()),
+            Param::Text("1234567890123456789012345678.1234567891".into()),
+            Param::Text("1.234567".into()),
+            Param::Text("1.2345678901234567e10".into()),
+            Param::Text("1".into()),
+            Param::Text("🚀🎉日本語café".into()),
+            Param::Bytes(all_bytes),
+            Param::Text("2026-12-31".into()),
+            Param::Text("23:59:59.1234567".into()),
+            Param::Text("2026-12-31 23:59:59.123".into()),
+            Param::Text("2026-12-31 23:59:59.1234567".into()),
+            Param::Text("2026-07-04 12:00:00.1234567+08:00".into()),
+            Param::Text("550E8400-E29B-41D4-A716-446655440000".into()),
+        ],
+    )
+    .await;
+    exec_params(
+        &ms,
+        &format!("INSERT INTO \"dbo\".\"{tbl}\" VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
+        vec![
+            Param::Text("2".into()),
+            Param::Text("0".into()),
+            Param::Text("32767".into()),
+            Param::Text("2147483647".into()),
+            Param::Null,
+            Param::Null,
+            Param::Text("0.12345678901234566".into()),
+            Param::Text("0".into()),
+            Param::Text(String::new()),
+            Param::Bytes(vec![]),
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+            Param::Null,
+        ],
+    )
+    .await;
+
+    verify_extreme_copy(
+        "extreme sqlserver->mysql",
+        &ms,
+        DbKind::SqlServer,
+        "dbo",
+        tbl,
+        &mysql,
+        DbKind::Mysql,
+        &my_db,
+        "locus_w_tablecopy_ext_ms_to_my",
+        "id",
+    )
+    .await;
+    verify_extreme_copy(
+        "extreme sqlserver->postgres",
+        &ms,
+        DbKind::SqlServer,
+        "dbo",
+        tbl,
+        &pg,
+        DbKind::Postgres,
+        &pg_schema,
+        "locus_w_tablecopy_ext_ms_to_pg",
+        "id",
+    )
+    .await;
+    exec_sql(&ms, &format!("DROP TABLE IF EXISTS \"dbo\".\"{tbl}\"")).await;
 }
