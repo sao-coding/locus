@@ -539,7 +539,25 @@ pub struct TableRef {
     pub table: String,
 }
 
-#[derive(Debug, PartialEq)]
+/// Column projection of a plain single-table `SELECT` for read-only navigation
+/// when the driver does not report column origins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SingleSelectCols {
+    /// `SELECT *` or `SELECT alias.*`: every result column is a table column.
+    All,
+    /// Explicit select-list items in order. `Some(name)` is a bare, unaliased
+    /// column reference; `None` is aliased or computed and must not link.
+    List(Vec<Option<String>>),
+}
+
+/// A plain single-table `SELECT` with identifiers folded for the dialect.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SingleSelect {
+    pub table: TableRef,
+    pub columns: SingleSelectCols,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 enum Tok {
     /// Bare word (keyword or unquoted identifier), as written.
     Word(String),
@@ -630,14 +648,34 @@ fn is_kw(t: &Tok, kw: &str) -> bool {
 /// INTERSECT / EXCEPT / MINUS, GROUP BY / HAVING, DISTINCT, aggregates, a
 /// CTE, `FOR UPDATE`, several statements, table functions, `FROM ONLY`.
 pub fn single_table(sql: &str) -> Option<TableRef> {
-    single_table_impl(sql, true)
+    parse_single_table(sql, true, crate::complete::Fold::Keep).map(|p| p.table)
+}
+
+/// Like [`single_table`] but folds unquoted identifiers according to `fold`
+/// (preserving quoted identifier case) and reports which select-list items are
+/// bare, unaliased column references. Returns `None` if a wildcard is mixed
+/// with any aliased or computed item.
+pub fn single_table_select(sql: &str, fold: crate::complete::Fold) -> Option<SingleSelect> {
+    let p = parse_single_table(sql, true, fold)?;
+    let cols = parse_select_cols(&p.select_list, &p.table_part, p.alias.as_ref(), fold)?;
+    Some(SingleSelect {
+        table: p.table,
+        columns: cols,
+    })
 }
 
 /// Like [`single_table`] but for naming a result, not for editing it: a select that
 /// aggregates, groups or is `DISTINCT` still reads one table. JOIN, a comma list, a
 /// subquery in FROM, set operations, CTEs and table functions stay `None`.
 pub(crate) fn source_table(sql: &str) -> Option<TableRef> {
-    single_table_impl(sql, false)
+    parse_single_table(sql, false, crate::complete::Fold::Keep).map(|p| p.table)
+}
+
+struct ParsedSingle {
+    table: TableRef,
+    table_part: (Option<(String, bool)>, (String, bool)),
+    alias: Option<(String, bool)>,
+    select_list: Vec<Tok>,
 }
 
 /// True when the statement reads from more than one source: a JOIN or a set operation
@@ -656,7 +694,167 @@ pub(crate) fn starts_with_select(sql: &str) -> bool {
     tokenize(sql).is_some_and(|t| t.first().is_some_and(|t| is_kw(t, "SELECT")))
 }
 
-fn single_table_impl(sql: &str, strict: bool) -> Option<TableRef> {
+fn fold_tok(t: &Tok, fold: crate::complete::Fold) -> Option<(String, bool)> {
+    match t {
+        Tok::Quoted(s) => Some((s.clone(), true)),
+        Tok::Word(w) => Some((crate::complete::fold_ident(fold, w), false)),
+        _ => None,
+    }
+}
+
+fn same_ident(a: &(String, bool), b: &(String, bool), fold: crate::complete::Fold) -> bool {
+    if a.1 || b.1 || fold != crate::complete::Fold::Keep {
+        a.0 == b.0
+    } else {
+        a.0.eq_ignore_ascii_case(&b.0)
+    }
+}
+
+fn is_pseudo_col(w: &str) -> bool {
+    [
+        "NULL",
+        "TRUE",
+        "FALSE",
+        "ROWNUM",
+        "ROWID",
+        "LEVEL",
+        "SYSDATE",
+        "SYSTIMESTAMP",
+        "CURRENT_DATE",
+        "CURRENT_TIMESTAMP",
+        "LOCALTIMESTAMP",
+        "USER",
+        "UID",
+        "ORA_ROWSCN",
+    ]
+    .iter()
+    .any(|k| w.eq_ignore_ascii_case(k))
+}
+
+fn parse_select_cols(
+    list: &[Tok],
+    table_part: &(Option<(String, bool)>, (String, bool)),
+    alias: Option<&(String, bool)>,
+    fold: crate::complete::Fold,
+) -> Option<SingleSelectCols> {
+    if list.is_empty() {
+        return None;
+    }
+    let matches_table = |q: &(String, bool)| -> bool {
+        if let Some(a) = alias {
+            same_ident(q, a, fold) || same_ident(q, &table_part.1, fold)
+        } else {
+            same_ident(q, &table_part.1, fold)
+        }
+    };
+    let matches_schema_table = |s: &(String, bool), t: &(String, bool)| -> bool {
+        let schema_ok = match &table_part.0 {
+            Some(ts) => same_ident(s, ts, fold),
+            None => false,
+        };
+        schema_ok && same_ident(t, &table_part.1, fold)
+    };
+    let mut items = Vec::new();
+    let mut wildcards = 0usize;
+    let mut has_non_plain = false;
+    let mut depth = 0i32;
+    let mut start = 0usize;
+    for i in 0..=list.len() {
+        let at_end = i == list.len();
+        if !at_end {
+            match list[i] {
+                Tok::Punct(b'(') => depth += 1,
+                Tok::Punct(b')') => depth -= 1,
+                Tok::Punct(b',') if depth == 0 => {}
+                _ => continue,
+            }
+            if list[i] != Tok::Punct(b',') {
+                continue;
+            }
+        }
+        let item = &list[start..i];
+        start = i + 1;
+        if item.is_empty() {
+            return None;
+        }
+        match item {
+            [Tok::Punct(b'*')] => {
+                wildcards += 1;
+            }
+            [q, Tok::Punct(b'.'), Tok::Punct(b'*')] => {
+                let q = fold_tok(q, fold)?;
+                if !matches_table(&q) {
+                    return None;
+                }
+                wildcards += 1;
+            }
+            [s, Tok::Punct(b'.'), t, Tok::Punct(b'.'), Tok::Punct(b'*')] => {
+                let s = fold_tok(s, fold)?;
+                let t = fold_tok(t, fold)?;
+                if !matches_schema_table(&s, &t) {
+                    return None;
+                }
+                wildcards += 1;
+            }
+            [col] => match col {
+                Tok::Quoted(s) => items.push(Some(s.clone())),
+                Tok::Word(w) if !is_pseudo_col(w) => {
+                    items.push(Some(crate::complete::fold_ident(fold, w)))
+                }
+                _ => {
+                    has_non_plain = true;
+                    items.push(None);
+                }
+            },
+            [q, Tok::Punct(b'.'), col] => {
+                let ok = fold_tok(q, fold).is_some_and(|q| matches_table(&q));
+                match (ok, col) {
+                    (true, Tok::Quoted(s)) => items.push(Some(s.clone())),
+                    (true, Tok::Word(w)) if !is_pseudo_col(w) => {
+                        items.push(Some(crate::complete::fold_ident(fold, w)))
+                    }
+                    _ => {
+                        has_non_plain = true;
+                        items.push(None);
+                    }
+                }
+            }
+            [s, Tok::Punct(b'.'), t, Tok::Punct(b'.'), col] => {
+                let ok = match (fold_tok(s, fold), fold_tok(t, fold)) {
+                    (Some(s), Some(t)) => matches_schema_table(&s, &t),
+                    _ => false,
+                };
+                match (ok, col) {
+                    (true, Tok::Quoted(c)) => items.push(Some(c.clone())),
+                    (true, Tok::Word(w)) if !is_pseudo_col(w) => {
+                        items.push(Some(crate::complete::fold_ident(fold, w)))
+                    }
+                    _ => {
+                        has_non_plain = true;
+                        items.push(None);
+                    }
+                }
+            }
+            _ => {
+                has_non_plain = true;
+                items.push(None);
+            }
+        }
+    }
+    if wildcards > 0 {
+        if has_non_plain || wildcards > 1 {
+            return None;
+        }
+        return Some(SingleSelectCols::All);
+    }
+    Some(SingleSelectCols::List(items))
+}
+
+fn parse_single_table(
+    sql: &str,
+    strict: bool,
+    fold: crate::complete::Fold,
+) -> Option<ParsedSingle> {
     let mut toks = tokenize(sql)?;
     while toks.last() == Some(&Tok::Punct(b';')) {
         toks.pop();
@@ -713,23 +911,24 @@ fn single_table_impl(sql: &str, strict: bool) -> Option<TableRef> {
             return None;
         }
     }
-    let mut i = from? + 1;
-    let name = |t: Option<&Tok>| -> Option<String> {
+    let from = from?;
+    let mut i = from + 1;
+    let name = |t: Option<&Tok>| -> Option<(String, bool)> {
         match t? {
-            Tok::Quoted(s) => Some(s.clone()),
+            Tok::Quoted(s) => Some((s.clone(), true)),
             Tok::Word(w)
                 if !["ONLY", "LATERAL", "SELECT", "TABLE", "VALUES", "UNNEST"]
                     .iter()
                     .any(|k| w.eq_ignore_ascii_case(k)) =>
             {
-                Some(w.clone())
+                Some((crate::complete::fold_ident(fold, w), false))
             }
             _ => None,
         }
     };
     let first = name(toks.get(i))?;
     i += 1;
-    let (schema, table) = if toks.get(i) == Some(&Tok::Punct(b'.')) {
+    let (schema_part, table_part) = if toks.get(i) == Some(&Tok::Punct(b'.')) {
         let second = name(toks.get(i + 1))?;
         i += 2;
         if toks.get(i) == Some(&Tok::Punct(b'.')) {
@@ -748,14 +947,19 @@ fn single_table_impl(sql: &str, strict: bool) -> Option<TableRef> {
         CLAUSE.iter().any(|k| is_kw(t, k)) || (!strict && GROUPING.iter().any(|k| is_kw(t, k)))
     };
     // Optional alias: `AS name` or a bare name that is not a clause keyword.
-    if toks.get(i).is_some_and(|t| is_kw(t, "AS")) {
-        name(toks.get(i + 1))?;
+    let alias = if toks.get(i).is_some_and(|t| is_kw(t, "AS")) {
+        let a = name(toks.get(i + 1))?;
         i += 2;
+        Some(a)
     } else if let Some(t @ (Tok::Word(_) | Tok::Quoted(_))) = toks.get(i)
         && !is_clause(t)
     {
+        let a = fold_tok(t, fold);
         i += 1;
-    }
+        a
+    } else {
+        None
+    };
     match toks.get(i) {
         None => {}
         Some(t) if is_clause(t) => {}
@@ -790,7 +994,15 @@ fn single_table_impl(sql: &str, strict: bool) -> Option<TableRef> {
     if depth != 0 {
         return None;
     }
-    Some(TableRef { schema, table })
+    Some(ParsedSingle {
+        table: TableRef {
+            schema: schema_part.as_ref().map(|(s, _)| s.clone()),
+            table: table_part.0.clone(),
+        },
+        table_part: (schema_part, table_part),
+        alias,
+        select_list: toks[1..from].to_vec(),
+    })
 }
 
 #[cfg(test)]
@@ -886,6 +1098,44 @@ mod single_table_tests {
         ] {
             assert_eq!(single_table(sql), None, "{sql}");
         }
+    }
+
+    #[test]
+    fn single_table_select_folds_and_rejects_aliased_or_computed_cols() {
+        use crate::complete::Fold;
+        let sel = single_table_select(
+            r#"SELECT e.id, "Name", e.dept_id AS fake, 10 AS dept_id, dept_id + 1, SYSDATE FROM hr."my_emp" e"#,
+            Fold::Upper,
+        )
+        .unwrap();
+        assert_eq!(sel.table.schema.as_deref(), Some("HR"));
+        assert_eq!(sel.table.table, "my_emp");
+        assert_eq!(
+            sel.columns,
+            SingleSelectCols::List(vec![
+                Some("ID".into()),
+                Some("Name".into()),
+                None,
+                None,
+                None,
+                None,
+            ])
+        );
+
+        let all = single_table_select(r#"SELECT e.* FROM "emp" e"#, Fold::Upper).unwrap();
+        assert_eq!(all.table.schema, None);
+        assert_eq!(all.table.table, "emp");
+        assert_eq!(all.columns, SingleSelectCols::All);
+
+        // Quoted table alias must match exact case.
+        let bad_q = single_table_select(r#"SELECT "E".id FROM emp "e""#, Fold::Upper).unwrap();
+        assert_eq!(bad_q.columns, SingleSelectCols::List(vec![None]));
+
+        // Wildcard mixed with computed/aliased column disables links.
+        assert_eq!(
+            single_table_select("SELECT e.*, 1 AS dept_id FROM emp e", Fold::Upper),
+            None
+        );
     }
 }
 
