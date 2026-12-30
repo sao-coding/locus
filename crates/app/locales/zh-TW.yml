@@ -1121,8 +1121,24 @@ selstats:
 fk:
   open_ref: "開啟參照的資料列 · %{table}（%{cols}）"
   show_ref: "顯示參照此列的資料 · %{table}（%{cols}）"
-  open_hint: "開啟參照的資料列（Ctrl+點擊）"
-  open_source: "開啟 %{table} 的這筆資料"
+  open_hint: "查看參照的資料列（Ctrl+點擊：新分頁）"
+  open_source: "查看 %{table} 的這筆資料（Ctrl+點擊：新分頁）"
+  back: "上一步"
+  beside: "在分割顯示開啟"
+  window: "在新視窗開啟"
+  tab: "在新分頁開啟"
+  close: "關閉（Esc）"
+  search: "搜尋欄位或值"
+  count: "%{shown} / %{all} 欄"
+  keys: "主鍵、關聯與查詢用到的欄位"
+  others: "其他欄位"
+  nulls_show: "顯示 %{n} 個 NULL 欄位"
+  nulls_hide: "隱藏 %{n} 個 NULL 欄位"
+  no_match: "沒有符合的欄位"
+  loading: 載入中…
+  gone: "這筆資料已不存在"
+  whole: "查看完整內容"
+  copy: "複製值"
 
 runview:
   status_idle: 就緒

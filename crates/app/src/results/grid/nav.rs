@@ -15,23 +15,64 @@ pub struct FkCtx {
     pub dialect: locus_core::util::copyfmt::Dialect,
 }
 
+/// Rows of a table found by the values of some of its columns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowRef {
+    pub schema: String,
+    pub table: String,
+    pub parts: Vec<locus_core::grid::fknav::KeyPart>,
+    /// The condition on `parts`, quoted for the engine.
+    pub filter: String,
+    pub sql: String,
+}
+
+impl RowRef {
+    pub(super) fn new(
+        dialect: locus_core::util::copyfmt::Dialect,
+        quote: &dyn Fn(&str) -> String,
+        schema: &str,
+        table: &str,
+        parts: Vec<locus_core::grid::fknav::KeyPart>,
+    ) -> Self {
+        use locus_core::grid::fknav::{condition, select_where};
+        Self {
+            schema: schema.into(),
+            table: table.into(),
+            filter: condition(dialect, quote, &parts),
+            sql: select_where(dialect, quote, schema, table, &parts),
+            parts,
+        }
+    }
+}
+
+/// Where linked rows open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    Tab,
+    /// Beside the tab they were opened from.
+    Split,
+    Window,
+}
+
 /// A grid entry in the cell context menu.
 #[derive(Clone, Debug)]
 pub struct NavItem {
     pub label: String,
-    pub sql: String,
+    pub to: RowRef,
+    /// The one row a key points at (shown in the card), not rows that point here.
+    pub one: bool,
 }
 
-/// The hover link on a cell: the SELECT it opens and its tooltip.
+/// The hover link on a cell: the row it shows and its tooltip.
 pub(super) struct CellLink {
-    pub sql: String,
+    pub to: RowRef,
     pub tip: String,
 }
 
 /// From the grid up to its query tab.
 pub enum GridUp {
-    /// Open this SELECT in a new tab on the same connection and run it.
-    Open(String),
+    /// Open these rows on the same connection.
+    Open(RowRef, Place),
     /// The numbers of the range selection changed.
     Stats,
     /// A header menu entry (filter / order).
@@ -109,13 +150,14 @@ impl ResultGrid {
                                 cols = l.fk.ref_columns.join(", ")
                             )
                             .into_owned(),
-                            sql: locus_core::grid::fknav::select_where(
+                            to: RowRef::new(
                                 f.dialect,
                                 &q,
                                 &l.fk.ref_schema,
                                 &l.fk.ref_table,
-                                &parts,
+                                parts,
                             ),
+                            one: true,
                         })
                     }),
             );
@@ -144,13 +186,8 @@ impl ResultGrid {
                                 cols = l.fk.columns.join(", ")
                             )
                             .into_owned(),
-                            sql: locus_core::grid::fknav::select_where(
-                                f.dialect,
-                                &q,
-                                &f.schema,
-                                &l.fk.table,
-                                &parts,
-                            ),
+                            to: RowRef::new(f.dialect, &q, &f.schema, &l.fk.table, parts),
+                            one: false,
                         })
                     }),
             );
@@ -170,7 +207,7 @@ impl ResultGrid {
     pub(super) fn link_cell(&self, r: usize, c: usize) -> Option<CellLink> {
         if let Some(n) = self.nav_out(r, c).into_iter().next() {
             return Some(CellLink {
-                sql: n.sql,
+                to: n.to,
                 tip: t!("fk.open_hint").to_string(),
             });
         }
@@ -204,9 +241,7 @@ impl ResultGrid {
             })
             .collect::<Option<Vec<_>>>()?;
         Some(CellLink {
-            sql: locus_core::grid::fknav::select_where(
-                *dialect, &**quote, &t.schema, &t.table, &parts,
-            ),
+            to: RowRef::new(*dialect, &**quote, &t.schema, &t.table, parts),
             tip: t!("fk.open_source", table = t.table.clone()).to_string(),
         })
     }

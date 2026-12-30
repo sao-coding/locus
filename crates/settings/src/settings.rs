@@ -94,6 +94,9 @@ pub struct Settings {
     /// Alternate the tone of odd and even result rows (default on).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid_stripes: Option<bool>,
+    /// The card of a linked row lists the NULL columns of a wide table too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked_row_nulls: bool,
     /// Look for a new release on GitHub after start (default on); see `update`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_check: Option<bool>,

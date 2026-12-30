@@ -57,6 +57,8 @@ pub(super) enum EditInput {
     Text(Entity<TextareaState>),
     /// The popup only shows the value.
     View(Entity<TextareaState>),
+    /// The card of the row the cell links to (`peek.rs`).
+    Peek(Entity<super::peek::PeekCard>),
 }
 
 /// The cell being edited (or shown in the popup).
@@ -79,7 +81,7 @@ impl CellEdit {
         let now = match &self.input {
             EditInput::Line(i) => i.read(cx).value().to_string(),
             EditInput::Text(t) => t.read(cx).value().to_string(),
-            EditInput::View(_) => return None,
+            EditInput::View(_) | EditInput::Peek(_) => return None,
         };
         (now != self.initial).then_some(now)
     }
@@ -106,9 +108,9 @@ impl ResultGrid {
 
     /// The popup is open for display cell (`r`, `c`).
     pub fn popup_open(&self, r: usize, c: usize) -> bool {
-        self.editing
-            .as_ref()
-            .is_some_and(|e| e.r == r && e.c == c && !matches!(e.input, EditInput::Line(_)))
+        self.editing.as_ref().is_some_and(|e| {
+            e.r == r && e.c == c && matches!(e.input, EditInput::Text(_) | EditInput::View(_))
+        })
     }
 
     /// Opens the popup with the whole value, or closes it when it is open on this cell.
@@ -215,11 +217,9 @@ impl ResultGrid {
     /// A cell was selected (click or keys): rows picked in the gutter and a popup on another cell give way.
     pub fn on_cell_selected(&mut self, r: usize, c: usize) {
         self.clear_row_selection();
-        if self
-            .editing
-            .as_ref()
-            .is_some_and(|e| matches!(e.input, EditInput::View(_)) && (e.r, e.c) != (r, c))
-        {
+        if self.editing.as_ref().is_some_and(|e| {
+            matches!(e.input, EditInput::View(_) | EditInput::Peek(_)) && (e.r, e.c) != (r, c)
+        }) {
             self.editing = None;
         }
     }
@@ -323,7 +323,7 @@ impl ResultGrid {
         let (state, editing) = match &edit.input {
             EditInput::Text(s) => (s.clone(), true),
             EditInput::View(s) => (s.clone(), false),
-            EditInput::Line(_) => return None,
+            EditInput::Line(_) | EditInput::Peek(_) => return None,
         };
         let theme = cx.theme().clone();
         let tk = crate::shell::theme::tokens(cx);

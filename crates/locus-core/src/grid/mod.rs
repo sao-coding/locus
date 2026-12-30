@@ -3,6 +3,7 @@
 pub mod colfilter;
 pub mod colfilter_store;
 pub mod fknav;
+pub mod peek;
 pub mod rowcap;
 pub mod rowfilter;
 pub mod selstats;

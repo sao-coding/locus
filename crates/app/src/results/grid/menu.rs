@@ -108,10 +108,18 @@ pub fn grid_menu(
         menu = menu.separator();
         for n in nav {
             let me = me.clone();
-            let sql = n.sql;
-            menu = menu.item(crate::ui::menu::new(n.label).on_click(move |_, _, cx| {
-                let _ = me.update(cx, |t, cx| t.delegate().up(GridUp::Open(sql.clone()), cx));
-            }));
+            let (to, one) = (n.to, n.one);
+            menu = menu.item(
+                crate::ui::menu::new(n.label).on_click(move |_, window, cx| {
+                    let _ = me.update(cx, |t, cx| {
+                        if one {
+                            t.delegate_mut().open_peek(r, col, to.clone(), window, cx);
+                        } else {
+                            t.delegate().up(GridUp::Open(to.clone(), Place::Split), cx);
+                        }
+                    });
+                }),
+            );
         }
     }
     let MenuEdit {

@@ -23,6 +23,12 @@ use locus_core::workspace::spaces::TabPage;
 /// What every window of the app starts from: the kit's title bar, and on Linux the frame Locus
 /// draws itself. GPUI asks for the desktop's own title bar by default, which KDE would show
 /// above ours.
+fn rows_view(to: &crate::results::grid::RowRef) -> locus_core::query::table_view::TableView {
+    let mut view = locus_core::query::table_view::TableView::new(&to.schema, &to.table);
+    view.filter = to.filter.clone();
+    view
+}
+
 pub(crate) fn window_options() -> WindowOptions {
     let mut opts = TitleBar::window_options();
     if cfg!(target_os = "linux") {
@@ -721,6 +727,67 @@ impl Locus {
         let mut data = self.blank_tab(Some(conn_id), cx);
         data.table_view = Some(locus_core::query::table_view::TableView::new(schema, table));
         self.open_page_window(data, window, cx);
+    }
+
+    /// The rows a result cell links to, as a table view alone in a page window.
+    pub(crate) fn open_rows_window(
+        &mut self,
+        conn_id: String,
+        to: &crate::results::grid::RowRef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut data = self.blank_tab(Some(conn_id), cx);
+        data.table_view = Some(rows_view(to));
+        self.open_page_window(data, window, cx);
+    }
+
+    /// The rows a result cell links to, as a table view beside tab `from`. The next ones
+    /// opened from that tab take the same pane.
+    pub(crate) fn open_rows_beside(
+        &mut self,
+        from: &str,
+        conn_id: String,
+        to: &crate::results::grid::RowRef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.page_window {
+            // One page and no panes: a window of its own.
+            return self.open_rows_window(conn_id, to, window, cx);
+        }
+        let Some(kind) = self.conns.iter().find(|c| c.id == conn_id).map(|c| c.kind) else {
+            return;
+        };
+        let view = rows_view(to);
+        let beside = self
+            .rows_beside
+            .get(from)
+            .filter(|id| self.space().panes().contains(id))
+            .and_then(|id| self.space().tab(id, cx))
+            .filter(|t| {
+                let t = t.read(cx);
+                t.table_mode.is_some()
+                    && t.conn_id.as_ref() == Some(&conn_id)
+                    && !t.busy(cx)
+                    && !t.has_staged_edits(cx)
+            });
+        if let Some(tab) = beside {
+            tab.update(cx, |t, cx| t.enter_table_mode(view, kind, window, cx));
+            let sql = tab.read(cx).table_sql();
+            self.run_tab(tab, RunMode::Script, sql, window, cx);
+            self.schedule_save(cx);
+            return cx.notify();
+        }
+        let mut data = self.blank_tab(Some(conn_id), cx);
+        data.table_view = Some(view);
+        let tab = self.make_tab(&data, window, cx);
+        self.space_mut().add_tab(tab, cx);
+        self.sync_space_conns(self.active_space, cx);
+        self.rows_beside.insert(from.to_string(), data.id.clone());
+        self.split_with(&data.id, from, window, cx);
+        // The result it came from keeps the focus.
+        self.show_tab(from, window, cx);
     }
 
     /// "Show relations in new window": the diagram centred on a table, alone in a page window.

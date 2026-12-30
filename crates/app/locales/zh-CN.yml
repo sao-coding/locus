@@ -1121,8 +1121,24 @@ selstats:
 fk:
   open_ref: "打开被引用的数据行 · %{table}（%{cols}）"
   show_ref: "显示引用此行的数据 · %{table}（%{cols}）"
-  open_hint: "打开被引用的数据行（Ctrl+点击）"
-  open_source: "打开 %{table} 的这条数据"
+  open_hint: "查看被引用的数据行（Ctrl+点击：新标签页）"
+  open_source: "查看 %{table} 的这条数据（Ctrl+点击：新标签页）"
+  back: "上一步"
+  beside: "在分栏中打开"
+  window: "在新窗口中打开"
+  tab: "在新标签页中打开"
+  close: "关闭（Esc）"
+  search: "搜索列名或值"
+  count: "%{shown} / %{all} 列"
+  keys: "主键、关联与查询用到的列"
+  others: "其他列"
+  nulls_show: "显示 %{n} 个 NULL 列"
+  nulls_hide: "隐藏 %{n} 个 NULL 列"
+  no_match: "没有匹配的列"
+  loading: 加载中…
+  gone: "这条数据已不存在"
+  whole: "查看完整内容"
+  copy: "复制值"
 
 runview:
   status_idle: 就绪

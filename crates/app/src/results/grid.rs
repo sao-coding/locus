@@ -22,6 +22,9 @@ mod export;
 mod joinui;
 mod menu;
 mod nav;
+mod peek;
+#[cfg(test)]
+mod peek_tests;
 mod render;
 mod rowsel;
 mod sortcmp;
@@ -32,7 +35,7 @@ mod valuepop;
 mod view;
 
 pub use menu::{MenuEdit, grid_menu, header_menu};
-pub use nav::{FkCtx, GridUp, NavItem};
+pub use nav::{FkCtx, GridUp, NavItem, Place, RowRef};
 #[cfg(test)]
 pub use rowsel::GUTTER_W;
 pub use rowsel::gutter_w;
@@ -154,6 +157,8 @@ pub struct ResultGrid {
     /// Foreign-key navigation: one entry per source table of the result (one for a plain
     /// table, one per table of a join) and that schema's keys.
     pub fk: Vec<FkCtx>,
+    /// The connection the result came from: reads linked rows for the card (`peek.rs`).
+    pub driver: Option<std::sync::Arc<locus_core::connection::driver::DriverHandle>>,
     /// Messages up to the query tab (open a tab, selection numbers ready).
     pub on_up: Option<Rc<dyn Fn(GridUp, &mut App)>>,
     /// Table view: a header sort is an ORDER BY the server runs (column, descending; `None` = off),
@@ -209,6 +214,7 @@ impl ResultGrid {
             rowsel: RowSel::default(),
             right_col: 0,
             fk: Vec::new(),
+            driver: None,
             on_up: None,
             on_sort: None,
             sel_job: None,
@@ -255,6 +261,7 @@ impl ResultGrid {
         self.staged = Staged::default();
         self.editing = None;
         self.fk.clear();
+        self.driver = None;
         self.rowsel = RowSel::default();
         self.sel_job = None;
         self.sel_task = None;
