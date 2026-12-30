@@ -540,7 +540,7 @@ fn popup_open(cx: &mut TestAppContext, table: &Table, r: usize, c: usize) -> boo
 }
 
 /// Only values with a line break get the icon: 14 px, inside the cell's right edge, vertically
-/// centred, and the text of the cell does not move for it.
+/// centred, and the text of the cell stops short of it.
 #[gpui_kit::test]
 fn ui_inspect_multiline_cells_have_an_icon_and_single_line_cells_do_not(cx: &mut TestAppContext) {
     let (h, _view, _table) = popup_grid(cx, false);
@@ -567,8 +567,7 @@ fn ui_inspect_multiline_cells_have_an_icon_and_single_line_cells_do_not(cx: &mut
                 "row {r} has no line break and no icon"
             );
         }
-        // The text keeps the place of a single-line value's text: from the cell's padding to its
-        // right edge, the icon floats over it.
+        // The text starts where a single-line value's does and ends before the icon.
         let pad = gpui_kit::component::Size::default().table_cell_padding();
         for r in [0, 1] {
             let cell = cell_bounds(w, r, 1).unwrap();
@@ -582,6 +581,11 @@ fn ui_inspect_multiline_cells_have_an_icon_and_single_line_cells_do_not(cx: &mut
             assert!(
                 (text.center().y - cell.center().y).abs() <= px(1.),
                 "row {r}: text box {text:?} centred in {cell:?}"
+            );
+            let icon = w.find(icon_id(r, 1)).bounds();
+            assert!(
+                text.size.width > px(0.) && text.right() <= icon.left(),
+                "row {r}: text {text:?} runs under the icon {icon:?}"
             );
         }
     });

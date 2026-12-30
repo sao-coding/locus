@@ -267,7 +267,7 @@ impl Locus {
             .test_support()
             .group(group.clone())
             .flex_none()
-            .h(px(scale::H_COMPACT))
+            .h(px(scale::H_ROW))
             .mt(px(top))
             .pl(px(scale::S4))
             .pr(px(scale::S2))
@@ -340,7 +340,7 @@ impl Locus {
         Line {
             key: SharedString::from(format!("head:{key}")),
             tabs,
-            height: scale::H_COMPACT + top,
+            height: scale::H_ROW + top,
             stand,
             el,
         }
