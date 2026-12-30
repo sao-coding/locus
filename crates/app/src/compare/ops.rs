@@ -54,6 +54,7 @@ impl Locus {
                 name: c.name.clone(),
                 color: self.conn_color(&c.id, cx),
                 env: c.env,
+                badge: self.badge_of(c, cx),
             })
             .collect()
     }

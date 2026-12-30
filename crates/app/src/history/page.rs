@@ -263,7 +263,7 @@ impl HistoryPage {
 }
 
 mod detail;
-mod sql;
+pub(crate) mod sql;
 pub(crate) use sql::highlighted;
 use sql::one_line;
 

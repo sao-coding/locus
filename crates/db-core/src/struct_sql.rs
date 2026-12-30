@@ -87,16 +87,11 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                 auto: None,
                 indexes: stmt(
                     format!(
-                        "SELECT s.INDEX_NAME, COALESCE(s.COLUMN_NAME, '<expr>'), CASE WHEN s.NON_UNIQUE = 0 THEN 'Y' ELSE 'N' END, \
-                         CASE WHEN s.INDEX_NAME = 'PRIMARY' THEN 'Y' ELSE 'N' END, \
-                         CONCAT(s.INDEX_TYPE, \
-                           IF(EXISTS (SELECT 1 FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.SUB_PART IS NOT NULL), \
-                              CONCAT(' (prefix:', (SELECT GROUP_CONCAT(CONCAT(s2.SEQ_IN_INDEX, '=', s2.SUB_PART) ORDER BY s2.SEQ_IN_INDEX SEPARATOR ',') FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.SUB_PART IS NOT NULL), ')'), ''), \
-                           IF(EXISTS (SELECT 1 FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.COLLATION = 'D'), \
-                              CONCAT(' (desc:', (SELECT GROUP_CONCAT(s2.SEQ_IN_INDEX ORDER BY s2.SEQ_IN_INDEX SEPARATOR ',') FROM information_schema.STATISTICS s2 WHERE s2.TABLE_SCHEMA = s.TABLE_SCHEMA AND s2.TABLE_NAME = s.TABLE_NAME AND s2.INDEX_NAME = s.INDEX_NAME AND s2.COLLATION = 'D'), ')'), '')), \
-                         s.SEQ_IN_INDEX \
-                         FROM information_schema.STATISTICS s WHERE s.TABLE_SCHEMA = ? AND s.TABLE_NAME = ? \
-                         ORDER BY s.INDEX_NAME, s.SEQ_IN_INDEX LIMIT {cap}"
+                        "SELECT INDEX_NAME, COALESCE(COLUMN_NAME, '<expr>'), CASE WHEN NON_UNIQUE = 0 THEN 'Y' ELSE 'N' END, \
+                         CASE WHEN INDEX_NAME = 'PRIMARY' THEN 'Y' ELSE 'N' END, INDEX_TYPE, SEQ_IN_INDEX, \
+                         SUB_PART, COLLATION \
+                         FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? \
+                         ORDER BY INDEX_NAME, SEQ_IN_INDEX LIMIT {cap}"
                     ),
                     st(),
                 ),
@@ -291,23 +286,68 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
 }
 
 /// Rows arrive grouped by index name or not; the columns are ordered by position.
+/// Optional columns 6 (`SUB_PART`) and 7 (`COLLATION`) come from MySQL/MariaDB
+/// `information_schema.STATISTICS` so markers are assembled without correlated subqueries.
 pub fn fold_indexes(mut rows: Vec<Row>) -> Vec<StructIndex> {
     rows.sort_by_key(|r| pos(r, 5));
-    let mut out: Vec<StructIndex> = Vec::new();
+    let mut acc: Vec<(StructIndex, Vec<(i64, String)>, Vec<i64>)> = Vec::new();
     for r in &rows {
         let name = text(r, 0);
         let col = text(r, 1);
-        match out.iter_mut().find(|i| i.name == name) {
-            Some(i) => i.columns.push(col),
-            None => out.push(StructIndex {
-                name,
-                columns: vec![col],
-                unique: yes(r, 2),
-                primary: yes(r, 3),
-                kind: text(r, 4),
-            }),
+        let seq = pos(r, 5);
+        let sub_part = non_empty(cell(r, 6));
+        let is_desc = cell(r, 7).is_some_and(|c| c.trim().eq_ignore_ascii_case("D"));
+        let entry = match acc.iter_mut().find(|(i, _, _)| i.name == name) {
+            Some(e) => {
+                e.0.columns.push(col);
+                e
+            }
+            None => {
+                acc.push((
+                    StructIndex {
+                        name,
+                        columns: vec![col],
+                        unique: yes(r, 2),
+                        primary: yes(r, 3),
+                        kind: text(r, 4),
+                    },
+                    Vec::new(),
+                    Vec::new(),
+                ));
+                acc.last_mut().unwrap()
+            }
+        };
+        if let Some(sp) = sub_part {
+            entry.1.push((seq, sp));
+        }
+        if is_desc {
+            entry.2.push(seq);
         }
     }
+    let mut out: Vec<StructIndex> = acc
+        .into_iter()
+        .map(|(mut idx, mut prefixes, mut descs)| {
+            if !prefixes.is_empty() {
+                prefixes.sort_by_key(|(s, _)| *s);
+                let list = prefixes
+                    .into_iter()
+                    .map(|(s, sp)| format!("{s}={sp}"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                idx.kind.push_str(&format!(" (prefix:{list})"));
+            }
+            if !descs.is_empty() {
+                descs.sort_unstable();
+                let list = descs
+                    .into_iter()
+                    .map(|s| s.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                idx.kind.push_str(&format!(" (desc:{list})"));
+            }
+            idx
+        })
+        .collect();
     // Primary key first, then by name.
     out.sort_by(|a, b| {
         b.primary

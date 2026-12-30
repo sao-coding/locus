@@ -2009,6 +2009,8 @@ schema_compare:
   note_omitted_generated: "建立資料表時會略過產生欄位「%{name}」"
   note_omitted_index: "建立資料表時會略過索引「%{name}」（%{reason}）"
   version_unknown: "讀不到 MySQL／MariaDB 伺服器版本，因此不提供同步 SQL（預設值引號與 CHECK 語法依賴版本）。"
+  view_tinted: "底色"
+  view_plain: "簡潔"
   truncated_src: 來源讀取被截斷：目標多出的資料表無法確認，不會產生刪除 SQL。
   truncated_tgt: 目標讀取被截斷：目標缺少的資料表無法確認，不會產生建立 SQL。
   table_truncated: 這張表的部分結構超過讀取上限，已略過索引、外鍵和檢查條件比對。

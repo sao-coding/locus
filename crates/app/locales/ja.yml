@@ -2009,6 +2009,8 @@ schema_compare:
   note_omitted_generated: "CREATE TABLE から生成列「%{name}」は省略されます"
   note_omitted_index: "インデックス「%{name}」は省略されます（%{reason}）"
   version_unknown: "MySQL/MariaDB のサーバーバージョンを取得できないため、同期 SQL を生成できません（デフォルト値の引用符と CHECK 構文がバージョンに依存します）。"
+  view_tinted: "背景色"
+  view_plain: "シンプル"
   truncated_src: 比較元の読み取りが上限で打ち切られました。比較先のみにあるテーブルは未確認のため削除 SQL を生成しません。
   truncated_tgt: 比較先の読み取りが上限で打ち切られました。比較先に不足しているテーブルは未確認のため作成 SQL を生成しません。
   table_truncated: このテーブルの一部の構造が上限に達したため、インデックス・外部キー・CHECK 制約の比較をスキップしました。

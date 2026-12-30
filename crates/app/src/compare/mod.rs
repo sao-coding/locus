@@ -40,12 +40,26 @@ impl CompareSpec {
 }
 
 /// Connection info shown in the header pickers and popover.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct PickerConn {
     pub id: String,
     pub name: String,
     pub color: Hsla,
     pub env: Env,
+    pub badge: crate::connections::meta::Badge,
+}
+
+#[derive(Clone)]
+pub(crate) enum CachedSqlLine {
+    Comment(String),
+    Warning {
+        text: String,
+        danger: bool,
+    },
+    Sql {
+        text: SharedString,
+        runs: Vec<(std::ops::Range<usize>, HighlightStyle)>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -108,6 +122,9 @@ pub(crate) struct ComparePage {
     pub(crate) selected: HashSet<String>,
     pub(crate) cached_plan: SyncPlan,
     pub(crate) plan_dirty: bool,
+    pub(crate) cached_sql: Vec<CachedSqlLine>,
+    pub(crate) cached_sql_dark: Option<bool>,
+    pub(crate) plain_mode: bool,
     pub(crate) current_table: Option<String>,
     pub(crate) filter: FilterMode,
     pub(crate) search: Entity<InputState>,
@@ -172,6 +189,9 @@ impl ComparePage {
             selected: HashSet::new(),
             cached_plan: SyncPlan::default(),
             plan_dirty: true,
+            cached_sql: Vec::new(),
+            cached_sql_dark: None,
+            plain_mode: crate::settings::get(cx).compare_plain,
             current_table: None,
             filter: FilterMode::Diff,
             search,
@@ -244,10 +264,75 @@ impl ComparePage {
         self.target_kind = None;
         self.cached_plan = SyncPlan::default();
         self.plan_dirty = false;
+        self.cached_sql.clear();
+        self.cached_sql_dark = None;
     }
 
     fn invalidate_plan(&mut self) {
         self.plan_dirty = true;
+        self.cached_sql_dark = None;
+    }
+
+    pub(crate) fn set_plain_mode(&mut self, plain: bool, cx: &mut Context<Self>) {
+        if self.plain_mode == plain {
+            return;
+        }
+        self.plain_mode = plain;
+        crate::settings::update(cx, |s| s.compare_plain = plain);
+        cx.notify();
+    }
+
+    /// Rebuilds syntax-highlighted SQL preview lines only when the plan or theme flips.
+    pub(crate) fn ensure_sql_highlights(&mut self, dark: bool) {
+        if self.cached_sql_dark == Some(dark) {
+            return;
+        }
+        self.cached_sql_dark = Some(dark);
+        self.cached_sql.clear();
+        if !self.cached_plan.can_sync {
+            return;
+        }
+        let src = self
+            .source
+            .as_ref()
+            .map(|s| self.side_label(s).replace(['\r', '\n'], " "))
+            .unwrap_or_default();
+        let tgt = self
+            .target
+            .as_ref()
+            .map(|s| self.side_label(s).replace(['\r', '\n'], " "))
+            .unwrap_or_default();
+        self.cached_sql.push(CachedSqlLine::Comment(format!(
+            "-- {}",
+            t!("schema_compare.sql_header", target = tgt, source = src)
+        )));
+        self.cached_sql.push(CachedSqlLine::Comment(format!(
+            "-- {}",
+            t!("schema_compare.sql_not_run")
+        )));
+        for st in &self.cached_plan.statements {
+            if let Some(w) = &st.warning {
+                let danger = st.bucket == 5 || st.bucket == 6;
+                self.cached_sql.push(CachedSqlLine::Warning {
+                    text: format!(
+                        "-- {}",
+                        t!(
+                            "schema_compare.sql_warn",
+                            msg = w.replace(['\r', '\n'], " ")
+                        )
+                    ),
+                    danger,
+                });
+            }
+            let sql = if st.sql.trim_end().ends_with(';') {
+                st.sql.clone()
+            } else {
+                format!("{};", st.sql)
+            };
+            let text = SharedString::from(sql);
+            let runs = crate::history::page::sql::highlight_runs(&text, dark);
+            self.cached_sql.push(CachedSqlLine::Sql { text, runs });
+        }
     }
 
     pub fn spec_json(&self) -> String {

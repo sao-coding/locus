@@ -483,6 +483,137 @@ fn r2_item4_left_list_rows_fill_width_and_align_counts(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn r3_item2_wrapped_rows_align_first_line_at_scale_1_and_1_5(cx: &mut TestAppContext) {
+    let (h, _locus_ent, page) = open_compare(cx, 1180.);
+    let mut s_wrap = col("wrap_src", "varchar(40)", false, Some("'pending'"), false);
+    s_wrap.auto_increment = true;
+    s_wrap.comment = Some("source wrapping comment text".into());
+    let t_wrap = col("wrap_src", "varchar(20)", true, None, false);
+
+    let s_rev = col("wrap_tgt", "varchar(20)", true, None, false);
+    let mut t_rev = col("wrap_tgt", "varchar(40)", false, Some("'pending'"), false);
+    t_rev.auto_increment = true;
+    t_rev.comment = Some("target wrapping comment text".into());
+
+    let loaded = LoadedCompare {
+        source_kind: DbKind::Mysql,
+        target_kind: DbKind::Mysql,
+        target_version: Some("8.4.13".into()),
+        source: SchemaSnapshot {
+            schema: "shop".into(),
+            tables: vec![tbl(
+                "orders",
+                vec![col("id", "bigint", false, None, true), s_wrap, s_rev],
+            )],
+            dialect: Some(locus_core::util::copyfmt::Dialect::Mysql),
+            ..Default::default()
+        },
+        target: SchemaSnapshot {
+            schema: "shop".into(),
+            tables: vec![tbl(
+                "orders",
+                vec![col("id", "bigint", false, None, true), t_wrap, t_rev],
+            )],
+            dialect: Some(locus_core::util::copyfmt::Dialect::Mysql),
+            ..Default::default()
+        },
+    };
+    page.update(cx, |p, cx| {
+        p.set_side(PickerSide::Target, ("c2".into(), "shop".into()), cx);
+        let rid = p.read_id;
+        p.apply_loaded(rid, Ok(loaded), cx);
+    });
+
+    for scale in [1.0f32, 1.5f32] {
+        cx.simulate_window_scale_factor_change(h, scale);
+        for _ in 0..3 {
+            frame(cx, h);
+        }
+        in_window(cx, h, |w, _| {
+            for (chk_id, mark_id, name_id, src_id, tgt_id) in [
+                (
+                    "cmp-ichk-wrap-orders/col/wrap_src",
+                    "cmp-imark-wrap-orders/col/wrap_src",
+                    "cmp-iname-orders/col/wrap_src",
+                    "cmp-isrc-orders/col/wrap_src",
+                    "cmp-itgt-orders/col/wrap_src",
+                ),
+                (
+                    "cmp-ichk-wrap-orders/col/wrap_tgt",
+                    "cmp-imark-wrap-orders/col/wrap_tgt",
+                    "cmp-iname-orders/col/wrap_tgt",
+                    "cmp-isrc-orders/col/wrap_tgt",
+                    "cmp-itgt-orders/col/wrap_tgt",
+                ),
+            ] {
+                let chk = bounds(w, chk_id);
+                let mark = bounds(w, mark_id);
+                let name = bounds(w, name_id);
+                let src = bounds(w, src_id);
+                let tgt = bounds(w, tgt_id);
+                assert_v_centers_aligned(
+                    &[
+                        (
+                            "chk",
+                            Bounds {
+                                size: size(chk.size.width, px(20.)),
+                                ..chk
+                            },
+                        ),
+                        (
+                            "mark",
+                            Bounds {
+                                size: size(mark.size.width, px(20.)),
+                                ..mark
+                            },
+                        ),
+                        (
+                            "name",
+                            Bounds {
+                                size: size(name.size.width, px(20.)),
+                                ..name
+                            },
+                        ),
+                        (
+                            "src",
+                            Bounds {
+                                size: size(src.size.width, px(20.)),
+                                ..src
+                            },
+                        ),
+                        (
+                            "tgt",
+                            Bounds {
+                                size: size(tgt.size.width, px(20.)),
+                                ..tgt
+                            },
+                        ),
+                    ],
+                    1.0,
+                );
+            }
+            // Also verify switching Plain/Tinted does not shift the row position or height.
+            let before = bounds(w, "cmp-irow-orders/col/wrap_src");
+            assert!(f32::from(before.size.height) >= 20.0);
+        });
+        // Flip Tinted -> Plain and ensure the exact row bounds stay identical.
+        let before_rect = in_window(cx, h, |w, _| bounds(w, "cmp-irow-orders/col/wrap_src"));
+        page.update(cx, |p, cx| p.set_plain_mode(true, cx));
+        for _ in 0..2 {
+            frame(cx, h);
+        }
+        let after_rect = in_window(cx, h, |w, _| bounds(w, "cmp-irow-orders/col/wrap_src"));
+        assert!(
+            (f32::from(before_rect.origin.y) - f32::from(after_rect.origin.y)).abs() <= 0.5
+                && (f32::from(before_rect.size.height) - f32::from(after_rect.size.height)).abs()
+                    <= 0.5,
+            "scale {scale}: switching Tinted/Plain moved row: {before_rect:?} vs {after_rect:?}"
+        );
+        page.update(cx, |p, cx| p.set_plain_mode(false, cx));
+    }
+}
+
+#[gpui_kit::test]
 fn bug_2_closing_tab_cancels_running_read(cx: &mut TestAppContext) {
     let (h, locus_ent, page) = open_compare(cx, 1180.);
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
