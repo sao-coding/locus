@@ -113,3 +113,12 @@ type Noticer interface {
 	// with bound values where reading the text takes another round trip.
 	OnNotice(f func(before bool, text string), bound bool)
 }
+
+// ReadOnlySetter is implemented by Backends that can enforce server-side
+// read-only mode on their sessions. SQL Server does not implement it because
+// it has no real session- or transaction-level read-only enforcement.
+type ReadOnlySetter interface {
+	// SetReadOnly updates the mode read by subsequent and already-open
+	// sessions. Must be non-blocking (safe on the protocol reader goroutine).
+	SetReadOnly(on bool)
+}

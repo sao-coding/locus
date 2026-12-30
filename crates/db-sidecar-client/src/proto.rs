@@ -13,6 +13,7 @@ pub const KILL_SESSION: u8 = 4;
 pub const RUN: u8 = 5;
 pub const OPEN_SESSION: u8 = 6;
 pub const CLOSE_SESSION: u8 = 7;
+pub const SET_READ_ONLY: u8 = 8;
 // sidecar -> host
 pub const STARTED: u8 = 10;
 pub const COLUMNS: u8 = 11;
@@ -26,8 +27,8 @@ pub const READY: u8 = 20;
 pub const HELLO: u8 = 21;
 
 /// Protocol version in the hello and ready frames. 2: the hello frame.
-/// 3: the notice frame and the flags of `run`.
-pub const VERSION: u16 = 3;
+/// 3: the notice frame and the flags of `run`. 4: the `set_read_only` frame.
+pub const VERSION: u16 = 4;
 /// `run` flag: read what the statement prints although it has bound values.
 pub const RUN_OUTPUT: u8 = 1;
 /// The build the hello frame must report: the workspace version, which
@@ -112,6 +113,10 @@ impl ParamLen for Param {
 
 pub fn credit_frame(qid: u32, n: u32) -> Vec<u8> {
     frame(CREDIT, qid, &n.to_le_bytes())
+}
+
+pub fn set_read_only_frame(on: bool) -> Vec<u8> {
+    frame(SET_READ_ONLY, 0, &[u8::from(on)])
 }
 
 /// Reads one frame into `buf` (reused between calls). `Ok(None)` is a clean
@@ -333,6 +338,14 @@ mod tests {
         assert_eq!(
             frame(CREDIT, 0x01020304, &[9, 8]),
             [7, 0, 0, 0, 3, 4, 3, 2, 1, 9, 8]
+        );
+        assert_eq!(
+            set_read_only_frame(true),
+            [6, 0, 0, 0, SET_READ_ONLY, 0, 0, 0, 0, 1]
+        );
+        assert_eq!(
+            set_read_only_frame(false),
+            [6, 0, 0, 0, SET_READ_ONLY, 0, 0, 0, 0, 0]
         );
     }
 

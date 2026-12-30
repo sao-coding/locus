@@ -1,4 +1,4 @@
-# Sidecar protocol (version 3)
+# Sidecar protocol (version 4)
 
 The sidecar is a child process of the host. It serves one database over its
 stdin / stdout. Code: `internal/proto` (encoding, with unit tests),
@@ -80,6 +80,7 @@ Strings are UTF-8. `str16` = `u16 length` + bytes.
 | 5 | `run` | `u32 session` (0 = pooled connection, else the qid of an `open_session`), `u32 timeout_ms`, `u32 batch_rows`, `u8 flags` (1 = report what the statement prints although it has bound values), `u16 nparams`, then per parameter `u8 kind` (0 NULL, 1 text, 2 bytes) and, for kinds 1 and 2, `u32 len` + bytes, then `sql` (rest of the payload). Same answer frames as `query`. Used for `Driver::execute` and for every statement of a pinned session. |
 | 6 | `open_session` | empty. Takes one connection out of the pool; this frame's `qid` is the session id from now on. Answered with `started` (server session id) and `done` (rows = 0), or `error`. |
 | 7 | `close_session` | empty, `qid` = session id. Cancels the statement running on it, closes and **discards** the connection (the server rolls back an open transaction), no answer. |
+| 8 | `set_read_only` | `u8 on` (0 = read-write, 1 = read-only). `qid` = 0. Enables or disables server-side read-only mode on backends that support it (Oracle); no answer. Handled on the reader goroutine in frame order so subsequent `query`, `run` and `open_session` frames see the new mode immediately. Backends without real session read-only enforcement (SQL Server) ignore it. |
 
 A query gets its own goroutine and its own database connection. The reader
 goroutine only decodes frames and hands them over, so `cancel` and `credit`
@@ -154,8 +155,8 @@ about 4.9 s longer.
 
 | Type | Name | Payload |
 |---|---|---|
-| 21 | `hello` | `u16 protocol_version` (3), `str16 build`. Always the first frame. `qid = 0`. |
-| 20 | `ready` | `u16 protocol_version` (3), `str16 driver`, `str16 server_version`. `qid = 0`. |
+| 21 | `hello` | `u16 protocol_version` (4), `str16 build`. Always the first frame. `qid = 0`. |
+| 20 | `ready` | `u16 protocol_version` (4), `str16 driver`, `str16 server_version`. `qid = 0`. |
 | 10 | `started` | `u64 session_id`: the server's connection / session id. The host keeps it for every running query. |
 | 11 | `columns` | `u16 count`, then per column: `str16 name`, `str16 type_name`, `u8 nullable` |
 | 12 | `batch` | `u32 rows`, then for every row, for every column: `u32 len` + bytes; `len = 0xFFFFFFFF` is NULL (an empty cell is `len = 0`) |
@@ -250,6 +251,22 @@ instead of `cancelled`, because the statement may still be running.
 * Identifiers are quoted with double quotes. The **row locator for edits is
   `ROWID`** (`SELECT ROWID, ...`, `UPDATE t SET c = ? WHERE ROWID = ?`); column
   origin is not reported, so the host uses `db_core::sql::single_table`.
+* **Read-only mode** (`set_read_only`): runs each pooled call or pinned-session
+  statement (or script) inside a `go-ora` transaction (`autoCommit = false`)
+  opened with `SET TRANSACTION READ ONLY`. Oracle rejects DML (`INSERT`,
+  `UPDATE`, `DELETE`, `MERGE`, `SELECT ... FOR UPDATE`) with `ORA-01456`.
+  Using a non-autocommit transaction keeps `DBMS_OUTPUT` reads from silently
+  committing and escaping read-only mode. Open user transactions
+  (`START` / `BEGIN TRANSACTION`) are never silently committed or rolled back
+  when the flag flips; a guard-managed read-only transaction (no user
+  transaction) ends with `ROLLBACK` when the call finishes so snapshots stay
+  fresh and unlocking restores normal writes without a reconnect.
+  Not stopped by `SET TRANSACTION READ ONLY`: DDL (implicitly commits),
+  PL/SQL blocks that `COMMIT` before DML, `PRAGMA AUTONOMOUS_TRANSACTION`,
+  `LOCK TABLE`, and direct `SET TRANSACTION READ WRITE`. `ALTER SESSION SET
+  READ_ONLY = TRUE` (Oracle 23.7+/26ai) is deliberately not used because it
+  breaks `DBMS_METADATA.GET_DDL` (`ORA-28193` inside `SYS.DBMS_LOCK`) and does
+  not exist on older Oracle releases.
 
 ## Catalog (host side, no frame)
 
