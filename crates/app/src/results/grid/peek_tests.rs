@@ -329,6 +329,8 @@ fn a_wide_row_is_searched_and_its_nulls_shown(cx: &mut TestAppContext) {
 /// Beside the result: one pane, which the next rows take over; the result keeps the focus.
 #[gpui_kit::test]
 fn rows_opened_beside_a_result_take_one_pane(cx: &mut TestAppContext) {
+    // The pane connects when it is shown (a driver thread).
+    cx.executor().allow_parking();
     let (h, view, _table) = orders(cx);
     let from = cx.update(|cx| view.read(cx).active_tab(cx).read(cx).id.clone());
     let filter = |cx: &mut TestAppContext| {
