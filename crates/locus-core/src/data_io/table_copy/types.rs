@@ -94,6 +94,11 @@ pub enum WarningDetail {
     DateTimeTzConvertedToUtc {
         engine: DbKind,
     },
+    /// Source timestamp without time zone is treated as UTC (`+00:00`) when
+    /// written into a target column with time zone support.
+    DateTimeNaiveAssumedUtc {
+        engine: DbKind,
+    },
     DateTimePrecisionClamped {
         engine: DbKind,
         from: u8,
@@ -108,6 +113,9 @@ pub enum WarningDetail {
     OracleJsonAsClob,
     OracleEmptyStringAsNull,
     SqlServerJsonAsNvarcharMax,
+    /// MySQL formats `FLOAT` to 6 significant digits in text protocol results,
+    /// which can lose the 7th digit of IEEE-754 single-precision values.
+    MysqlFloatTextPrecision,
     RedisNotSqlTarget,
     PrimaryKeyOmittedSubset,
     PrimaryKeyLobUnsupported {
@@ -198,15 +206,22 @@ impl fmt::Display for WarningDetail {
                 "{engine:?} TIME does not store time zone offsets; wall-clock time is kept without shifting and offset is dropped"
             ),
             Self::TimePrecisionClamped { engine, from, to } => {
-                write!(f, "time({from}) precision clamped to {engine:?} TIME({to})")
+                write!(
+                    f,
+                    "time({from}) precision clamped to {engine:?} TIME({to}); extra fractional digits are truncated"
+                )
             }
             Self::DateTimeTzConvertedToUtc { engine } => write!(
                 f,
                 "{engine:?} target column does not store time zone offsets; values are converted to UTC and stored without an offset"
             ),
+            Self::DateTimeNaiveAssumedUtc { engine } => write!(
+                f,
+                "{engine:?} target column stores time zone offsets; source values without a time zone are treated as UTC (+00:00)"
+            ),
             Self::DateTimePrecisionClamped { engine, from, to } => write!(
                 f,
-                "datetime({from}) precision clamped to {engine:?} maximum {to}"
+                "datetime({from}) precision clamped to {engine:?} maximum {to}; extra fractional digits are truncated"
             ),
             Self::UuidAsText {
                 engine,
@@ -235,6 +250,10 @@ impl fmt::Display for WarningDetail {
             Self::SqlServerJsonAsNvarcharMax => {
                 write!(f, "SQL Server stores JSON as NVARCHAR(MAX)")
             }
+            Self::MysqlFloatTextPrecision => write!(
+                f,
+                "MySQL formats FLOAT values to 6 significant digits in text results, which may lose precision on read-back"
+            ),
             Self::RedisNotSqlTarget => {
                 write!(f, "Redis is not a SQL target; mapped to TEXT")
             }
@@ -253,10 +272,19 @@ impl fmt::Display for WarningDetail {
                 source_type,
                 target_type,
                 reason,
-            } => write!(
-                f,
-                "narrowing conversion from '{source_type}' to '{target_type}' ({reason:?})"
-            ),
+            } => {
+                if *reason == NarrowingReason::FractionalPrecision {
+                    write!(
+                        f,
+                        "narrowing conversion from '{source_type}' to '{target_type}' ({reason:?}); extra fractional digits are truncated"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "narrowing conversion from '{source_type}' to '{target_type}' ({reason:?})"
+                    )
+                }
+            }
             Self::AppendTargetNotNullUnmapped => write!(
                 f,
                 "target NOT NULL column has no default and receives no value from source"
@@ -401,6 +429,17 @@ pub(crate) fn narrowing_warnings(
             out.push((
                 WarningKind::LossyType,
                 WarningDetail::DateTimeTzConvertedToUtc {
+                    engine: target_engine,
+                },
+            ));
+        }
+        (
+            NeutralType::DateTime { with_tz: false, .. },
+            NeutralType::DateTime { with_tz: true, .. },
+        ) => {
+            out.push((
+                WarningKind::LossyType,
+                WarningDetail::DateTimeNaiveAssumedUtc {
                     engine: target_engine,
                 },
             ));
@@ -725,18 +764,18 @@ fn parse_mysql(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
         },
         "date" => NeutralType::Date,
         "time" => NeutralType::Time {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(0)),
             with_tz: false,
         },
         "datetime" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(0)),
             with_tz: false,
         },
         "timestamp" => {
             // MySQL renders TIMESTAMP in the session time zone without an offset.
             return (
                 NeutralType::DateTime {
-                    precision: parse_frac_prec(args.as_deref()),
+                    precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(0)),
                     with_tz: false,
                 },
                 vec![(
@@ -866,19 +905,19 @@ fn parse_postgres(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>)
         },
         "date" => NeutralType::Date,
         "time" => NeutralType::Time {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(6)),
             with_tz: rest.contains("with time zone"),
         },
         "timetz" => NeutralType::Time {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(6)),
             with_tz: true,
         },
         "timestamp" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(6)),
             with_tz: rest.contains("with time zone"),
         },
         "timestamptz" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(6)),
             with_tz: true,
         },
         "bytea" => NeutralType::Binary {
@@ -1024,11 +1063,11 @@ fn parse_oracle(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>) {
             with_tz: false,
         },
         "timestamp" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(6)),
             with_tz: rest.contains("time zone"),
         },
         "timestamp with time zone" | "timestamp with local time zone" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(6)),
             with_tz: true,
         },
         "raw" => NeutralType::Binary {
@@ -1093,7 +1132,7 @@ fn parse_sqlserver(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>
         },
         "date" => NeutralType::Date,
         "time" => NeutralType::Time {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(7)),
             with_tz: false,
         },
         "datetime" => NeutralType::DateTime {
@@ -1105,11 +1144,11 @@ fn parse_sqlserver(raw: &str) -> (NeutralType, Vec<(WarningKind, WarningDetail)>
             with_tz: false,
         },
         "datetime2" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(7)),
             with_tz: false,
         },
         "datetimeoffset" => NeutralType::DateTime {
-            precision: parse_frac_prec(args.as_deref()),
+            precision: Some(parse_frac_prec(args.as_deref()).unwrap_or(7)),
             with_tz: true,
         },
         "binary" => NeutralType::Binary {
@@ -1210,7 +1249,13 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
                 "DECIMAL(65,30)".to_string()
             }
         },
-        NeutralType::Float32 => "FLOAT".to_string(),
+        NeutralType::Float32 => {
+            w.push((
+                WarningKind::LossyType,
+                WarningDetail::MysqlFloatTextPrecision,
+            ));
+            "FLOAT".to_string()
+        }
         NeutralType::Float64 => "DOUBLE".to_string(),
         NeutralType::Text { max_len, fixed } => match (max_len, fixed) {
             (Some(n), true) if *n <= 255 => format!("CHAR({n})"),
@@ -1230,7 +1275,8 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
                 ));
             }
             match precision {
-                Some(p) if *p > 0 => {
+                Some(0) => "TIME".to_string(),
+                Some(p) => {
                     let cp = (*p).min(6);
                     if cp != *p {
                         w.push((
@@ -1244,7 +1290,7 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
                     }
                     format!("TIME({cp})")
                 }
-                _ => "TIME".to_string(),
+                None => "TIME(6)".to_string(),
             }
         }
         NeutralType::DateTime { precision, with_tz } => {
@@ -1257,7 +1303,8 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
                 ));
             }
             match precision {
-                Some(p) if *p > 0 => {
+                Some(0) => "DATETIME".to_string(),
+                Some(p) => {
                     let cp = (*p).min(6);
                     if cp != *p {
                         w.push((
@@ -1271,7 +1318,7 @@ fn emit_mysql(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) {
                     }
                     format!("DATETIME({cp})")
                 }
-                _ => "DATETIME".to_string(),
+                None => "DATETIME(6)".to_string(),
             }
         }
         NeutralType::Binary { max_len, fixed } => match (max_len, fixed) {
@@ -1321,6 +1368,18 @@ fn emit_postgres(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>
         },
         NeutralType::Date => "date".to_string(),
         NeutralType::Time { precision, with_tz } => {
+            if let Some(p) = precision
+                && *p > 6
+            {
+                w.push((
+                    WarningKind::LossyType,
+                    WarningDetail::TimePrecisionClamped {
+                        engine: DbKind::Postgres,
+                        from: *p,
+                        to: 6,
+                    },
+                ));
+            }
             let p = precision
                 .map(|v| format!("({})", v.min(6)))
                 .unwrap_or_default();
@@ -1467,6 +1526,18 @@ fn emit_oracle(ty: &NeutralType) -> (String, Vec<(WarningKind, WarningDetail)>) 
             "VARCHAR2(32)".to_string()
         }
         NeutralType::DateTime { precision, with_tz } => {
+            if let Some(p) = precision
+                && *p > 9
+            {
+                w.push((
+                    WarningKind::LossyType,
+                    WarningDetail::DateTimePrecisionClamped {
+                        engine: DbKind::Oracle,
+                        from: *p,
+                        to: 9,
+                    },
+                ));
+            }
             let p = precision
                 .map(|v| format!("({})", v.min(9)))
                 .unwrap_or_default();

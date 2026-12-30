@@ -168,7 +168,7 @@ pub fn cell_to_param(
         Cell::Text(s) => match target_ty {
             NeutralType::Binary { .. } => Ok(Param::Bytes(s.as_bytes().to_vec())),
             NeutralType::Bool => Ok(Param::Text(normalize_bool(s))),
-            NeutralType::Date => Ok(Param::Text(normalize_date(s))),
+            NeutralType::Date => normalize_date(s).map(Param::Text),
             NeutralType::Time { with_tz, precision } => Ok(Param::Text(normalize_time(
                 target_engine,
                 s,
@@ -213,12 +213,24 @@ fn normalize_bool(s: &str) -> String {
     }
 }
 
-fn normalize_date(s: &str) -> String {
+fn reject_special_date(s: &str) -> Result<(), String> {
+    let lower = s.trim().to_ascii_lowercase();
+    if lower == "infinity" || lower == "-infinity" || lower == "+infinity" {
+        return Err(format!("non-finite date/timestamp '{s}' is not supported"));
+    }
+    if lower.ends_with(" bc") || lower.contains(" bc+") || lower.contains(" bc-") {
+        return Err(format!("BC date/timestamp '{s}' is not supported"));
+    }
+    Ok(())
+}
+
+fn normalize_date(s: &str) -> Result<String, String> {
     let t = s.trim();
+    reject_special_date(t)?;
     if t.len() >= 10 && t.as_bytes()[4] == b'-' && t.as_bytes()[7] == b'-' {
-        t[..10].to_string()
+        Ok(t[..10].to_string())
     } else {
-        t.to_string()
+        Ok(t.to_string())
     }
 }
 
@@ -250,12 +262,13 @@ fn split_tz(body: &str) -> (&str, Option<&str>) {
     (b, None)
 }
 
-/// Parses an ISO-8601 time-zone offset into signed seconds from UTC.
-/// Accepts `Z`, `z`, `±HH`, `±HHMM`, `±HH:MM` (with optional leading space).
-fn parse_tz_offset(raw: &str) -> Result<i64, String> {
+/// Parses an ISO-8601 time-zone offset into `(signed_seconds_from_utc, has_seconds)`.
+/// Accepts `Z`, `z`, `±HH`, `±HHMM`, `±HH:MM`, and `±HH:MM:SS` (e.g. PostgreSQL
+/// historical LMT offsets like `+08:05:43`).
+fn parse_tz_offset(raw: &str) -> Result<(i64, bool), String> {
     let t = raw.trim();
     if t.eq_ignore_ascii_case("z") {
-        return Ok(0);
+        return Ok((0, false));
     }
     let (sign, rest) = if let Some(r) = t.strip_prefix('+') {
         (1i64, r)
@@ -264,26 +277,34 @@ fn parse_tz_offset(raw: &str) -> Result<i64, String> {
     } else {
         return Err(format!("invalid time zone offset '{raw}'"));
     };
-    let (hh, mm): (i64, i64) = if let Some((h, m)) = rest.split_once(':') {
-        if h.len() != 2
-            || m.len() != 2
-            || !h.bytes().all(|b| b.is_ascii_digit())
-            || !m.bytes().all(|b| b.is_ascii_digit())
+    let (hh, mm, ss): (i64, i64, i64) = if rest.contains(':') {
+        let parts: Vec<&str> = rest.split(':').collect();
+        if !(parts.len() == 2 || parts.len() == 3)
+            || !parts
+                .iter()
+                .all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_digit()))
         {
             return Err(format!("invalid time zone offset '{raw}'"));
         }
-        (h.parse().unwrap(), m.parse().unwrap())
+        let h = parts[0].parse().unwrap();
+        let m = parts[1].parse().unwrap();
+        let s = if parts.len() == 3 {
+            parts[2].parse().unwrap()
+        } else {
+            0
+        };
+        (h, m, s)
     } else if rest.len() == 4 && rest.bytes().all(|b| b.is_ascii_digit()) {
-        (rest[..2].parse().unwrap(), rest[2..].parse().unwrap())
+        (rest[..2].parse().unwrap(), rest[2..].parse().unwrap(), 0)
     } else if rest.len() == 2 && rest.bytes().all(|b| b.is_ascii_digit()) {
-        (rest.parse().unwrap(), 0)
+        (rest.parse().unwrap(), 0, 0)
     } else {
         return Err(format!("invalid time zone offset '{raw}'"));
     };
-    if hh > 23 || mm > 59 {
+    if hh > 23 || mm > 59 || ss > 59 {
         return Err(format!("time zone offset out of range '{raw}'"));
     }
-    Ok(sign * (hh * 3600 + mm * 60))
+    Ok((sign * (hh * 3600 + mm * 60 + ss), ss != 0))
 }
 
 fn format_tz_offset_secs(offset_secs: i64) -> String {
@@ -409,7 +430,7 @@ fn normalize_time(engine: DbKind, s: &str, with_tz: bool, precision: Option<u8>)
     // TIME WITH TIME ZONE is never shifted; keep offset only on targets that store it.
     if with_tz
         && let Some(off) = tz
-        && let Ok(secs) = parse_tz_offset(off)
+        && let Ok((secs, false)) = parse_tz_offset(off)
         && matches!(engine, DbKind::Postgres | DbKind::Sqlite)
     {
         format!("{clean}{}", format_tz_offset_secs(secs))
@@ -426,6 +447,7 @@ fn normalize_datetime(
     precision: Option<u8>,
 ) -> Result<String, String> {
     let trimmed = s.trim();
+    reject_special_date(trimmed)?;
     let (date_part, rest) =
         if trimmed.len() > 10 && matches!(trimmed.as_bytes()[10], b'T' | b't' | b' ') {
             (&trimmed[..10], trimmed[11..].trim())
@@ -443,10 +465,12 @@ fn normalize_datetime(
         };
 
     let (time_body, tz) = split_tz(rest);
+    // Always truncate consistently in Rust to the target column's precision.
     let max_frac = match engine {
         DbKind::Mysql | DbKind::Postgres => precision.unwrap_or(6).min(6) as usize,
         DbKind::SqlServer => precision.unwrap_or(7).min(7) as usize,
-        DbKind::Oracle | DbKind::Sqlite | DbKind::Redis => 9,
+        DbKind::Oracle => precision.unwrap_or(6).min(9) as usize,
+        DbKind::Sqlite | DbKind::Redis => 9,
     };
     let (hms_part, frac_clean) = match time_body.split_once('.') {
         Some((hms, frac)) => {
@@ -474,11 +498,18 @@ fn normalize_datetime(
         let Some(tz_raw) = tz else {
             return Err(format!("missing time zone offset in '{trimmed}'"));
         };
-        let offset_secs = parse_tz_offset(tz_raw)?;
-        if !target_stores_offset {
-            // Convert exact instant to UTC before dropping the offset.
+        let (offset_secs, has_seconds) = parse_tz_offset(tz_raw)?;
+        if !target_stores_offset || has_seconds {
+            // Convert exact instant to UTC when the target cannot store offsets
+            // or cannot store sub-minute offset seconds (e.g. +08:05:43).
             let (utc_date, utc_hms) = shift_to_utc(date_part, hms_part, offset_secs)?;
-            return Ok(format!("{utc_date} {}", format_time(&utc_hms)));
+            if !target_stores_offset {
+                return Ok(format!("{utc_date} {}", format_time(&utc_hms)));
+            }
+            return match engine {
+                DbKind::Oracle => Ok(format!("{utc_date} {} +00:00", format_time(&utc_hms))),
+                _ => Ok(format!("{utc_date} {}+00:00", format_time(&utc_hms))),
+            };
         }
         let off_fmt = format_tz_offset_secs(offset_secs);
         return match engine {
@@ -488,18 +519,29 @@ fn normalize_datetime(
     }
 
     // Source has NO time zone: never shift wall-clock digits.
-    match engine {
-        DbKind::Oracle => {
-            if target_stores_offset {
-                let off = match tz {
-                    Some(tz_raw) => format_tz_offset_secs(parse_tz_offset(tz_raw)?),
-                    None => "+00:00".to_string(),
-                };
-                Ok(format!("{date_part} {} {off}", format_time(hms_part)))
-            } else {
-                Ok(format!("{date_part} {}", format_time(hms_part)))
+    // When targeting a column WITH time zone support, always append +00:00
+    // deterministically so the stored instant never depends on target session TZ.
+    if target_stores_offset {
+        let off_fmt = match tz {
+            Some(tz_raw) => {
+                let (secs, has_seconds) = parse_tz_offset(tz_raw)?;
+                if has_seconds {
+                    let (utc_date, utc_hms) = shift_to_utc(date_part, hms_part, secs)?;
+                    return match engine {
+                        DbKind::Oracle => {
+                            Ok(format!("{utc_date} {} +00:00", format_time(&utc_hms)))
+                        }
+                        _ => Ok(format!("{utc_date} {}+00:00", format_time(&utc_hms))),
+                    };
+                }
+                format_tz_offset_secs(secs)
             }
-        }
-        _ => Ok(format!("{date_part} {}", format_time(hms_part))),
+            None => "+00:00".to_string(),
+        };
+        return match engine {
+            DbKind::Oracle => Ok(format!("{date_part} {} {off_fmt}", format_time(hms_part))),
+            _ => Ok(format!("{date_part} {}{off_fmt}", format_time(hms_part))),
+        };
     }
+    Ok(format!("{date_part} {}", format_time(hms_part)))
 }
