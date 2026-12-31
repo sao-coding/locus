@@ -227,7 +227,7 @@ impl Locus {
         };
         let tools = toolbar::chosen(crate::settings::get(cx))
             .into_iter()
-            .filter(|t| self.offers(t.cmd, can_explain))
+            .filter(|t| self.offers(t.cmd, can_explain, cx))
             .count();
         let parts = HeadParts {
             toggle: !self.page_window,

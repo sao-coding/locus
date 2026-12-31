@@ -1459,6 +1459,12 @@ mod tests {
             &["d1"],
             Some("d1"),
         );
+        // Chosen in Settings › Toolbar too: the header still has one such button.
+        cx.update(|cx| {
+            crate::settings::update(cx, |s| {
+                s.toolbar = Some(vec!["Format".into(), "NewWindow".into()])
+            })
+        });
         in_window(cx, h, |window, cx| {
             a.update(cx, |l, cx| {
                 l.add_table_view("d1".into(), "main".into(), "users".into(), window, cx);
@@ -1467,6 +1473,10 @@ mod tests {
         frames(cx, h);
         in_window(cx, h, |w, _| {
             dump_to_file(w, "table-header-pop-out");
+            assert!(
+                !has(w, "tool-window"),
+                "the chosen button stands beside pop-out"
+            );
             let pop = bounds(w, "pop-out");
             let refresh = bounds(w, "table-refresh");
             assert_v_centers_aligned(&[("pop-out", pop), ("table-refresh", refresh)], 0.5);

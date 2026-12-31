@@ -756,6 +756,43 @@ mod tests {
         }
     }
 
+    /// The schema panel's search field is exactly as wide as the tree's rows below it.
+    #[test]
+    fn schema_search_lines_up_with_the_tree_rows() {
+        use locus_core::workspace::spaces::RightPanel;
+        crate::shell::ui_tests::with_fallback_text(|cx| {
+            let (h, l) = locus(
+                cx,
+                1100.,
+                vec![sqlite("d1", "demo", Env::Dev)],
+                &["d1"],
+                Some("d1"),
+            );
+            in_window(cx, h, |_, cx| {
+                l.update(cx, |l, cx| {
+                    if l.right_panel != Some(RightPanel::Schema) {
+                        l.toggle_right_panel(RightPanel::Schema, cx);
+                    }
+                })
+            });
+            for _ in 0..5 {
+                crate::shell::ui_tests::frame(cx, h);
+            }
+            in_window(cx, h, |w, _| {
+                let row = w.find(("obj", 0usize)).bounds();
+                let field = w
+                    .elements()
+                    .into_iter()
+                    .filter(|e| path_str(e.path()).contains("/schema-search-row/"))
+                    .map(|e| e.bounds())
+                    .max_by(|a, b| a.size.width.partial_cmp(&b.size.width).unwrap())
+                    .expect("search field");
+                assert_left_aligned(&[("field", field), ("row", row)], 0.5);
+                assert_right_aligned(&[("field", field), ("row", row)], 0.5);
+            });
+        });
+    }
+
     /// The smallest window with both side panels, and a split of it: the strip and all in it
     /// stay inside their pane, what does not fit having moved into the "⋯" menu.
     #[test]
