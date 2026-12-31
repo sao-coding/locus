@@ -1,4 +1,44 @@
 # Changelog
+## 0.9.0-rc.5 (2026-12-31)
+
+### Features
+
+- The pictures for choosing the window background now show a calm wallpaper instead of rainbow stripes.
+- View tabs and choices are now capsules with a clear outline, result tabs show how many rows they hold, and choices can be switched with the arrow keys and turn into a dropdown when there is no room
+- The icon you choose for a connection now replaces the database logo on its badge everywhere.
+- Copy a saved connection, with its password, as a connection string to hand to a colleague
+- Copy tables, with their structure and rows, to another connection, also when it is a different kind of database: right-click a table and choose "Copy to another connection…"
+- Corners now look the same across the app, in three sizes for tags, controls and surfaces, and diagram tables no longer show square corners or a doubled outline.
+- The database button above the editor is gone; "Edit connection" is now at the end of the connection menu.
+- Long table names no longer run under the arrow on a card in a relationship diagram, and the table panel now has a scrollbar and keeps long names, types and comments inside it.
+- Relationship diagrams now draw their lines as right angles with rounded corners by default. The View menu still switches to curves.
+- The link in a result cell shows the row it points to in a card beside the cell instead of a new tab: search its columns, follow its keys, or open it beside the result, in a window or in a tab
+- Tabs, choices, the tab list, dialogs and folded sections now move smoothly, and everything stays instant with reduce motion on
+- Adding a connection now starts by searching for the database type or pasting its URL, then shows a shorter form with the less common settings folded away.
+- A new window now holds just one page and keeps its SQL, and the toolbar drops buttons already on screen (new tab, History, Git, Replace) and has a working Diagram button
+- Rebuilt Compare structure as a full page tab with side-by-side diffs, risk warnings, and sync SQL preview
+- Tabs in the sidebar all have the same height, so the list no longer jumps when you select one. Drag a tab onto the middle of another to show the two side by side, or onto its edge to move it. A connection's colour is now a dot, the same one its group of tabs has, instead of a bar on the left.
+- The accent colour (Run button, selections, focus and links) now follows the colour of the Space you are in.
+- You can now put the Schema and Git panel on the left and your connections and tabs on the right, in Settings > Appearance or with the "Swap sides" command.
+- Switching where new tabs go now reverses the tab list too, so it reads newest first at the top or oldest first at the bottom
+- The search button sits in the middle of the title bar, the window buttons have rounded hover areas, and the headers fold to fit narrow windows
+- Tooltips show again after a right-click menu has been closed.
+
+### Fixes
+
+- A transaction whose connection was lost no longer stops you from closing a tab or the app: Rollback always ends it, and PostgreSQL connections closed by the server are recognised as lost.
+- Copy row as INSERT now writes the SQL of the connected database instead of always MySQL's, and exported INSERT statements keep column names that contain a dot whole.
+- Texts in bars, buttons and menus stand level with the icons beside them, and the numbers in the lists of Settings and the new connection window with their text
+- The count of changed settings sits level with its category, long cell texts no longer run under the open icon, and connection headers in the tab list are as tall as tabs
+- Importing a file no longer closes the app when confirming writes outside Production is turned off
+- More lost connections are recognised, so the next run reconnects: sessions ended by an administrator, server shutdown and idle timeouts on Oracle, SQL Server, MySQL and MariaDB. SQL Server no longer hangs after its connection was closed.
+- Oracle single-table query results now show foreign-key links, the linked-row card, and referencing rows while remaining read-only.
+- Oracle results of a single table show `NVARCHAR2`, `NCHAR` and `NCLOB` columns by their real type instead of `VARCHAR2`, `CHAR` and `CLOB`
+- Oracle: while a Production connection is locked, the server itself now refuses INSERT, UPDATE, DELETE and MERGE too. DDL and PL/SQL that commits by itself are still stopped only by Locus.
+- Oracle: the Structure button now works for a table a query names in lower case or through a synonym
+- Oracle results show the real column types (`VARCHAR2`, `BLOB`, `TIMESTAMP`) instead of driver names such as `NCHAR`, and `BINARY_DOUBLE` columns sort as numbers
+- Long names no longer push things out of place in the sidebar and show in full in a tooltip, long connection lists scroll, and renaming starts in the text field and is confirmed with Enter
+
 ## 0.9.0-rc.4 (2026-12-30)
 
 ### Features
