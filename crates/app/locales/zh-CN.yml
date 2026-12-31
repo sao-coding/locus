@@ -18,8 +18,8 @@ sidebar:
   remove_conn: 从这个空间移除
   group_by_conn: 按连接分组
   no_conn: 未指定连接
-  tls_unverified_tip: "连接已加密，但不校验服务器证书：能拦截连接的人可以冒充服务器。"
-  tls_disabled_tip: "未加密：密码和每一条数据都以明文传输。"
+  tls_unverified_tip: "已加密，但不校验服务器证书。"
+  tls_disabled_tip: "TLS 已禁用，连接未加密。"
 space:
   default: 我的空间
   new: 新建空间
@@ -261,10 +261,10 @@ conn:
   program_note: "作为此连接上报的程序名称（v$session.program）发送。当服务器只允许特定客户端程序时，请填入 Oracle 登录触发器允许的名称，例如 sqlplus.exe。"
   tls_required: "必须加密"
   tls_unverified: "不校验证书"
-  tls_unverified_warning: "连接会加密，但不会校验服务器的证书。只适合在你信任的网络上连接使用自签名证书的服务器：能拦截连接的人可以冒充服务器。"
+  tls_unverified_warning: "加密连接，但不校验服务器证书（例如自签名证书）。"
   tls_legacy_certs: 接受序号为负数的证书
-  tls_legacy_certs_note: "内网的 SQL Server 有些证书序号为负数，驱动程序默认会拒绝。只有在你信任的网络上连接这类服务器时才开启。"
-  tls_warning: "TLS 已禁用。用户名、密码和读取的每一条数据都会以明文在网络上传输，路径上的任何人都能读取。"
+  tls_legacy_certs_note: "允许序号为负数的 SQL Server 证书（驱动程序默认会拒绝）。"
+  tls_warning: "TLS 已禁用，连接未加密。"
   test: 测试连接
   engine: 数据库
   url_filled: 已从 URL 填入。请确认各字段，再测试或保存。
