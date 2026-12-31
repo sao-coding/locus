@@ -492,8 +492,8 @@ func (r *results) setRows() {
 	for i, n := range names {
 		cols[i] = proto.Column{Name: n, Nullable: proto.NullUnknown}
 		if i < len(cts) {
-			cols[i].Type = cts[i].DatabaseTypeName()
-			r.types[i] = cols[i].Type
+			r.types[i] = cts[i].DatabaseTypeName()
+			cols[i].Type = TypeName(r.types[i])
 			if nullable, ok := cts[i].Nullable(); ok {
 				cols[i].Nullable = proto.NotNull
 				if nullable {
