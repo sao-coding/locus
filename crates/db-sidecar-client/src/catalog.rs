@@ -484,7 +484,57 @@ fn fold_mysql_columns(rows: Rows) -> db_core::SchemaColumns {
     }))
 }
 
+/// Oracle: foreign keys declared on one table (including cross-schema targets)
+/// and same-schema foreign keys referencing it. Binds: owner, table, owner,
+/// table, row cap (last). Filtering `ALL_CONSTRAINTS` on `(OWNER, TABLE_NAME)`
+/// avoids scanning the whole schema on Oracle EBS.
+fn oracle_table_foreign_keys_sql() -> String {
+    capped(
+        "SELECT FK_NAME, FK_TABLE, FK_COLUMN, REF_OWNER, REF_TABLE, REF_COLUMN FROM ( \
+             SELECT k.CONSTRAINT_NAME AS FK_NAME, k.TABLE_NAME AS FK_TABLE, c.COLUMN_NAME AS FK_COLUMN, \
+                    r.OWNER AS REF_OWNER, r.TABLE_NAME AS REF_TABLE, rc.COLUMN_NAME AS REF_COLUMN, \
+                    c.POSITION AS POS \
+             FROM ALL_CONSTRAINTS k \
+             JOIN ALL_CONS_COLUMNS c ON c.OWNER = k.OWNER AND c.CONSTRAINT_NAME = k.CONSTRAINT_NAME \
+             JOIN ALL_CONSTRAINTS r ON r.OWNER = k.R_OWNER AND r.CONSTRAINT_NAME = k.R_CONSTRAINT_NAME \
+             JOIN ALL_CONS_COLUMNS rc ON rc.OWNER = r.OWNER AND rc.CONSTRAINT_NAME = r.CONSTRAINT_NAME \
+                                      AND rc.POSITION = c.POSITION \
+             WHERE k.OWNER = ? AND k.TABLE_NAME = ? AND k.CONSTRAINT_TYPE = 'R' \
+             UNION \
+             SELECT k.CONSTRAINT_NAME AS FK_NAME, k.TABLE_NAME AS FK_TABLE, c.COLUMN_NAME AS FK_COLUMN, \
+                    r.OWNER AS REF_OWNER, r.TABLE_NAME AS REF_TABLE, rc.COLUMN_NAME AS REF_COLUMN, \
+                    c.POSITION AS POS \
+             FROM ALL_CONSTRAINTS r \
+             JOIN ALL_CONSTRAINTS k ON k.R_OWNER = r.OWNER AND k.R_CONSTRAINT_NAME = r.CONSTRAINT_NAME \
+                                   AND k.OWNER = r.OWNER AND k.CONSTRAINT_TYPE = 'R' \
+             JOIN ALL_CONS_COLUMNS c ON c.OWNER = k.OWNER AND c.CONSTRAINT_NAME = k.CONSTRAINT_NAME \
+             JOIN ALL_CONS_COLUMNS rc ON rc.OWNER = r.OWNER AND rc.CONSTRAINT_NAME = r.CONSTRAINT_NAME \
+                                      AND rc.POSITION = c.POSITION \
+             WHERE r.OWNER = ? AND r.TABLE_NAME = ? AND r.CONSTRAINT_TYPE IN ('P', 'U') \
+         ) ORDER BY FK_TABLE, FK_NAME, POS",
+    )
+}
+
 impl Catalog for crate::SidecarDriver {
+    fn table_foreign_keys(
+        &self,
+        schema: &str,
+        table: &str,
+    ) -> Option<CatalogFuture<Vec<ForeignKey>>> {
+        let inner = self.inner.clone();
+        if !matches!(dialect(&inner), Ok(Dialect::Oracle)) {
+            return None;
+        }
+        let owner = Param::Text(schema.to_string());
+        let tbl = Param::Text(table.to_string());
+        let rows = fetch(
+            &inner,
+            oracle_table_foreign_keys_sql(),
+            vec![owner.clone(), tbl.clone(), owner, tbl, cap(&inner)],
+        );
+        Some(Box::pin(async move { Ok(fold_foreign_keys(rows.await?)) }))
+    }
+
     fn foreign_keys(&self, schema: &str) -> CatalogFuture<Vec<ForeignKey>> {
         let inner = self.inner.clone();
         let (sql, params) = match dialect(&inner) {
@@ -966,6 +1016,17 @@ mod tests {
             )
         );
         assert_eq!(keys[2].table, "b");
+    }
+
+    #[test]
+    fn oracle_table_foreign_keys_is_scoped_and_capped() {
+        let sql = oracle_table_foreign_keys_sql();
+        assert_eq!(sql.matches('?').count(), 5, "{sql}");
+        assert!(sql.contains("k.OWNER = ? AND k.TABLE_NAME = ?"));
+        assert!(sql.contains("r.OWNER = ? AND r.TABLE_NAME = ?"));
+        assert!(sql.contains("k.OWNER = r.OWNER"));
+        assert!(sql.contains("UNION"));
+        assert!(sql.ends_with("WHERE ROWNUM <= TO_NUMBER(?)"));
     }
 
     #[test]

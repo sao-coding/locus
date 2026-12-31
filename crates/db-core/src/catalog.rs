@@ -91,6 +91,19 @@ pub trait Catalog: Send + Sync {
     /// Every foreign key declared on the tables of one schema, sorted by
     /// table then key name. For the relationship diagram.
     fn foreign_keys(&self, schema: &str) -> CatalogFuture<Vec<ForeignKey>>;
+    /// Foreign keys declared on `schema.table` (including cross-schema targets)
+    /// and same-schema foreign keys referencing it. `None` when the driver has
+    /// no per-table read: callers use [`foreign_keys`](Self::foreign_keys) and
+    /// may cache the answer for the whole schema. When `Some`, cache per
+    /// `(schema, table)` so large schemas (Oracle EBS) are never scanned whole.
+    fn table_foreign_keys(
+        &self,
+        schema: &str,
+        table: &str,
+    ) -> Option<CatalogFuture<Vec<ForeignKey>>> {
+        let _ = (schema, table);
+        None
+    }
     /// Schemas (MySQL: databases) the user can see, in server order.
     fn schemas(&self) -> CatalogFuture<Vec<String>>;
     /// Tables and views of one schema, sorted by name.
