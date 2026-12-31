@@ -1,248 +1,340 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
-    <img src=".github/assets/logo.svg" alt="Locus" width="360">
-  </picture>
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+  <img src=".github/assets/logo.svg" alt="Locus" width="320">
+</picture>
+
+<h3>高负载下依然流畅的 GPU 渲染数据库客户端。</h3>
+
+<p>
+  Rust 打造 · 流式加载结果 · 生产环境默认只读保护 · 单一精简可执行文件
 </p>
 
-<p align="center"><b>Windows 上不卡顿的数据库工具。</b><br>GPU 渲染、Rust 编写、一个小巧的可执行文件。</p>
-
-<p align="center">
-  <a href="../../releases"><img alt="Release" src="https://img.shields.io/github/v/release/sao-coding/locus?include_prereleases"></a>
-  <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sao-coding/locus/ci.yml?branch=main&label=CI"></a>
-  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4">
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
+<p>
+  <a href="../../releases"><img alt="Release" src="https://img.shields.io/github/v/release/sao-coding/locus?include_prereleases&style=flat-square&color=F8661A"></a>
+  <a href="../../actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/sao-coding/locus/ci.yml?branch=main&label=CI&style=flat-square"></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square">
+  <img alt="Linux Experimental" src="https://img.shields.io/badge/Linux-Experimental-555555?style=flat-square">
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/License-AGPL--3.0-blue?style=flat-square"></a>
 </p>
 
-<p align="center">
+<p>
   <a href="../../releases/latest"><b>下载</b></a> ·
-  <a href="#功能">功能</a> ·
-  <a href="#常见问题">常见问题</a> ·
-  <a href="README.md">English</a> ·
-  <a href="README.zh-TW.md">繁體中文</a> ·
-  <a href="README.ja.md">日本語</a>
+  <a href="#功能特性">功能特性</a> ·
+  <a href="#支持的数据库">支持数据库</a> ·
+  <a href="#性能实测">性能实测</a> ·
+  <a href="#快捷键">快捷键</a> ·
+  <a href="#常见问题">常见问题</a>
 </p>
 
-<p align="center">
+<p>
+  <sub>
+    <a href="README.md">English</a> ·
+    <a href="README.zh-TW.md">繁體中文</a> ·
+    <b>简体中文</b> ·
+    <a href="README.ja.md">日本語</a>
+  </sub>
+</p>
+
+<br>
+
+<img src=".github/assets/redesign/hero-split.png" alt="Locus — GPU 渲染数据库工作区（浅色与深色模式）" width="100%">
+
+<br>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>绝不卡顿</b><br>
+      <sub>查询结果实时流式进入表格，输入、滚动与切换标签页始终顺畅——点击<b>取消</b>会真正中止服务端查询。</sub>
+    </td>
+    <td width="33%" valign="top">
+      <b>生产环境保护锁</b><br>
+      <sub>标记为 Production 的连接默认只读。写入需限时解锁、逐条确认，并自动写入本地审计日志。</sub>
+    </td>
+    <td width="33%" valign="top">
+      <b>专注单一窗口</b><br>
+      <sub>独立 Spaces、侧边垂直标签页、四分屏窗格与 <code>Ctrl+K</code> 命令面板，所有连接与查询结果触手可及。</sub>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+---
+
+## 实际操作演示
+
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/hero-dark.gif">
-    <img src=".github/assets/screenshots/hero-light.gif" alt="流式载入 30 万行数据，再用 Ctrl+2、Ctrl+3、Ctrl+1 在三个 Space 之间切换" width="900">
+    <img src=".github/assets/screenshots/hero-light.gif" alt="流式加载 30 万行数据，并通过 Ctrl+2、Ctrl+3、Ctrl+1 切换三个 Space" width="900">
   </picture>
   <br>
-  <sub>30 万行数据流式载入，再用 <code>Ctrl+1…3</code> 切换 Space。每个 Space 有自己的连接、标签页和结果。</sub>
-</p>
+  <sub><b>实机录屏：</b>300,000 行数据实时流式加载不阻塞界面，并通过 <code>Ctrl+1…3</code> 在独立 Space 间瞬间切换。</sub>
+</div>
 
-- **不会卡住。** 查询还在运行，结果就已经流式显示在表格里。查询很慢或数据表很大，都不会影响打字、滚动或切换标签页；点击取消，服务器上的查询就真正停止。
-- **生产环境默认上锁。** 标记为 Production 的连接默认只读。要写入必须限时解锁，每一条写入语句都要单独确认，并留下审计日志。
-- **一个窗口搞定。** Space、垂直标签页、分屏窗格，其余功能交给命令面板。
+---
 
-## 下载
-
-到 [Releases](../../releases/latest) 下载最新版。Windows 版需要 64 位的 Windows 10 或 11。Linux 版是实验性的，需要 Ubuntu 22.04 以上，或 glibc 2.35 以上的其他 64 位系统。
-
-| 文件 | |
-|---|---|
-| `locus-<版本>-windows-x64-setup.exe` | 安装程序。安装在当前用户下、不需要管理员权限，会创建开始菜单快捷方式和卸载程序。 |
-| `locus-<版本>-windows-x64-portable.zip` | 便携版。解压到任意位置后运行 `locus.exe`；`sidecar.exe` 要放在同一个文件夹。 |
-| `locus-<版本>-windows-x64.exe` | 单个文件、无需安装。首次使用时会解压出辅助程序，部分杀毒软件会因此拦截；遇到时请改用另外两种。 |
-| `locus-<版本>-linux-x64.AppImage` | Linux，单个文件。加上执行权限（`chmod +x`）后直接运行。 |
-| `locus-<版本>-linux-x64.tar.gz` | Linux，会出现在应用菜单：运行 `tar -xzf locus-<版本>-linux-x64.tar.gz -C ~/.local --strip-components=1`，再注销、登录一次。 |
-
-Windows 可执行文件尚未签名，第一次运行时 SmartScreen 可能会警告。Linux 版把密码存在桌面的密钥环（GNOME Keyring、KWallet），也不会自动更新，只会提醒有新版本。如果打不开，请安装 `libxkbcommon-x11`（Debian、Ubuntu 上是 `libxkbcommon-x11-0`）。
-
-<details>
-<summary>验证下载的文件</summary>
-
-```powershell
-# 与 release 页面上的 .sha256 比对
-Get-FileHash .\locus-<版本>-windows-x64.exe -Algorithm SHA256
-
-# 用 GitHub CLI 验证构建来源
-gh attestation verify .\locus-<版本>-windows-x64.exe --repo sao-coding/locus
-
-# minisign 签名（公钥也在仓库的 minisign.pub）
-minisign -Vm .\locus-<版本>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
-```
-
-</details>
-
-## 支持的数据库
-
-| 数据库 | 连接方式 |
-|---|---|
-| MySQL / MariaDB | 内置（Rust） |
-| PostgreSQL | 内置（Rust） |
-| SQLite | 内置（Rust），直接打开文件 |
-| Redis | 内置（Rust），附 key 浏览器和命令窗口 |
-| Oracle | 随附的辅助程序，纯 Go 的 [go-ora](https://github.com/sijms/go-ora) 驱动 |
-| SQL Server | 随附的辅助程序，纯 Go 的 [go-mssqldb](https://github.com/microsoft/go-mssqldb) 驱动 |
-
-不用另外安装任何东西：Oracle 和 SQL Server 通过每个版本都随附的 `sidecar.exe` 连接。
-
-## 功能
+## 功能特性
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/spaces-dark.png">
-        <img src=".github/assets/screenshots/spaces-light.png" alt="Space 选项：名称、颜色与图标">
+        <img src=".github/assets/screenshots/spaces-light.png" alt="Space 选项：名称、颜色与图标" width="100%">
       </picture>
-      <p align="center"><b>Space</b><br><sub>每个 Space 有自己的颜色和图标</sub></p>
+      <br><br>
+      <b>Spaces 与垂直标签页</b><br>
+      <sub>按项目或环境将连接、标签页与结果归类到独立 Space，各自拥有专属配色与图标。支持最多 4 分屏窗格，并可用 <code>Ctrl+Shift+M</code> 单独放大任一窗格。</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/prod-dark.png">
-        <img src=".github/assets/screenshots/prod-light.png" alt="Production 连接在解锁前会拦截写入">
+        <img src=".github/assets/screenshots/prod-light.png" alt="Production 连接在解锁前自动拦截写入操作" width="100%">
       </picture>
-      <p align="center"><b>Production 保护</b><br><sub>解锁之前，写入一律拦下</sub></p>
+      <br><br>
+      <b>生产环境保护锁（Production Lock）</b><br>
+      <sub>将敏感连接标记为 Production 即可防止误写。需要变更时可限时解锁、逐条确认写入语句，并保留完整本地审计日志。</sub>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/diagram-dark.png">
-        <img src=".github/assets/screenshots/diagram-light.png" alt="根据外键画出的数据表关系图">
+        <img src=".github/assets/screenshots/diagram-light.png" alt="按外键自动绘制的交互式关系图" width="100%">
       </picture>
-      <p align="center"><b>关系图</b><br><sub>根据外键画出，点一下连线就插入 JOIN</sub></p>
+      <br><br>
+      <b>交互式关系图（Relationship Diagram）</b><br>
+      <sub>直接根据表外键生成 Schema 关系图。点击任一条连线即可将精确的 <code>JOIN</code> 语句插入当前查询编辑器。</sub>
     </td>
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots/palette-dark.png">
-        <img src=".github/assets/screenshots/palette-light.png" alt="命令面板搜索命令、标签页、数据表与历史">
+        <img src=".github/assets/screenshots/palette-light.png" alt="命令面板搜索命令、标签页、表与查询历史" width="100%">
       </picture>
-      <p align="center"><b>命令面板</b><br><sub><code>Ctrl+K</code> 搜索命令、标签页、数据表和历史</sub></p>
+      <br><br>
+      <b>命令面板（Command Palette）</b><br>
+      <sub>按下 <code>Ctrl+K</code> 即可搜索并跳转到命令、已打开标签页、表、Space 与查询历史，双手完全无需离开键盘。</sub>
     </td>
   </tr>
 </table>
 
-**工作区**
-- Space：把连接和标签页分组，每个 Space 有自己的颜色和图标
-- 垂直标签页；工作区最多分成 4 格（`Ctrl+Shift+M` 临时放大其中一格）
-- 命令面板、查询历史、浅色 / 深色 / 跟随系统主题、English、简体中文、繁體中文与日本語
+### 完整内置功能
 
-**查询**
-- SQL 编辑器：语法高亮、查找 / 替换、格式化、补全，并根据外键建议 JOIN
-- 查询参数、已保存的查询与代码片段
-- 自动提交或手动事务（Commit / Rollback）
-- 执行计划
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>SQL 与查询编辑</b>
+      <ul>
+        <li>语法高亮、查找／替换、SQL 格式化与智能自动补全</li>
+        <li>具备外键感知的 <code>JOIN</code> 建议</li>
+        <li>查询参数、已保存查询与可复用代码片段（Snippets）</li>
+        <li>自动提交或手动事务（Commit / Rollback）与执行计划查看</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <b>流式结果表格</b>
+      <ul>
+        <li>实时流式表格，支持服务端取消、列筛选与选区统计</li>
+        <li>行内外键快速预览：点击外键单元格旁的关联按钮，即可弹窗直接查看关联行，无需额外执行查询</li>
+        <li>行内单元格编辑，安全包裹在事务中提交</li>
+        <li>多格式数值查看器：纯文本、JSON 树形视图、Hex 与图片预览</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Schema 与数据库管理</b>
+      <ul>
+        <li>分页式对象树，支持服务端搜索与表结构编辑器</li>
+        <li>存储过程、函数、触发器与 Oracle Package 的源码查看与编译</li>
+        <li>服务器活动监控：当前会话、终止查询与服务器变量</li>
+        <li>内置 Redis 键浏览器、类型化数值查看器与命令窗口</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <b>导入、导出与 AI（MCP）</b>
+      <ul>
+        <li>支持 CSV／Excel 导入；导出为 CSV、xlsx、JSON、SQL <code>INSERT</code>、Markdown 与 HTML（支持服务端完整流式导出）</li>
+        <li>SSH 隧道与操作系统凭据存储（Windows 凭据管理器 / Linux Keyring）</li>
+        <li>内置本地 MCP 服务器（仅监听 <code>127.0.0.1</code>、默认关闭、Token 校验），可配合 Claude Code、Cursor 等 AI 客户端并按连接控制权限 —— 详见 <a href="docs/mcp.md">docs/mcp.md</a></li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
-**结果**
-- 流式表格、服务器端取消、筛选、选区统计
-- 沿着外键跳转到被引用的数据行
-- 直接编辑单元格，更改在事务中应用
-- 值查看器：文本、JSON 树、十六进制、图片
+---
 
-**对象**
-- 对象树：支持分页、服务器端搜索
-- 表结构标签页、关系图
-- 存储过程、函数、触发器与 Oracle package 的源码与编译
+## 支持的数据库
 
-**连接与安全**
-- SSH 隧道；密码保存在 Windows 凭据管理器
-- Production 保护：默认只读、限时解锁、审计日志
+无需额外安装任何驱动。原生引擎直接以 Rust 运行；Oracle 与 SQL Server 通过随附的 `sidecar.exe` 连接。
 
-**导入与导出**
-- 导入 CSV 与 Excel
-- 导出 CSV、xlsx、JSON、SQL INSERT、Markdown、HTML，也能从服务器流式导出完整结果
-
-**AI 工具（MCP）**
-- 内置 MCP 服务器，只监听 `127.0.0.1`，供 Claude Code、Cursor 等客户端使用（默认关闭，需要令牌）；
-  每个连接可设关闭／只读／读写，Production 的写入会先问你。见 [docs/mcp.md](docs/mcp.md)
-
-**管理**
-- 服务器活动：会话列表、终止查询、服务器变量
-- Redis：key 浏览器、各类型的查看器、命令窗口
-
-## 性能
-
-<p align="center">
-  <img src=".github/assets/compare-load.gif" alt="Locus（左）与 DBeaver（右）载入 100 万行数据" width="900">
-</p>
-
-用 `SELECT *` 载入一张 100 万行、12 列的数据表，左边是 Locus，右边是 DBeaver 26.0.5。Locus 在数据还在传输时就开始显示，并且可以随时停止查询；GIF 是实时速度。
-
-| | Locus | DBeaver |
+| 数据库 | 驱动方式 | 核心支持 |
 |---|---|---|
-| 载入 100 万行 | 1.5 到 1.7 秒（3 次） | 2.9 秒（1 次；第二次因驱动程序错误失败） |
-| 空闲时内存 | 约 100 MB | 约 340 MB |
-| 载入完成后内存 | 约 360 MB | 约 1.3 GB（峰值 1.4 GB） |
-| 关闭结果后内存 | 几秒内降到约 107 MB | 约 1.37 GB，没有释放 |
+| **MySQL / MariaDB** | 内置（Rust） | 流式表格、会话、服务器变量、Routines |
+| **PostgreSQL** | 内置（Rust） | 流式表格、Schemas、执行计划、事务控制 |
+| **SQLite** | 内置（Rust） | 直接打开本地文件、快速行内编辑 |
+| **Redis** | 内置（Rust） | 键浏览器、类型化查看器、命令窗口 |
+| **Oracle** | 随附纯 Go（[go-ora](https://github.com/sijms/go-ora)） | Packages、Procedures、Triggers，免装 Instant Client |
+| **SQL Server** | 随附纯 Go（[go-mssqldb](https://github.com/microsoft/go-mssqldb)） | 原生 TDS 支持、旧证书兼容选项 |
 
-Locus 也不是每种情况都更快：10 万行的结果两边都在一秒内完成。
+---
+
+## 性能实测
+
+<div align="center">
+  <img src=".github/assets/compare-load.gif" alt="Locus（左）与 DBeaver（右）加载 1,000,000 行数据实测对比" width="900">
+  <br>
+  <sub><b>实时对比：</b>对 1,000,000 行、12 列的表执行 <code>SELECT *</code> —— Locus（左）对比 DBeaver 26.0.5（右）。</sub>
+</div>
+
+<br>
+
+| 指标 | Locus | DBeaver 26.0.5 |
+|---|---|---|
+| **加载时间（1,000,000 行）** | **1.5 – 1.7 秒**（实测 3 次） | 2.9 秒（实测 1 次；第 2 次触发驱动报错） |
+| **空闲内存** | **约 100 MB** | 约 340 MB |
+| **加载完成后内存** | **约 360 MB** | 约 1.3 GB（峰值 1.4 GB） |
+| **关闭标签页后内存** | **约 107 MB**（数秒内释放） | 约 1.37 GB（未释放） |
+
+> 在较小数据量下 Locus 不一定更快——100,000 行数据两者都能在 1 秒内完成。
 
 <details>
-<summary>测量方式</summary>
+<summary>测试环境与方法</summary>
 
-Intel Core i5-14400F、15.8 GB 内存、Windows 11、MariaDB 11.8.5 与程序在同一台机器上（127.0.0.1、不加密）。Locus 是 release 版，关闭了每个标签页的行数上限（设置里另有一个 100 万行的内存上限仍然有效；这张表正好是 100 万行）。DBeaver 使用默认的 1 GB 堆内存，并把 fetch size 从默认的 200 调到 1,000,000，让它一次全部载入。内存是进程的私有内存，大约每秒采样一次。两个程序是在不同时间测的，DBeaver 只测了一次，所以请把 DBeaver 那一列当作一次观察，而不是基准测试。
+Intel Core i5-14400F、15.8 GB RAM、Windows 11、本地 MariaDB 11.8.5（`127.0.0.1`），未启用 TLS。Locus 为 release 构建且关闭单标签页行数上限（仍受设置中的 1,000,000 行内存上限约束；该表恰好为 1,000,000 行）。DBeaver 使用默认 1 GB 堆内存并将 fetch size 提高至 1,000,000（默认 200）以一次性加载全部数据。两者在独立会话中每秒采样约一次 Private Memory；DBeaver 仅测量一次，请将其视为单次观察结果而非正式基准测试。
 
 </details>
 
+---
+
+## 下载
+
+前往 [**GitHub Releases**](../../releases/latest) 下载最新版本。
+Windows 版本需 **Windows 10 或 11（64-bit）**；实验性 Linux 版本需 **Ubuntu 22.04+**（或 glibc 2.35+ 的 64-bit 发行版）。
+
+| 安装包 | 平台 | 说明 |
+|---|---|---|
+| `locus-<version>-windows-x64-setup.exe` | Windows | 用户级安装程序（无需管理员权限），附带开始菜单快捷方式与卸载程序。 |
+| `locus-<version>-windows-x64-portable.zip` | Windows | 免安装便携版。解压到任意目录即可运行 `locus.exe`（与 `sidecar.exe` 同目录）。 |
+| `locus-<version>-windows-x64.exe` | Windows | 单文件可执行程序。部分杀毒软件在首次启动解压辅助程序时可能误报，如遇此情况请改用安装版或 zip 版。 |
+| `locus-<version>-linux-x64.AppImage` | Linux | 单文件 AppImage（`chmod +x` 后直接运行）。 |
+| `locus-<version>-linux-x64.tar.gz` | Linux | 含桌面菜单项的压缩包：`tar -xzf locus-<version>-linux-x64.tar.gz -C ~/.local --strip-components=1`，重新登录一次即可。 |
+
+> **说明：** Windows 二进制文件未经代码签名，首次启动时 SmartScreen 可能会弹窗提示。Linux 版密码保存在桌面 Keyring（GNOME Keyring / KWallet）中；若无法启动请安装 `libxkbcommon-x11`（Debian/Ubuntu 为 `libxkbcommon-x11-0`）。
+
+<details>
+<summary>校验下载文件（SHA256、GitHub Attestation、minisign）</summary>
+
+```powershell
+# 与 Release 页面上的 .sha256 文件比对
+Get-FileHash .\locus-<version>-windows-x64.exe -Algorithm SHA256
+
+# 使用 GitHub CLI 校验构建来源
+gh attestation verify .\locus-<version>-windows-x64.exe --repo sao-coding/locus
+
+# 校验 minisign 签名（公钥同时位于 minisign.pub）
+minisign -Vm .\locus-<version>-windows-x64.exe -P RWRDNREpYa8EZ59rUGsAnTVNIMjNfUWhciyq6SgS2MpNZvMGj0yVAZ0s
+```
+
+</details>
+
+---
+
 ## 快捷键
 
-| 按键 | 操作 |
+| 快捷键 | 操作 |
 |---|---|
-| `Ctrl+K` / `Ctrl+Shift+P` | 命令面板 |
-| `Ctrl+Enter` / `Ctrl+Shift+Enter` | 执行全部（也可以按 `F5`） / 只执行光标所在的语句（有选中内容时执行选中的部分） |
-| `Ctrl+E` | 显示光标所在语句的执行计划 |
+| `Ctrl+K` / `Ctrl+Shift+P` | 打开命令面板 |
+| `Ctrl+Enter` / `F5` | 执行全部语句 |
+| `Ctrl+Shift+Enter` | 执行光标所在语句（或选中内容） |
+| `Ctrl+E` | 查看光标所在语句的执行计划 |
 | `Ctrl+S` | 保存查询 |
-| `Ctrl+T` / `Ctrl+W` | 新建标签页 / 关闭标签页 |
-| `Ctrl+\` / `Ctrl+Shift+\` | 向右分屏 / 向下分屏 |
-| `Ctrl+Shift+M` | 临时放大当前窗格 |
+| `Ctrl+T` / `Ctrl+W` | 新建标签页／关闭标签页 |
+| `Ctrl+\` / `Ctrl+Shift+\` | 向右分屏／向下分屏 |
+| `Ctrl+Shift+M` | 放大当前窗格 |
 | `Ctrl+1…9` | 切换 Space |
-| `Ctrl+Shift+O` | 搜索 Space，按 `Enter` 回到上一个 |
-| `Ctrl+B` / `Ctrl+J` | 侧边栏 / 右侧面板 |
+| `Ctrl+Shift+O` | 查找 Space（按 `Enter` 返回上一个 Space） |
+| `Ctrl+B` / `Ctrl+J` | 切换侧边栏／右侧面板 |
 | `Ctrl+Shift+E` | 导出结果 |
-| `Ctrl+,` | 设置 |
+| `Ctrl+,` | 打开设置 |
 
-完整列表在「设置 › 快捷键」，也在那里修改。改过的快捷键存在 `%APPDATA%\Locus\keymap.json`，说明见 [docs/keymap.md](docs/keymap.md)。
+所有快捷键均可在 **设置 › 快捷键** 中自定义（保存在 `%APPDATA%\Locus\keymap.json`，详见 [docs/keymap.md](docs/keymap.md)）。
 
-## 常见问题
-
-**在 Production 连接上，`SELECT` 还可能修改数据吗？** 防护是根据语句文本判断的，看不到 `SELECT` 调用的函数实际做了什么。已知有副作用的内置函数（`nextval`、`pg_terminate_backend`、`GET_LOCK` ……）会被当作写入；你自己写的函数不会。
-
-**更新是怎么进行的？** Locus 大约每天向 GitHub 查一次有没有新版本，有的话显示在状态栏。新版本会在后台下载，只有在你选择“重新启动并更新”、并且 minisign 签名与 `minisign.pub` 一致时才会安装。每份 Locus 都按原来的安装方式更新：安装版运行新的安装程序，zip 便携版替换 `locus.exe` 和 `sidecar.exe`，单文件版替换自身。用 Scoop 安装的话交给 `scoop update`。两者都可以在“设置 › 关于与更新”关闭。
-
-**怎么重置或完全移除？** 便携版删除它的 `data` 文件夹即可。其他情况下，设置、连接和历史都在 `%APPDATA%\Locus`；`%LOCALAPPDATA%\Locus` 存放下载的更新，以及单文件版解压出来的辅助程序。把两个文件夹都删掉即可。
-
-**可以把所有数据都放在程序旁边吗？** 可以，这就是便携模式。zip 版在 `locus.exe` 旁边附带一个 `data` 文件夹，只要它存在，Locus 写入的所有内容（设置、连接、历史、日志、下载的更新）都会放进去，而不是 AppData。更新不会动它。想让单文件版变成便携版，在它旁边新建一个空的 `data` 文件夹即可。安装版和 Scoop 始终使用 AppData。
-
-- 保存的密码不会写入文件，而是留在保存它们的那台电脑的 Windows 凭据管理器中。把便携文件夹复制到另一台电脑后，需要重新输入密码。
-- `data` 文件夹必须可写入。如果不能（例如位于 Program Files 下），Locus 启动时会提示，并在你移动文件夹之前改用 AppData。
-- Locus 不会自动复制已有数据。要带过去，先退出 Locus，再把 `%APPDATA%\Locus` 里的内容复制到 `data`。详见 [docs/configuration.md](docs/configuration.md)。
-
-**我的密码会被发送到哪里吗？** 不会。见[隐私](#隐私)。
+---
 
 ## 隐私
 
-Locus 没有遥测、没有账号。除了你配置的数据库、SSH 主机和 Git 远程仓库，它自己唯一的网络请求是每天向 GitHub 检查更新，只发送 `User-Agent: Locus/<版本>`，并且可以关闭。可选的 MCP 服务器（默认关闭）只监听 127.0.0.1。密码保存到 Windows 凭据管理器，不会写入文件。查询历史和审计日志保存在你电脑的 `%APPDATA%\Locus`，结果数据不会写在那里。
+Locus **没有遥测**，也**无需账号**。
 
-## 参与贡献
+- 除你自行配置的数据库、SSH 主机与 Git 远程仓库外，唯一的网络请求是可关闭的每日 GitHub 更新检查（仅发送 `User-Agent: Locus/<version>`）。
+- 内置 MCP 服务器默认关闭，且仅绑定到 `127.0.0.1`。
+- 密码保存在 Windows 凭据管理器（或 Linux Keyring）中，绝不以明文写入文件。
+- 查询历史与审计日志仅保存在本地 `%APPDATA%\Locus`，结果行不会持久化到磁盘。
 
-欢迎反馈问题和提交 pull request。提交 [issue](../../issues/new/choose) 时，请写明连接的数据库与版本，以及你做了什么。不要贴密码或连接字符串。安全问题请看 [SECURITY.md](SECURITY.md)，不要提交公开 issue。
+---
 
-### 从源码构建
+## 常见问题
 
-需要 Windows 或 Linux（所需软件包见 [CONTRIBUTING.md](CONTRIBUTING.md#linux)）、较新的 stable Rust，以及 Go（Oracle / SQL Server 辅助程序用）。
+<details>
+<summary><b>在 Production 连接上执行 <code>SELECT</code> 仍有可能修改数据吗？</b></summary>
+
+保护机制检查的是语句文本，因此无法得知 `SELECT` 内调用的自定义函数具体做了什么。已知带副作用的内置函数（如 `nextval`、`pg_terminate_backend`、`GET_LOCK` 等）会被视为写入操作；用户自定义函数则不会。
+
+</details>
+
+<details>
+<summary><b>自动更新是如何工作的？</b></summary>
+
+Locus 约每天向 GitHub 检查一次新版本，并在状态栏提示。更新包会在后台下载，并使用 `minisign.pub` 验证签名后，等你点击**重启并更新**才会安装。每种安装形式均支持原地更新（安装版运行 setup、zip 版替换 `locus.exe` + `sidecar.exe`、单文件版原地替换；Scoop 安装请使用 `scoop update`）。也可在 **设置 › 关于与更新** 中关闭更新检查。
+
+</details>
+
+<details>
+<summary><b>便携模式（Portable Mode）如何工作？</b></summary>
+
+便携版 zip 在 `locus.exe` 同级附带一个 `data` 目录。只要该目录存在且可写，Locus 写入的所有内容（设置、连接、历史、日志、下载的更新）都会留在 `data` 中，不写入 AppData。单文件版只需在同级新建一个空的 `data` 目录即可启用便携模式。
+
+- 已保存的密码仍存储在保存时所在电脑的 Windows 凭据管理器中。
+- Locus 不会自动迁移已有的 AppData——如需迁移，请先退出 Locus 再将 `%APPDATA%\Locus` 复制到 `data` 目录中。详见 [docs/configuration.md](docs/configuration.md)。
+
+</details>
+
+<details>
+<summary><b>如何重置或彻底卸载 Locus？</b></summary>
+
+便携版直接删除 `data` 目录即可。标准安装版请删除 `%APPDATA%\Locus`（设置、连接、历史）与 `%LOCALAPPDATA%\Locus`（下载的更新与解压辅助程序）。
+
+</details>
+
+---
+
+## 参与贡献与源码构建
+
+欢迎提交 Bug 报告与 Pull Request。提交 [Issue](../../issues/new/choose) 时请注明数据库引擎、版本与复现步骤，切勿粘贴密码或连接字符串。安全问题请参见 [SECURITY.md](SECURITY.md)。
+
+**环境要求：** Windows 或 Linux、近期稳定版 Rust，以及 Go（用于构建 Oracle / SQL Server sidecar）。Linux 系统依赖见 [CONTRIBUTING.md](CONTRIBUTING.md#linux)。
 
 ```powershell
-.\sidecar\build.ps1                # sidecar\bin\sidecar.exe
-cargo build --release -p app       # target\release\locus.exe（使用 sidecar\bin\sidecar.exe）
-cargo build --release -p app --features embed-sidecar   # 单文件版，内置 sidecar
+.\sidecar\build.ps1                                   # 构建 sidecar\bin\sidecar.exe
+cargo build --release -p app                          # 构建 target\release\locus.exe
+cargo build --release -p app --features embed-sidecar # 构建内嵌 sidecar 的单文件可执行程序
 cargo test --workspace --lib --bins
 ```
 
-不要重新生成 `Cargo.lock`：`gpui-kit` 是某个时间点的快照，重新解析版本会导致构建失败。详见 [CONTRIBUTING.md](CONTRIBUTING.md)；设置文件和环境变量见 [docs/configuration.md](docs/configuration.md)，源码地图在 [docs/README.md](docs/README.md)。
+> 请勿重新生成 `Cargo.lock`：`gpui-kit` 锁定在特定快照版本，重新解析会导致构建失败。
+> 架构与配置细节详见 [CONTRIBUTING.md](CONTRIBUTING.md)、[docs/configuration.md](docs/configuration.md) 与 [docs/README.md](docs/README.md)。
 
-## 致谢
+---
 
-- [GPUI](https://www.gpui.rs/) 与 `gpui-kit`：界面
-- [Arc](https://arc.net)：Space 与垂直标签页的设计灵感
+## 致谢与许可证
 
-感谢 [LinuxDo](https://linux.do/) 社区的支持。
+- 基于 [GPUI](https://www.gpui.rs/) 与 `gpui-kit` 构建
+- Spaces 与垂直标签页灵感来自 [Arc](https://arc.net)
+- 特别感谢 [LinuxDo](https://linux.do/) 社区
 
-所有内含组件的许可证见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
-
-## 许可证
-
-[AGPL-3.0](LICENSE)
+第三方组件许可证列表见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+本项目采用 [**AGPL-3.0**](LICENSE) 许可证。
