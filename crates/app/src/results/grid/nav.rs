@@ -13,6 +13,8 @@ pub struct FkCtx {
     pub out_cols: Vec<bool>,
     pub driver: std::sync::Arc<locus_core::connection::driver::DriverHandle>,
     pub dialect: locus_core::util::copyfmt::Dialect,
+    /// Keys were fetched for this one table only (not the whole schema).
+    pub per_table: bool,
 }
 
 /// Rows of a table found by the values of some of its columns.
@@ -124,6 +126,7 @@ impl ResultGrid {
                         column: name.clone(),
                         value,
                         numeric: locus_core::util::copyfmt::is_numeric_type(&metas[*idx].type_name),
+                        type_name: metas[*idx].type_name.clone(),
                     }
                 })
             })
@@ -236,6 +239,7 @@ impl ResultGrid {
                         column: name.clone(),
                         value,
                         numeric: locus_core::util::copyfmt::is_numeric_type(&metas[k].type_name),
+                        type_name: metas[k].type_name.clone(),
                     }
                 })
             })

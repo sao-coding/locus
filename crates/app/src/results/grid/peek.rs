@@ -54,8 +54,10 @@ pub(super) struct PeekCard {
     table: WeakEntity<TableState<ResultGrid>>,
     driver: Arc<DriverHandle>,
     dialect: Dialect,
-    /// Foreign keys by schema.
+    /// Foreign keys by schema (whole-schema drivers).
     keys: HashMap<String, Keys>,
+    /// Foreign keys by `(schema, table)` (per-table drivers such as Oracle).
+    table_keys: HashMap<(String, String), Keys>,
     /// Per table (`schema`, `table`): its columns in the result the card was opened from.
     used: Vec<(String, String, Vec<String>)>,
     pages: Vec<Page>,
@@ -77,8 +79,12 @@ fn value_of(cell: Cell<'_>) -> Value {
 }
 
 /// The first row of `sql`; no rows = an empty result set.
-async fn first_row(driver: Arc<DriverHandle>, sql: String) -> Result<ResultSet, DbError> {
-    let mut h = driver.query(sql, QueryOptions::default());
+async fn first_row(
+    driver: Arc<DriverHandle>,
+    dialect: Dialect,
+    sql: String,
+) -> Result<ResultSet, DbError> {
+    let mut h = driver.query(fknav::first_row_sql(dialect, &sql), QueryOptions::default());
     let mut rs = ResultSet::new(Vec::new());
     while let Some(ev) = h.next().await {
         match ev {
@@ -111,26 +117,40 @@ impl PeekCard {
     }
 
     fn page_keys(&self) -> Keys {
-        self.keys
-            .get(&self.page().to.schema)
+        let to = &self.page().to;
+        self.table_keys
+            .get(&(to.schema.clone(), to.table.clone()))
+            .or_else(|| self.keys.get(&to.schema))
             .cloned()
             .unwrap_or_default()
     }
 
     /// Shows `to` on top of the pages before it.
     fn go(&mut self, to: RowRef, window: &mut Window, cx: &mut Context<Self>) {
-        let (sql, schema) = (to.sql.clone(), to.schema.clone());
+        let (sql, schema, table) = (to.sql.clone(), to.schema.clone(), to.table.clone());
         self.pages.push(Page {
             to,
             state: State::Loading,
         });
         self.turned(window, cx);
         let driver = self.driver.clone();
-        let keys = (!self.keys.contains_key(&schema))
-            .then(|| driver.catalog().map(|c| c.foreign_keys(&schema)))
-            .flatten();
+        let dialect = self.dialect;
+        let have_keys = self
+            .table_keys
+            .contains_key(&(schema.clone(), table.clone()))
+            || self.keys.contains_key(&schema);
+        let (keys_fut, per_table) = if have_keys {
+            (None, false)
+        } else if let Some(cat) = driver.catalog() {
+            match cat.table_foreign_keys(&schema, &table) {
+                Some(fut) => (Some(fut), true),
+                None => (Some(cat.foreign_keys(&schema)), false),
+            }
+        } else {
+            (None, false)
+        };
         self.load = Some(cx.spawn(async move |this, cx| {
-            let res = first_row(driver, sql).await;
+            let res = first_row(driver, dialect, sql).await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(p) = this.pages.last_mut() {
                     p.state = match res {
@@ -141,12 +161,16 @@ impl PeekCard {
                 }
                 this.relist(cx);
             });
-            // The links come later in a schema whose keys are not known yet.
-            if let Some(keys) = keys
-                && let Ok(keys) = keys.await
+            // The links come later for a table or schema whose keys are not known yet.
+            if let Some(keys_fut) = keys_fut
+                && let Ok(keys) = keys_fut.await
             {
                 let _ = this.update(cx, |this, cx| {
-                    this.keys.insert(schema, Arc::new(keys));
+                    if per_table {
+                        this.table_keys.insert((schema, table), Arc::new(keys));
+                    } else {
+                        this.keys.insert(schema, Arc::new(keys));
+                    }
                     this.relist(cx);
                 });
             }
@@ -224,6 +248,7 @@ impl PeekCard {
                     column: name.clone(),
                     value,
                     numeric: is_numeric_type(&rs.columns()[c].type_name),
+                    type_name: rs.columns()[c].type_name.clone(),
                 })
             })
             .collect::<Option<Vec<_>>>()?;
@@ -720,12 +745,18 @@ impl ResultGrid {
         if self.editing.is_some() {
             self.commit_edit(cx);
         }
-        let keys = self
-            .fk
-            .iter()
-            .filter(|f| !f.fks.is_empty())
-            .map(|f| (f.schema.clone(), Arc::new(f.fks.clone())))
-            .collect();
+        let mut keys = HashMap::new();
+        let mut table_keys = HashMap::new();
+        for f in &self.fk {
+            if f.fks.is_empty() {
+                continue;
+            }
+            if f.per_table {
+                table_keys.insert((f.schema.clone(), f.table.clone()), Arc::new(f.fks.clone()));
+            } else {
+                keys.insert(f.schema.clone(), Arc::new(f.fks.clone()));
+            }
+        }
         let used = self
             .fk
             .iter()
@@ -748,6 +779,7 @@ impl ResultGrid {
                 dialect: crate::results::ui::dialect_of(Some(&driver)),
                 driver,
                 keys,
+                table_keys,
                 used,
                 pages: Vec::new(),
                 search,

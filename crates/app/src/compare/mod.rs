@@ -3,7 +3,7 @@
 //! Read-only: "Open in new query" hands the generated SQL to a new query tab
 //! on the target connection without ever running it.
 
-mod load;
+pub(crate) mod load;
 mod ops;
 mod render;
 #[cfg(test)]

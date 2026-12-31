@@ -2,7 +2,7 @@
 //! Reads bulk `schema_columns()` + `foreign_keys()`, then calls `structure()`
 //! per table with bounded concurrency and progress reporting.
 
-use locus_core::connection::db::{Driver as _, ErrorKind, ForeignKey};
+use locus_core::connection::db::{DbError, Driver as _, ErrorKind, ForeignKey};
 use locus_core::connection::driver::DriverHandle;
 use locus_core::connection::pool::Slot;
 use locus_core::connection::schema_diff::{SchemaCaps, SchemaSnapshot, TableDef};
@@ -53,28 +53,32 @@ pub(crate) struct LoadedCompare {
     pub target: SchemaSnapshot,
 }
 
-async fn driver_of(s: &SideConn, rt: &tokio::runtime::Handle) -> Result<Arc<DriverHandle>, String> {
+/// The open driver of the side's connection, connecting first when none is.
+pub(crate) async fn driver_of(
+    s: &SideConn,
+    rt: &tokio::runtime::Handle,
+) -> Result<Arc<DriverHandle>, DbError> {
     let mut g = s.slot.lock().await;
     if let Some(d) = g.as_ref() {
         return Ok(d.clone());
     }
-    let d = DriverHandle::connect(rt, &s.conn, s.password.clone(), s.ro.clone())
-        .await
-        .map_err(|e| {
-            t!(
-                "schema_compare.failed",
-                conn = s.conn.name.clone(),
-                msg = format!(
-                    "{}: {}",
-                    locus_core::query::status::error_title(e.kind),
-                    e.message
-                )
-            )
-            .into_owned()
-        })?;
-    let d = Arc::new(d);
+    let d = Arc::new(DriverHandle::connect(rt, &s.conn, s.password.clone(), s.ro.clone()).await?);
     *g = Some(d.clone());
     Ok(d)
+}
+
+/// The text shown when a side's connection cannot be opened.
+fn connect_failed(s: &SideConn, e: DbError) -> String {
+    t!(
+        "schema_compare.failed",
+        conn = s.conn.name.clone(),
+        msg = format!(
+            "{}: {}",
+            locus_core::query::status::error_title(e.kind),
+            e.message
+        )
+    )
+    .into_owned()
 }
 
 /// Lists schemas for one connection (used by the picker popover).
@@ -82,7 +86,9 @@ pub(crate) async fn read_schemas(
     s: SideConn,
     rt: tokio::runtime::Handle,
 ) -> Result<Vec<String>, String> {
-    let d = driver_of(&s, &rt).await?;
+    let d = driver_of(&s, &rt)
+        .await
+        .map_err(|e| connect_failed(&s, e))?;
     let Some(cat) = d.catalog() else {
         return Err(t!("objects.not_available").into_owned());
     };
@@ -130,7 +136,7 @@ pub(crate) async fn read_side(
     if cancel.load(Ordering::Relaxed) {
         return Err("cancelled".into());
     }
-    let d = driver_of(s, rt).await?;
+    let d = driver_of(s, rt).await.map_err(|e| connect_failed(s, e))?;
     // Always read the server version from the open driver (pre-connect metadata is None).
     let version = locus_core::connection::schema_diff::read_server_version(&*d).await;
     let Some(cat) = d.catalog() else {

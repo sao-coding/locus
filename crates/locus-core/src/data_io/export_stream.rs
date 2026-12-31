@@ -37,6 +37,21 @@ impl Cancel {
     pub fn is_cancelled(&self) -> bool {
         self.flag.load(Ordering::SeqCst)
     }
+
+    /// Attaches the active query stream's canceller; if already cancelled,
+    /// fires immediately.
+    pub fn attach(&self, canceller: Canceller) {
+        let already = self.is_cancelled();
+        if already {
+            canceller.cancel();
+        }
+        *self.canceller.lock() = Some(canceller);
+    }
+
+    /// Clears the attached canceller once the query stream ends.
+    pub fn detach(&self) {
+        *self.canceller.lock() = None;
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]

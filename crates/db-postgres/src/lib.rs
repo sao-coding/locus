@@ -174,29 +174,58 @@ fn err_text(e: &tokio_postgres::Error) -> String {
     }
 }
 
-/// The connection ended: closed by either side, or the socket failed.
+/// The connection ended: closed by either side, or an I/O error anywhere in
+/// the source chain (e.g. a TLS error wrapping a socket reset).
 fn is_lost(e: &tokio_postgres::Error) -> bool {
-    use std::error::Error as _;
-    e.is_closed() || e.source().is_some_and(|s| s.is::<std::io::Error>())
+    let mut src: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(e);
+    while let Some(s) = src {
+        if s.is::<std::io::Error>() {
+            return true;
+        }
+        src = s.source();
+    }
+    e.is_closed()
+}
+
+/// Classifies a PostgreSQL server error.
+///
+/// Server shutdown, termination and idle timeouts are normally `FATAL` (or
+/// `PANIC`), which already maps to `Connect`; the explicit SQLSTATEs cover
+/// servers or proxies that omit the non-localised severity field (`V`, PG < 9.6).
+/// Class `08` codes emitted with severity `ERROR` leave the local session usable:
+/// `dblink` and `postgres_fdw` raise them when a remote server fails or a named
+/// connection does not exist, and `08P01` is also a wrong number of bound values.
+fn classify_db_error(
+    state: &str,
+    severity: Option<Severity>,
+    message: &str,
+    connecting: bool,
+) -> ErrorKind {
+    if connecting {
+        if state.starts_with("28") {
+            ErrorKind::Auth
+        } else {
+            ErrorKind::Connect
+        }
+    } else if state == "57014" && message.contains("statement timeout") {
+        ErrorKind::Timeout
+    } else if matches!(severity, Some(Severity::Fatal | Severity::Panic))
+        || matches!(
+            state,
+            "57P01" | "57P02" | "57P03" | "57P04" | "57P05" | "25P03"
+        )
+        || (state.starts_with("08") && severity.is_none())
+    {
+        ErrorKind::Connect
+    } else {
+        ErrorKind::Query
+    }
 }
 
 fn map_error(e: &tokio_postgres::Error, connecting: bool) -> DbError {
     if let Some(d) = e.as_db_error() {
         let state = d.code().code();
-        let kind = if connecting {
-            if state.starts_with("28") {
-                ErrorKind::Auth
-            } else {
-                ErrorKind::Connect
-            }
-        } else if state == "57014" && d.message().contains("statement timeout") {
-            ErrorKind::Timeout
-        } else if matches!(d.parsed_severity(), Some(Severity::Fatal | Severity::Panic)) {
-            // The server ends the session after such an error (shutdown, idle timeout, pg_terminate_backend).
-            ErrorKind::Connect
-        } else {
-            ErrorKind::Query
-        };
+        let kind = classify_db_error(state, d.parsed_severity(), d.message(), connecting);
         // The message carries the SQLSTATE, e.g. `[42P01] relation ... does not exist`.
         return DbError::new(kind, format!("[{state}] {}", d.message()));
     }
@@ -1331,5 +1360,215 @@ mod tests {
         assert_eq!(unhex("\\x00ff10"), Some(vec![0, 255, 16]));
         assert_eq!(unhex("\\xabc"), None);
         assert_eq!(unhex("plain"), None);
+    }
+
+    #[test]
+    fn classifies_server_errors() {
+        let cases = [
+            // Connecting
+            (
+                "28P01",
+                Some(Severity::Fatal),
+                "bad password",
+                true,
+                ErrorKind::Auth,
+            ),
+            (
+                "57P03",
+                Some(Severity::Fatal),
+                "starting up",
+                true,
+                ErrorKind::Connect,
+            ),
+            (
+                "08006",
+                None,
+                "connection failure",
+                true,
+                ErrorKind::Connect,
+            ),
+            // Timeout vs user cancel
+            (
+                "57014",
+                Some(Severity::Error),
+                "canceling statement due to statement timeout",
+                false,
+                ErrorKind::Timeout,
+            ),
+            (
+                "57014",
+                Some(Severity::Error),
+                "canceling statement due to user request",
+                false,
+                ErrorKind::Query,
+            ),
+            // Fatal / Panic always terminate the session
+            (
+                "57P01",
+                Some(Severity::Fatal),
+                "admin shutdown",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "57P02",
+                Some(Severity::Fatal),
+                "crash shutdown",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "57P03",
+                Some(Severity::Fatal),
+                "cannot connect now",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "57P04",
+                Some(Severity::Fatal),
+                "database dropped",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "57P05",
+                Some(Severity::Fatal),
+                "idle session timeout",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "25P03",
+                Some(Severity::Fatal),
+                "idle in transaction timeout",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "08P01",
+                Some(Severity::Fatal),
+                "protocol violation",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "XX000",
+                Some(Severity::Panic),
+                "crash",
+                false,
+                ErrorKind::Connect,
+            ),
+            // Explicit lost SQLSTATEs even without parsed severity (PG < 9.6 / proxy)
+            ("57P01", None, "admin shutdown", false, ErrorKind::Connect),
+            (
+                "57P02",
+                Some(Severity::Error),
+                "crash shutdown",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "57P03",
+                None,
+                "cannot connect now",
+                false,
+                ErrorKind::Connect,
+            ),
+            ("57P04", None, "database dropped", false, ErrorKind::Connect),
+            (
+                "57P05",
+                None,
+                "idle session timeout",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "25P03",
+                None,
+                "idle in transaction timeout",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "08003",
+                Some(Severity::Error),
+                "connection does not exist",
+                false,
+                ErrorKind::Query,
+            ),
+            (
+                "08P01",
+                Some(Severity::Error),
+                "bind message supplies 1 parameters",
+                false,
+                ErrorKind::Query,
+            ),
+            (
+                "08001",
+                None,
+                "unable to establish connection",
+                false,
+                ErrorKind::Connect,
+            ),
+            (
+                "08006",
+                None,
+                "connection failure",
+                false,
+                ErrorKind::Connect,
+            ),
+            // Class 08 with ERROR (e.g. dblink / postgres_fdw) leaves local session usable
+            (
+                "08001",
+                Some(Severity::Error),
+                "could not establish connection",
+                false,
+                ErrorKind::Query,
+            ),
+            (
+                "08006",
+                Some(Severity::Error),
+                "could not receive data",
+                false,
+                ErrorKind::Query,
+            ),
+            // Ordinary errors leave the session usable
+            (
+                "42P01",
+                Some(Severity::Error),
+                "relation does not exist",
+                false,
+                ErrorKind::Query,
+            ),
+            (
+                "40P01",
+                Some(Severity::Error),
+                "deadlock detected",
+                false,
+                ErrorKind::Query,
+            ),
+            (
+                "55P03",
+                Some(Severity::Error),
+                "lock not available",
+                false,
+                ErrorKind::Query,
+            ),
+            (
+                "25P02",
+                Some(Severity::Error),
+                "transaction aborted",
+                false,
+                ErrorKind::Query,
+            ),
+        ];
+        for (state, sev, msg, connecting, want) in cases {
+            assert_eq!(
+                classify_db_error(state, sev, msg, connecting),
+                want,
+                "{state} {sev:?} connecting={connecting} msg={msg:?}"
+            );
+        }
     }
 }

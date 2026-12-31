@@ -163,6 +163,7 @@ fn orders(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Locus>, Table) {
                 out_cols: Vec::new(),
                 driver,
                 dialect: Dialect::Sqlite,
+                per_table: false,
             }];
             g.set_fks(0, keys());
             t.refresh(cx);

@@ -5,6 +5,12 @@ package backend
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"io"
+	"net"
+	"syscall"
 
 	"sidecar/internal/proto"
 )
@@ -112,4 +118,45 @@ type Noticer interface {
 	// about to select, not to the one it leaves. bound: also for statements
 	// with bound values where reading the text takes another round trip.
 	OnNotice(f func(before bool, text string), bound bool)
+}
+
+// ClassifyConn classifies transport, sentinel and context errors shared by all
+// SQL backends. Returns ok=false for driver-specific or unknown errors.
+// Context errors are checked before net.Error because context.DeadlineExceeded
+// implements net.Error.
+func ClassifyConn(err error) (Failure, bool) {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return Failure{Kind: proto.KindTimeout}, true
+	case errors.Is(err, context.Canceled):
+		return Failure{Kind: proto.KindInternal}, true
+	case errors.Is(err, driver.ErrBadConn),
+		errors.Is(err, sql.ErrConnDone),
+		errors.Is(err, io.EOF),
+		errors.Is(err, io.ErrUnexpectedEOF),
+		errors.Is(err, io.ErrClosedPipe),
+		errors.Is(err, net.ErrClosed),
+		errors.Is(err, syscall.ECONNRESET),
+		errors.Is(err, syscall.ECONNABORTED),
+		errors.Is(err, syscall.ECONNREFUSED),
+		errors.Is(err, syscall.ENOTCONN),
+		errors.Is(err, syscall.EPIPE),
+		errors.Is(err, syscall.ESHUTDOWN):
+		return Failure{Kind: proto.KindConnect}, true
+	}
+	var ne net.Error
+	var op *net.OpError
+	if errors.As(err, &op) || errors.As(err, &ne) {
+		return Failure{Kind: proto.KindConnect}, true
+	}
+	return Failure{}, false
+}
+
+// ReadOnlySetter is implemented by Backends that can enforce server-side
+// read-only mode on their sessions. SQL Server does not implement it because
+// it has no real session- or transaction-level read-only enforcement.
+type ReadOnlySetter interface {
+	// SetReadOnly updates the mode read by subsequent and already-open
+	// sessions. Must be non-blocking (safe on the protocol reader goroutine).
+	SetReadOnly(on bool)
 }

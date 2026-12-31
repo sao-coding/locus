@@ -159,3 +159,21 @@ func TestRunLayout(t *testing.T) {
 		t.Fatalf("decode: %+v %v", r, err)
 	}
 }
+
+func TestReadOnlyFrame(t *testing.T) {
+	if got, want := Encode(TypeSetReadOnly, 0, EncodeReadOnly(true)), []byte{6, 0, 0, 0, 8, 0, 0, 0, 0, 1}; !bytes.Equal(got, want) {
+		t.Fatalf("true frame: got % x want % x", got, want)
+	}
+	if got, want := Encode(TypeSetReadOnly, 0, EncodeReadOnly(false)), []byte{6, 0, 0, 0, 8, 0, 0, 0, 0, 0}; !bytes.Equal(got, want) {
+		t.Fatalf("false frame: got % x want % x", got, want)
+	}
+	if on, err := DecodeReadOnly(EncodeReadOnly(true)); err != nil || !on {
+		t.Fatalf("decode true: %v %v", on, err)
+	}
+	if on, err := DecodeReadOnly(EncodeReadOnly(false)); err != nil || on {
+		t.Fatalf("decode false: %v %v", on, err)
+	}
+	if _, err := DecodeReadOnly(nil); !errors.Is(err, ErrShort) {
+		t.Fatal("empty read-only payload must fail")
+	}
+}

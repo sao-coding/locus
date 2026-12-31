@@ -357,23 +357,11 @@ async fn reader(proc: Arc<Proc>, mut out: BufReader<ChildStdout>, on_crash: OnCr
     let crashed = !proc.closing.load(Ordering::SeqCst);
     let entries = proc.queries.lock().take().unwrap_or_default();
     let mut sessions = Vec::new();
-    for (_, e) in entries {
+    for e in entries.values() {
         match e.session.load(Ordering::SeqCst) {
             0 => {}
             s => sessions.push(s),
         }
-        let msg = if crashed {
-            format!("sidecar exited unexpectedly: {cause}")
-        } else {
-            "sidecar was shut down".to_string()
-        };
-        let _ = e
-            .sink
-            .send(QueryEvent::Finished(Outcome::Failed(DbError::new(
-                ErrorKind::Internal,
-                msg,
-            ))))
-            .await;
     }
     if crashed {
         locus_log::error!(
@@ -382,9 +370,28 @@ async fn reader(proc: Arc<Proc>, mut out: BufReader<ChildStdout>, on_crash: OnCr
             cause,
             sessions.len()
         );
+        // Clear `current` and start orphan cleanup before waking callers, so
+        // `me.upgrade()` still sees the driver if the caller drops it on error.
         on_crash(proc, sessions);
     } else {
         locus_log::debug!(LOG => "sidecar reader closed pid={}", proc.pid);
+    }
+    let (kind, msg) = if crashed {
+        (
+            ErrorKind::Connect,
+            format!("sidecar exited unexpectedly: {cause}"),
+        )
+    } else {
+        (ErrorKind::Internal, "sidecar was shut down".to_string())
+    };
+    for (_, e) in entries {
+        let _ = e
+            .sink
+            .send(QueryEvent::Finished(Outcome::Failed(DbError::new(
+                kind,
+                msg.clone(),
+            ))))
+            .await;
     }
 }
 

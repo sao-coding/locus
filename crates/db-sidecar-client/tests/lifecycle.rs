@@ -108,7 +108,7 @@ async fn host_exit_kills_the_statement() {
 }
 
 /// The sidecar process is killed while a statement runs. The host finishes the
-/// handle with Failed(Internal), starts a new sidecar and kills the saved session.
+/// handle with Failed(Connect), starts a new sidecar and kills the saved session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sidecar_crash_is_recovered() {
     let mut obs = Obs::new().await;
@@ -125,9 +125,9 @@ async fn sidecar_crash_is_recovered() {
         let (_, outcome) = drain(&mut h).await;
         failed_ms.push(ms(t0.elapsed()));
         let Outcome::Failed(e) = outcome else {
-            panic!("expected Failed(Internal), got {outcome:?}")
+            panic!("expected Failed(Connect), got {outcome:?}")
         };
-        assert_eq!(e.kind, ErrorKind::Internal, "{e}");
+        assert_eq!(e.kind, ErrorKind::Connect, "{e}");
         // Without recovery MariaDB only notices the dead socket when SLEEP ends (~4.9 s in the POC).
         gone_ms.push(
             obs.gone(id, t0, lim(Duration::from_secs(4)))
@@ -144,7 +144,7 @@ async fn sidecar_crash_is_recovered() {
     }
     report(
         "sidecar_crash",
-        "sidecar killed -> handle Failed(Internal)",
+        "sidecar killed -> handle Failed(Connect)",
         "ms",
         &failed_ms,
     );

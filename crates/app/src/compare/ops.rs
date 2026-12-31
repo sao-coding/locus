@@ -59,7 +59,7 @@ impl Locus {
             .collect()
     }
 
-    fn compare_side_conn(&mut self, conn_id: &str, schema: &str) -> Option<SideConn> {
+    pub(crate) fn compare_side_conn(&mut self, conn_id: &str, schema: &str) -> Option<SideConn> {
         let conn = self.conns.iter().find(|c| c.id == conn_id).cloned()?;
         let password = self
             .store

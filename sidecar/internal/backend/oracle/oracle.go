@@ -34,7 +34,6 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"net"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -49,6 +48,21 @@ import (
 type db struct {
 	pool    *sql.DB
 	version string
+	// readOnly: run every call inside a SET TRANSACTION READ ONLY transaction.
+	// What this enforces: DML (INSERT, UPDATE, DELETE, MERGE, SELECT ... FOR
+	// UPDATE) and plain PL/SQL DML are rejected by Oracle with ORA-01456.
+	// What this does NOT cover:
+	//   - DDL (CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE), which
+	//     implicitly commits and ends the read-only transaction;
+	//   - PL/SQL blocks that execute COMMIT/ROLLBACK before DML;
+	//   - PL/SQL blocks using PRAGMA AUTONOMOUS_TRANSACTION;
+	//   - LOCK TABLE statements;
+	//   - direct SET TRANSACTION READ WRITE statements.
+	// ALTER SESSION SET READ_ONLY = TRUE (Oracle 23.7+/26ai) would also block
+	// DDL/autonomous transactions, but is deliberately not used because it
+	// breaks DBMS_METADATA.GET_DDL (ORA-28193 inside SYS.DBMS_LOCK) and does
+	// not exist on older Oracle releases (ORA-02248).
+	readOnly atomic.Bool
 	// noOutput: the user may not run DBMS_OUTPUT, so it is not asked again.
 	noOutput atomic.Bool
 }
@@ -92,6 +106,7 @@ func Open(ctx context.Context, cfg backend.Config) (backend.Backend, error) {
 func (d *db) Name() string             { return "oracle" }
 func (d *db) ServerVersion() string    { return d.version }
 func (d *db) CancelsWithContext() bool { return true }
+func (d *db) SetReadOnly(on bool)      { d.readOnly.Store(on) }
 func (d *db) Close() error             { return d.pool.Close() }
 
 func (d *db) Acquire(ctx context.Context) (backend.Session, error) {
@@ -117,21 +132,54 @@ func (d *db) Classify(err error) backend.Failure { return Classify(err) }
 func Classify(err error) backend.Failure {
 	var oe *network.OracleError
 	if errors.As(err, &oe) {
+		// ORA-02063 "preceding line from <link>": the remote end of a database
+		// link failed, this session stays usable.
+		if strings.Contains(oe.ErrMsg, "ORA-02063") {
+			return backend.Failure{Kind: proto.KindQuery, Code: uint32(oe.ErrCode)}
+		}
 		switch oe.ErrCode {
 		case 1017, 1005, 1045, 28000, 28001, 28002, 28003, 28007, 1031: // bad login, locked, expired, no CREATE SESSION
 			return backend.Failure{Kind: proto.KindAuth, Code: uint32(oe.ErrCode)}
-		case 12154, 12162, 12170, 12504, 12505, 12514, 12516, 12518, 12519, 12520, 12521, 12523, 12526, 12527, 12528, 12537, 12541, 12543, 12545, 12547, 12560:
+		case 28, // session killed (ALTER SYSTEM KILL SESSION)
+			1012, // not logged on (session ended)
+			1033, // initialization or shutdown in progress
+			1034, // Oracle not available
+			1089, // immediate shutdown or close in progress
+			1090, // shutdown in progress - connection is not permitted
+			1092, // instance terminated, disconnection forced
+			2396, // exceeded maximum idle time, please connect again
+			2397, // exceeded PRIVATE_SGA limit, logged off
+			2399, // exceeded maximum connect time, logged off
+			3113, // end-of-file on communication channel
+			3114, // not connected to Oracle
+			3135, // connection lost contact
+			3136, // inbound connection timed out
+			6413: // connection not open
+			return backend.Failure{Kind: proto.KindConnect, Code: uint32(oe.ErrCode)}
+		case 12152, // TNS: unable to send break message
+			12153, // TNS: not connected
+			// Listener / TNS connect and transport failures.
+			12154, 12162, 12170, 12504, 12505, 12514, 12516, 12518, 12519, 12520,
+			12521, 12523, 12526, 12527, 12528, 12537, 12541, 12543, 12545, 12547,
+			12560, 12564, 12570, 12571:
+			// The driver makes these itself, without an error position (-1), when
+			// this connection fails. One the server sent in an answer is about a
+			// database link: this session stays usable.
+			if oe.ErrPos() >= 0 {
+				return backend.Failure{Kind: proto.KindQuery, Code: uint32(oe.ErrCode)}
+			}
 			return backend.Failure{Kind: proto.KindConnect, Code: uint32(oe.ErrCode)}
 		}
 		return backend.Failure{Kind: proto.KindQuery, Code: uint32(oe.ErrCode)}
 	}
+	if errors.Is(err, network.ErrConnReset) {
+		return backend.Failure{Kind: proto.KindTimeout}
+	}
 	if isTLS(err) {
 		return backend.Failure{Kind: proto.KindTLS}
 	}
-	var ne net.Error
-	var op *net.OpError
-	if errors.As(err, &op) || errors.As(err, &ne) {
-		return backend.Failure{Kind: proto.KindConnect}
+	if f, ok := backend.ClassifyConn(err); ok {
+		return f
 	}
 	return backend.Failure{Kind: proto.KindInternal}
 }
@@ -159,10 +207,16 @@ type session struct {
 	db *db
 	c  *sql.Conn
 	tx *sql.Tx
+	// userTx: tx was opened (or claimed) by START / BEGIN TRANSACTION and must
+	// never be committed or rolled back by the read-only guard.
+	userTx bool
+	// txRO: tx was opened with SET TRANSACTION READ ONLY.
+	txRO bool
 	// unread: a statement ran whose DBMS_OUTPUT was not read; the next one
 	// must not show it as its own.
 	unread bool
-	// broken: reading the output failed halfway, the connection is not reused.
+	// broken: reading the output or rolling back a guard tx failed halfway,
+	// so the connection is not reused.
 	broken bool
 }
 
@@ -194,6 +248,49 @@ func (s *session) runner() runner {
 	return s.c
 }
 
+// beginReadOnly opens a non-autocommit go-ora transaction and marks it
+// READ ONLY. Using a *sql.Tx keeps autoCommit=false so PL/SQL calls such as
+// DBMS_OUTPUT.GET_LINE do not silently commit and escape read-only mode.
+func (s *session) beginReadOnly(ctx context.Context) error {
+	tx, err := s.c.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "SET TRANSACTION READ ONLY"); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	s.tx = tx
+	s.txRO = true
+	return nil
+}
+
+// prepareTx ensures read-only mode is active before executing a statement when
+// no transaction is open. An open user transaction is never touched.
+func (s *session) prepareTx(ctx context.Context) error {
+	if s.tx != nil || !s.db.readOnly.Load() {
+		return nil
+	}
+	return s.beginReadOnly(ctx)
+}
+
+// endGuardTx rolls back a guard-managed read-only transaction when a call
+// finishes so snapshots stay fresh and unlocking restores writes without a
+// reconnect. User transactions are left open.
+func (s *session) endGuardTx() error {
+	if s.tx == nil || s.userTx {
+		return nil
+	}
+	tx := s.tx
+	s.tx = nil
+	s.txRO = false
+	if err := tx.Rollback(); err != nil {
+		s.broken = true
+		return err
+	}
+	return nil
+}
+
 // control runs a transaction-control statement. A begin inside an open
 // transaction keeps it. The Tx gets a background context: cancelling a
 // statement must never roll the transaction back.
@@ -201,6 +298,14 @@ func (s *session) control(verb string) error {
 	switch verb {
 	case "begin":
 		if s.tx != nil {
+			s.userTx = true
+			return nil
+		}
+		if s.db.readOnly.Load() {
+			if err := s.beginReadOnly(context.Background()); err != nil {
+				return err
+			}
+			s.userTx = true
 			return nil
 		}
 		tx, err := s.c.BeginTx(context.Background(), nil)
@@ -208,6 +313,8 @@ func (s *session) control(verb string) error {
 			return err
 		}
 		s.tx = tx
+		s.userTx = true
+		s.txRO = false
 	case "commit", "rollback":
 		if s.tx == nil {
 			_, err := s.c.ExecContext(context.Background(), strings.ToUpper(verb))
@@ -215,6 +322,8 @@ func (s *session) control(verb string) error {
 		}
 		tx := s.tx
 		s.tx = nil
+		s.userTx = false
+		s.txRO = false
 		if verb == "commit" {
 			return tx.Commit()
 		}
@@ -256,8 +365,14 @@ func (s *session) Query(ctx context.Context, q string, params []proto.Param) (ba
 
 func (s *session) Close(discard bool) {
 	if s.tx != nil {
-		discard = true // never pool a connection with an open transaction
-		s.tx = nil
+		if s.userTx {
+			discard = true // never pool a connection with an open user transaction
+			s.tx = nil
+			s.userTx = false
+			s.txRO = false
+		} else if err := s.endGuardTx(); err != nil {
+			discard = true
+		}
 	}
 	if s.unread && !discard {
 		s.output(context.Background(), nil)
@@ -299,12 +414,15 @@ func (r *results) OnNotice(f func(before bool, text string), bound bool) {
 }
 
 func (r *results) Close() error {
+	var err error
 	if r.cur != nil {
-		err := r.cur.Close()
+		err = r.cur.Close()
 		r.cur = nil
-		return err
 	}
-	return nil
+	if rerr := r.sess.endGuardTx(); err == nil {
+		err = rerr
+	}
+	return err
 }
 
 func (r *results) NextResult() bool {
@@ -328,6 +446,10 @@ func (r *results) NextResult() bool {
 			return false
 		}
 		return true
+	}
+	if err := r.sess.prepareTx(r.ctx); err != nil {
+		r.err = err
+		return false
 	}
 	prints := canPrint(stmt)
 	// With bound values only calls are read unless the host asks: the others are

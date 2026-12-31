@@ -44,11 +44,13 @@ impl Pool {
     /// Sets the flag and puts the open driver (or the one being connected) in
     /// the matching mode.
     pub fn set_read_only(&mut self, conn_id: &str, on: bool) {
-        self.ro_flag(conn_id).store(on, Ordering::SeqCst);
+        let flag = self.ro_flag(conn_id);
+        flag.store(on, Ordering::SeqCst);
         let slot = self.slot(conn_id);
         self.rt.spawn(async move {
             if let Some(d) = slot.lock().await.as_ref() {
-                d.set_read_only(on);
+                // Re-read the latest flag so out-of-order tasks converge.
+                d.set_read_only(flag.load(Ordering::SeqCst));
             }
         });
     }

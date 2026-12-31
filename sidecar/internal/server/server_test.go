@@ -412,3 +412,87 @@ func TestCancelOnPinnedSessionKeepsConnection(t *testing.T) {
 		t.Fatal("a cancelled statement closed the pinned session")
 	}
 }
+
+type fakeRO struct {
+	*fake
+	mu      sync.Mutex
+	history []bool
+	current bool
+	seen    []bool
+}
+
+func (f *fakeRO) SetReadOnly(on bool) {
+	f.mu.Lock()
+	f.history = append(f.history, on)
+	f.current = on
+	f.mu.Unlock()
+}
+
+func (f *fakeRO) Acquire(ctx context.Context) (backend.Session, error) {
+	s, err := f.fake.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &fakeROSession{fakeSession: s.(*fakeSession), ro: f}, nil
+}
+
+type fakeROSession struct {
+	*fakeSession
+	ro *fakeRO
+}
+
+func (s *fakeROSession) Query(ctx context.Context, q string, params []proto.Param) (backend.Rows, error) {
+	s.ro.mu.Lock()
+	s.ro.seen = append(s.ro.seen, s.ro.current)
+	s.ro.mu.Unlock()
+	return s.fakeSession.Query(ctx, q, params)
+}
+
+func TestSetReadOnlyFrameOrderAndValidation(t *testing.T) {
+	be := &fakeRO{fake: newFake()}
+	h := start(t, be)
+	h.send(proto.TypeSetReadOnly, 0, proto.EncodeReadOnly(true))
+	h.send(proto.TypeQuery, 1, proto.EncodeQuery(0, 1000, "rows"))
+	h.send(proto.TypeCredit, 1, proto.EncodeU32(8))
+	h.until(proto.TypeDone)
+
+	h.send(proto.TypeSetReadOnly, 0, proto.EncodeReadOnly(false))
+	h.send(proto.TypeQuery, 2, proto.EncodeQuery(0, 1000, "rows"))
+	h.send(proto.TypeCredit, 2, proto.EncodeU32(8))
+	h.until(proto.TypeDone)
+
+	h.send(proto.TypeSetReadOnly, 0, proto.EncodeReadOnly(true))
+	h.send(proto.TypeQuery, 3, proto.EncodeQuery(0, 1000, "rows"))
+	h.send(proto.TypeCredit, 3, proto.EncodeU32(8))
+	h.until(proto.TypeDone)
+
+	// Bad payload returns an internal error without corrupting the stream.
+	h.send(proto.TypeSetReadOnly, 99, nil)
+	f := h.until(proto.TypeError)
+	if kind, _, _, _ := proto.DecodeError(f.Payload); f.QID != 99 || kind != proto.KindInternal {
+		t.Fatalf("bad set_read_only: %+v kind=%d", f, kind)
+	}
+
+	be.mu.Lock()
+	defer be.mu.Unlock()
+	want := []bool{true, false, true}
+	if len(be.history) != 3 || len(be.seen) != 3 {
+		t.Fatalf("history=%v seen=%v", be.history, be.seen)
+	}
+	for i := range want {
+		if be.history[i] != want[i] || be.seen[i] != want[i] {
+			t.Fatalf("step %d: history=%v seen=%v want=%v", i, be.history, be.seen, want)
+		}
+	}
+}
+
+func TestSetReadOnlyIgnoredWithoutSetter(t *testing.T) {
+	// SQL Server does not implement backend.ReadOnlySetter.
+	h := start(t, newFake())
+	h.send(proto.TypeSetReadOnly, 0, proto.EncodeReadOnly(true))
+	h.send(proto.TypeQuery, 1, proto.EncodeQuery(0, 1000, "rows"))
+	h.send(proto.TypeCredit, 1, proto.EncodeU32(8))
+	if f := h.until(proto.TypeDone); f.Type != proto.TypeDone {
+		t.Fatalf("expected done, got %+v", f)
+	}
+}

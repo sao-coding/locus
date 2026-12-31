@@ -69,6 +69,8 @@ pub struct Toggle {
     id: ElementId,
     kind: Kind,
     label: Option<SharedString>,
+    /// The accessible name when there is no visible text.
+    spoken: Option<SharedString>,
     checked: bool,
     indeterminate: bool,
     disabled: bool,
@@ -83,6 +85,7 @@ impl Toggle {
             id: id.into(),
             kind,
             label: None,
+            spoken: None,
             checked: false,
             indeterminate: false,
             disabled: false,
@@ -94,6 +97,12 @@ impl Toggle {
     /// Visible text; part of the click target and the accessible name.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// The accessible name of a toggle whose text is drawn elsewhere, such as in a row.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.spoken = Some(label.into());
         self
     }
 
@@ -259,7 +268,9 @@ impl RenderOnce for Toggle {
                     .text_color(t.tx)
                     .when(!disabled, |d| d.cursor_pointer())
                     .when(disabled, |d| d.opacity(0.45))
-                    .when_some(self.label, |d, text| d.accessibility_label(text))
+                    .when_some(self.spoken.or(self.label), |d, text| {
+                        d.accessibility_label(text)
+                    })
                     .child(indicator)
                     .children(label)
                     // A pointer press leaves focus where it was.

@@ -30,10 +30,31 @@ import (
 
 	"github.com/golang-sql/sqlexp"
 	mssqldb "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 
 	"sidecar/internal/backend"
 	"sidecar/internal/proto"
 )
+
+type readFailKey struct{}
+
+// readFailLogger wakes a waiting ReturnMessage.Message call when go-mssqldb's
+// processSingleResponse hits a BeginRead transport error. In go-mssqldb v1.12.0
+// that path sends the error on the internal token channel only and never queues
+// anything on sqlexp.ReturnMessage, leaving Message(ctx) blocked forever.
+type readFailLogger struct{}
+
+func (readFailLogger) Log(ctx context.Context, category msdsn.Log, msg string) {
+	if category == msdsn.LogErrors && strings.Contains(msg, "BeginRead failed") {
+		if wake, ok := ctx.Value(readFailKey{}).(context.CancelFunc); ok {
+			wake()
+		}
+	}
+}
+
+func init() {
+	mssqldb.SetContextLogger(readFailLogger{})
+}
 
 type db struct {
 	pool, ctl *sql.DB
@@ -49,6 +70,7 @@ func URL(cfg backend.Config) string {
 	q.Set("app name", "locus")
 	q.Set("dial timeout", "10")
 	q.Set("connection timeout", "0") // per-call deadlines come from the context
+	q.Set("log", strconv.Itoa(int(msdsn.LogErrors)))
 	switch {
 	case cfg.RequireTLS && cfg.SkipVerify:
 		q.Set("encrypt", "true")
@@ -139,6 +161,21 @@ func (d *db) Classify(err error) backend.Failure { return Classify(err) }
 
 // Classify maps a go-mssqldb error to a failure kind.
 func Classify(err error) backend.Failure {
+	// ServerError unwraps to mssqldb.Error, so check it first: a doneSrvError
+	// means the server aborted the process and severed the connection.
+	var se mssqldb.ServerError
+	if errors.As(err, &se) {
+		var me mssqldb.Error
+		if errors.As(err, &me) {
+			return backend.Failure{Kind: proto.KindConnect, Code: uint32(me.Number)}
+		}
+		return backend.Failure{Kind: proto.KindConnect}
+	}
+	// StreamError does not implement Unwrap; go-mssqldb marks the connection bad on it.
+	var ste mssqldb.StreamError
+	if errors.As(err, &ste) {
+		return backend.Failure{Kind: proto.KindConnect}
+	}
 	var me mssqldb.Error
 	if errors.As(err, &me) {
 		switch me.Number {
@@ -146,16 +183,27 @@ func Classify(err error) backend.Failure {
 		// account locked, cannot open the database of the login
 		case 18456, 18452, 18486, 18487, 18488, 4060:
 			return backend.Failure{Kind: proto.KindAuth, Code: uint32(me.Number)}
+		case 596, // session is in the kill state
+			6005,  // SHUTDOWN is in progress
+			17142, // SQL Server service has been paused
+			40143, // Azure SQL: connection dropped / error processing request
+			40197, // Azure SQL: connection closed / error processing request
+			40613: // Azure SQL: database not currently available
+			return backend.Failure{Kind: proto.KindConnect, Code: uint32(me.Number)}
+		}
+		// Severity (Class) 20-25 errors are fatal in SQL Server and sever the connection.
+		// Winsock numbers (64, 233, 10053, 10054, 10060) below that come from a linked
+		// server that is unreachable; this session stays usable.
+		if me.Class >= 20 {
+			return backend.Failure{Kind: proto.KindConnect, Code: uint32(me.Number)}
 		}
 		return backend.Failure{Kind: proto.KindQuery, Code: uint32(me.Number)}
 	}
 	if isTLS(err) {
 		return backend.Failure{Kind: proto.KindTLS}
 	}
-	var ne net.Error
-	var oe *net.OpError
-	if errors.As(err, &oe) || errors.As(err, &ne) {
-		return backend.Failure{Kind: proto.KindConnect}
+	if f, ok := backend.ClassifyConn(err); ok {
+		return f
 	}
 	if s := strings.ToLower(err.Error()); strings.Contains(s, "unable to open tcp connection") ||
 		strings.Contains(s, "login error") {
@@ -256,6 +304,8 @@ type results struct {
 
 	cur       *sql.Rows
 	msg       *sqlexp.ReturnMessage
+	msgCtx    context.Context
+	msgWake   context.CancelFunc
 	reported  bool // the running batch gave an item
 	notice    func(before bool, text string)
 	inResult  bool // the current item is a result set
@@ -276,6 +326,10 @@ func (r *results) Err() error              { return r.err }
 func (r *results) OnNotice(f func(before bool, text string), _ bool) { r.notice = f }
 
 func (r *results) Close() error {
+	if r.msgWake != nil {
+		r.msgWake()
+		r.msgWake, r.msgCtx = nil, nil
+	}
 	if r.cur != nil {
 		err := r.cur.Close()
 		r.cur = nil
@@ -295,6 +349,10 @@ func (r *results) fail(err error) bool {
 // its own: nothing was reported for it (PRINT, SET, DDL), so it counts as a
 // statement that affected no rows, like on the other databases.
 func (r *results) endBatch() bool {
+	if r.msgWake != nil {
+		r.msgWake()
+		r.msgWake, r.msgCtx = nil, nil
+	}
 	r.cur.Close()
 	r.cur = nil
 	return !r.reported
@@ -317,14 +375,18 @@ func (r *results) NextResult() bool {
 			b := r.batches[r.next]
 			r.next++
 			r.msg = &sqlexp.ReturnMessage{}
+			r.msgCtx, r.msgWake = context.WithCancel(r.ctx)
+			qctx := context.WithValue(r.ctx, readFailKey{}, r.msgWake)
 			args := append(append([]any{}, r.args...), r.msg)
-			rows, err := r.conn.QueryContext(r.ctx, b, args...)
+			rows, err := r.conn.QueryContext(qctx, b, args...)
 			if err != nil {
+				r.msgWake()
+				r.msgWake, r.msgCtx = nil, nil
 				return r.fail(err)
 			}
 			r.cur, r.afterRows, r.reported = rows, false, false
 		}
-		switch m := r.msg.Message(r.ctx).(type) {
+		switch m := r.msg.Message(r.msgCtx).(type) {
 		case sqlexp.MsgNext:
 			r.setRows()
 			r.inResult, r.reported = true, true
