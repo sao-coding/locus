@@ -21,6 +21,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod render;
+#[cfg(test)]
+mod tests;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
@@ -495,7 +497,11 @@ impl ImportWizard {
             preview: sql,
             go,
         };
-        let _ = self.wb.update(cx, |wb, cx| wb.gate(g, window, cx));
+        let wb = self.wb.clone();
+        // After this update: the gate may go on at once, and that updates the wizard.
+        window.defer(cx, move |window, cx| {
+            let _ = wb.update(cx, |wb, cx| wb.gate(g, window, cx));
+        });
     }
 
     fn begin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
