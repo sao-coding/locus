@@ -274,6 +274,10 @@ conn:
   tls_oracle_note: Oracle connections go through the bundled sidecar; native network encryption is configured on the server.
   color: Accent colour
   custom_color: Custom
+  color_picker_tab: Picker
+  color_swatches_tab: Swatches
+  color_copy: Copy hex
+  color_copied: Copied
   icon: Icon
   icon_search: Search icons
   icon_initials: Initials

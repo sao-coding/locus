@@ -5,7 +5,6 @@ use super::render::{enter_presses, pressable};
 use super::*;
 use crate::shell::seg::{SegItem, seg_fill};
 use crate::ui::{btn, input, motion, toggle};
-use gpui_kit::component::color_picker::ColorPicker;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use std::rc::Rc;
@@ -74,7 +73,7 @@ pub(crate) fn choices<T: Copy + PartialEq + 'static>(
 }
 
 impl ConnForm {
-    fn accent(&self) -> Hsla {
+    pub(super) fn accent(&self) -> Hsla {
         self.color
             .as_deref()
             .and_then(parse_hex)
@@ -872,10 +871,14 @@ impl ConnForm {
     /// Colour swatches of the Appearance row and the custom colour picker.
     fn color_swatches(&self, cx: &mut Context<Self>) -> Div {
         let t = crate::shell::theme::tokens(cx);
+        let edge = super::color::swatch_edge(t.dark);
         let mut swatches = h_flex().gap(px(S2)).flex_wrap().items_center();
         for (i, hex) in CONN_COLORS.iter().enumerate() {
             let c = parse_hex(hex).unwrap();
-            let selected = self.color.as_deref() == Some(*hex);
+            let selected = self
+                .color
+                .as_deref()
+                .is_some_and(|cur| cur.eq_ignore_ascii_case(hex));
             let h = hex.to_string();
             swatches = swatches.child(
                 div()
@@ -889,11 +892,18 @@ impl ConnForm {
                     .cursor_pointer()
                     .border_2()
                     .border_color(if selected { t.tx } else { hsla(0., 0., 0., 0.) })
+                    .when(!selected, |d| d.hover(|s| s.border_color(t.ln2)))
+                    .tooltip({
+                        let tip = h.to_uppercase();
+                        move |w, cx| crate::shell::style::Tip::new(tip.clone()).build(w, cx)
+                    })
                     .child(
                         div()
                             .size(px(S7 - S1))
                             .rounded(px(R_TAG))
                             .bg(c)
+                            .border_1()
+                            .border_color(edge)
                             .flex()
                             .items_center()
                             .justify_center()
@@ -901,21 +911,20 @@ impl ConnForm {
                                 d.child(
                                     crate::shell::icons::icon("check")
                                         .size(px(13.))
-                                        .text_color(gpui_kit::white()),
+                                        .text_color(super::color::check_ink(c)),
                                 )
                             }),
                     )
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         this.color = Some(h.clone());
+                        this.palette.set_color(c, window, cx);
                         cx.notify();
                     }))
                     .test_support(),
             );
         }
-        swatches.child(
-            ColorPicker::new(&self.picker)
-                .small()
-                .label(t!("conn.custom_color").to_string()),
-        )
+        swatches
+            .child(div().w(px(1.)).h(px(S6)).mx(px(S1)).bg(t.ln2))
+            .child(self.render_custom_color_picker(cx))
     }
 }

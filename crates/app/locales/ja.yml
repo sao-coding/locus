@@ -266,6 +266,10 @@ conn:
   tls_oracle_note: Oracle 接続は同梱のサイドカー経由で行われます。ネットワークのネイティブ暗号化はサーバー側で設定します。
   color: アクセントカラー
   custom_color: カスタム
+  color_picker_tab: ピッカー
+  color_swatches_tab: スウォッチ
+  color_copy: カラーコードをコピー
+  color_copied: コピー済み
   icon: アイコン
   icon_search: アイコンを検索
   icon_initials: イニシャル

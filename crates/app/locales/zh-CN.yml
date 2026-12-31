@@ -274,6 +274,10 @@ conn:
   tls_oracle_note: Oracle 连接通过内置的 sidecar；网络加密请在服务器端配置。
   color: 强调色
   custom_color: 自定义
+  color_picker_tab: 调色盘
+  color_swatches_tab: 色板
+  color_copy: 复制色值
+  color_copied: 已复制
   icon: 图标
   icon_search: 搜索图标
   icon_initials: 缩写
