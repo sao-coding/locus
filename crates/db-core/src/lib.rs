@@ -252,4 +252,9 @@ pub trait Driver: Send + Sync + 'static {
     fn catalog(&self) -> Option<&dyn Catalog> {
         None
     }
+
+    /// Local database file path for embedded file drivers (SQLite).
+    fn local_file_path(&self) -> Option<&std::path::Path> {
+        None
+    }
 }

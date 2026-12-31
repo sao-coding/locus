@@ -245,6 +245,8 @@ pub struct Locus {
     /// A page window told to close although edits are not applied.
     pub(crate) discard_ok: bool,
     pub(crate) form: Option<Entity<ConnForm>>,
+    /// The last table copy; it goes on when its dialog is closed.
+    pub(crate) copying: Option<Entity<crate::copy_table::CopyTables>>,
     pub(crate) renaming: Option<(Rename, Entity<InputState>, Subscription)>,
     pub(crate) objects: Entity<crate::connections::objects::ObjectTree>,
     pub(crate) history: Entity<crate::history::History>,
@@ -493,6 +495,7 @@ impl Locus {
             pool: Pool::new(rt),
             close_requested: false,
             form: None,
+            copying: None,
             renaming: None,
             objects,
             history,
@@ -673,6 +676,11 @@ impl Locus {
                 window,
                 cx,
             ),
+            crate::connections::objects::ObjectsEvent::CopyTable {
+                conn_id,
+                schema,
+                table,
+            } => this.open_copy_table(conn_id.clone(), schema.clone(), table.clone(), window, cx),
             crate::connections::objects::ObjectsEvent::NewObject { conn_id, sql } => {
                 this.open_sql_draft(conn_id.clone(), sql.clone(), window, cx)
             }

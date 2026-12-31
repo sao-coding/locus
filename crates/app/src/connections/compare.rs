@@ -10,7 +10,7 @@ use locus_core::connection::store::SavedConnection;
 const LOG: locus_log::Logger = locus_log::scoped!("catalog");
 
 /// What reading one side needs, taken on the UI thread.
-struct Side {
+pub(crate) struct Side {
     conn: SavedConnection,
     schema: String,
     password: String,
@@ -19,7 +19,7 @@ struct Side {
 }
 
 /// The open driver of the side's connection, connecting first when none is.
-async fn driver_of(
+pub(crate) async fn driver_of(
     s: &Side,
     rt: &tokio::runtime::Handle,
 ) -> Result<Arc<locus_core::connection::driver::DriverHandle>, DbError> {
@@ -78,7 +78,7 @@ async fn read_side(
 }
 
 impl Locus {
-    fn compare_side(&mut self, (id, schema): (String, String)) -> Option<Side> {
+    pub(crate) fn compare_side(&mut self, (id, schema): (String, String)) -> Option<Side> {
         let conn = self.conns.iter().find(|c| c.id == id).cloned()?;
         let password = self.store.password(&id).ok().flatten().unwrap_or_default();
         Some(Side {

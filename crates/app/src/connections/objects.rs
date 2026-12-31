@@ -129,6 +129,12 @@ pub enum ObjectsEvent {
         schema: String,
         table: Option<String>,
     },
+    /// "Copy to another connection…" on a table.
+    CopyTable {
+        conn_id: String,
+        schema: String,
+        table: String,
+    },
     /// F2 / "Rename…" committed: the shell builds the statement and runs it through the gate.
     /// It answers with `rename_succeeded` or `rename_failed`.
     Rename(RenameReq),

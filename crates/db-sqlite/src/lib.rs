@@ -220,6 +220,10 @@ impl Driver for SqliteDriver {
     fn catalog(&self) -> Option<&dyn db_core::Catalog> {
         Some(self)
     }
+
+    fn local_file_path(&self) -> Option<&Path> {
+        Some(&self.cfg.path)
+    }
 }
 
 impl Driver for SqliteSession {
@@ -249,6 +253,10 @@ impl Driver for SqliteSession {
 
     fn kill_session(&self, _session_id: u64) -> QueryHandle {
         db_core::finished(Outcome::Done { rows: 0 })
+    }
+
+    fn local_file_path(&self) -> Option<&Path> {
+        Some(&self.cfg.path)
     }
 }
 
