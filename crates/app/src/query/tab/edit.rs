@@ -149,6 +149,17 @@ impl QueryTab {
                 let Some(cat) = d.catalog() else {
                     return;
                 };
+                if let Ok(cols) = cat.columns(&loc.schema, &loc.name).await {
+                    table.update(cx, |t, cx| {
+                        let g = t.delegate_mut();
+                        let types: Vec<String> =
+                            g.rs.columns().iter().map(|c| c.type_name.clone()).collect();
+                        for (i, ty) in oracle_national_types(&types, &target.cols, &cols) {
+                            g.rs.set_type_name(i, ty);
+                        }
+                        cx.notify();
+                    });
+                }
                 let (fut, per_table) = match cat.table_foreign_keys(&loc.schema, &loc.name) {
                     Some(fut) => (fut, true),
                     None => (cat.foreign_keys(&loc.schema), false),
@@ -704,6 +715,33 @@ pub(super) fn resolve_result_plan(
     }
 }
 
+/// Oracle's driver cannot tell national-character columns apart, so a result
+/// reads `NVARCHAR2`, `NCHAR` and `NCLOB` as `VARCHAR2`, `CHAR` and `CLOB`.
+/// Returns the columns whose table column says otherwise, with the right name.
+/// `cols` are the table columns behind the result columns (empty: an expression).
+fn oracle_national_types(
+    types: &[String],
+    cols: &[String],
+    table: &[locus_core::connection::db::ColumnInfo],
+) -> Vec<(usize, String)> {
+    types
+        .iter()
+        .zip(cols)
+        .enumerate()
+        .filter_map(|(i, (ty, col))| {
+            let c = table.iter().find(|c| !col.is_empty() && c.name == *col)?;
+            let base = c.type_name.split('(').next()?.trim().to_ascii_uppercase();
+            let generic = match base.as_str() {
+                "NVARCHAR2" => "VARCHAR2",
+                "NCHAR" => "CHAR",
+                "NCLOB" => "CLOB",
+                _ => return None,
+            };
+            ty.eq_ignore_ascii_case(generic).then_some((i, base))
+        })
+        .collect()
+}
+
 fn oracle_nav_target(sql: &str, col_names: &[String]) -> Option<NavTarget> {
     use locus_core::query::types::{Fold, SingleSelectCols, single_table_select};
     let sel = single_table_select(sql, Fold::Upper)?;
@@ -729,7 +767,7 @@ fn oracle_nav_target(sql: &str, col_names: &[String]) -> Option<NavTarget> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EditPlan, NavTarget, resolve_result_plan};
+    use super::{EditPlan, NavTarget, oracle_national_types, resolve_result_plan};
     use locus_core::connection::db::ColumnOrigin;
 
     fn names(v: &[&str]) -> Vec<String> {
@@ -859,6 +897,36 @@ mod tests {
                 table: "orders".into(),
                 cols,
             }
+        );
+    }
+
+    #[test]
+    fn oracle_national_columns_take_the_table_type() {
+        let col = |name: &str, ty: &str| locus_core::connection::db::ColumnInfo {
+            name: name.into(),
+            type_name: ty.into(),
+            nullable: true,
+            primary_key: false,
+        };
+        let table = [
+            col("A", "NVARCHAR2(20)"),
+            col("B", "VARCHAR2(20)"),
+            col("C", "NCHAR(3)"),
+            col("D", "NCLOB"),
+            col("E", "NVARCHAR2(5)"),
+        ];
+        let got = oracle_national_types(
+            &names(&["VARCHAR2", "VARCHAR2", "CHAR", "CLOB", "VARCHAR2", "NUMBER"]),
+            &names(&["A", "B", "C", "D", "", "E"]),
+            &table,
+        );
+        assert_eq!(
+            got,
+            vec![
+                (0, "NVARCHAR2".to_string()),
+                (2, "NCHAR".to_string()),
+                (3, "NCLOB".to_string()),
+            ]
         );
     }
 }

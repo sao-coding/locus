@@ -150,6 +150,13 @@ impl ResultSet {
         &self.columns
     }
 
+    /// Replaces a column's type name once the catalog knows it better than the driver.
+    pub fn set_type_name(&mut self, col: usize, type_name: String) {
+        if let Some(c) = self.columns.get_mut(col) {
+            c.type_name = type_name;
+        }
+    }
+
     pub fn rows(&self) -> usize {
         self.rows
     }
