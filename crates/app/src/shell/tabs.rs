@@ -223,8 +223,19 @@ impl Locus {
             self.left = true;
             return window.remove_window();
         }
-        // Cancel first; dropping the tab then drops its query handle.
-        tab.update(cx, |t, cx| t.cancel(cx));
+        // Cancel first; dropping the tab then drops its query handle or compare read.
+        tab.update(cx, |t, cx| {
+            t.cancel(cx);
+            if t.pageslot.kind == Some(locus_core::workspace::spaces::TabPage::SchemaCompare)
+                && let Some(v) = t
+                    .pageslot
+                    .view
+                    .clone()
+                    .and_then(|v| v.downcast::<crate::compare::ComparePage>().ok())
+            {
+                v.update(cx, |p, cx| p.cancel_load(cx));
+            }
+        });
         let listed = |this: &Self, cx: &App| -> Vec<String> {
             this.listed_tabs(cx)
                 .iter()

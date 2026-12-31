@@ -97,6 +97,9 @@ pub struct Settings {
     /// The card of a linked row lists the NULL columns of a wide table too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub linked_row_nulls: bool,
+    /// Compare structure view mode: `false` = Tinted row backgrounds (default), `true` = Plain.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compare_plain: bool,
     /// Look for a new release on GitHub after start (default on); see `update`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_check: Option<bool>,

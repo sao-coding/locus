@@ -7,7 +7,6 @@ impl ObjectTree {
             selected: None,
             edit: None,
             reveal: false,
-            compare_base: None,
             conns: Vec::new(),
             expanded: HashSet::new(),
             schemas: HashMap::new(),

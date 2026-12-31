@@ -9,6 +9,7 @@ pub mod params;
 pub mod plan;
 pub mod rename;
 pub mod runview;
+pub mod schema_sync;
 pub mod split;
 pub mod sqlrefs;
 pub mod status;

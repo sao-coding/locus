@@ -1927,30 +1927,103 @@ rename:
   select_first: "請先在 Schema 面板選取一個資料表。"
   failed: "重新命名失敗：%{msg}"
 schema_compare:
-  menu_base: 設為比對基準
-  menu_with: "與 %{schema}（%{conn}）比對結構"
-  base_set: "比對基準：%{schema}（%{conn}）。在另一個 schema 上按右鍵就能跟它比對。"
+  menu: 比對結構…
   title: 比對結構
-  side_a: "A：%{conn} · %{schema}"
-  side_b: "B：%{conn} · %{schema}"
+  source: 來源
+  target: 目標
+  pick_target: 選擇目標…
+  choose_source: 選擇來源
+  choose_target: 選擇目標
+  swap: 對調來源和目標
+  refresh: 重新讀取兩邊
+  copy: 複製差異報告
+  copied: 已複製差異報告。
+  search_ph: 搜尋資料表、欄位
+  flt_diff: "有差異 %{n}"
+  flt_same: "相同 %{n}"
+  flt_all: "全部 %{n}"
+  group_missing: "目標缺少 %{n}"
+  group_diff: "兩邊不同 %{n}"
+  group_extra: "目標多出 %{n}"
+  group_same: "相同 %{n}"
+  no_match: 沒有符合的資料表
+  no_target_title: 請選擇目標 schema
+  no_target_hint: 選一個連線和 schema 來跟來源比對。產生 SQL 時會把目標改成跟來源一樣。
+  restored_title: 尚未重新讀取
+  restored_hint: 從上次工作階段還原，不會自動連線。按「重新讀取兩邊」開始比對。
   reading: 正在讀取兩邊的結構…
+  reading_progress: "讀取中：來源 %{sd}/%{st}，目標 %{td}/%{tt}…"
   failed: "讀不到 %{conn}：%{msg}"
-  copy: 複製為文字
-  copied: 已複製。
-  close: 關閉
-  only_a_tables: "只有 A 有的資料表（%{n}）"
-  only_b_tables: "只有 B 有的資料表（%{n}）"
-  changed_tables: "欄位不同的資料表（%{n}）"
-  only_a_col: "只有 A 有：%{col}"
-  only_b_col: "只有 B 有：%{col}"
-  type: "%{col}：型別 %{a} → %{b}"
-  nullable: "%{col}：可為 NULL %{a} → %{b}"
-  pk: "%{col}：主鍵 %{a} → %{b}"
-  "yes": 是
-  "no": 否
-  same: "另有 %{n} 個資料表兩邊相同。"
-  identical: "兩邊的資料表和欄位都相同（%{n} 個資料表）。"
-  truncated: "有一邊的欄位超過一次能讀的上限，最後幾個資料表沒讀到，可能會被列成缺少。"
+  desc_missing: 目標沒有這張表，同步時會整張建立
+  desc_extra: 只有目標有這張表，同步時預設保留
+  desc_diff: "%{n} 處不同"
+  desc_same: 兩邊相同
+  show_same: 顯示相同的項目
+  col_name: 名稱
+  col_src: "來源 · %{label}"
+  col_tgt: "目標 · %{label}"
+  sec_columns: 欄位
+  sec_indexes: 索引
+  sec_fks: 外鍵
+  sec_checks: 檢查條件
+  section_skipped: 未比對（有一邊讀不到或不支援）
+  absent: 沒有
+  warn_drop_table: 會刪除整張表和裡面的資料
+  warn_drop_col: 會刪除這個欄位和裡面的資料
+  warn_drop_idx: 會刪除這個索引
+  warn_drop_fk: 會刪除這個外鍵
+  warn_drop_check: 會刪除這個檢查條件
+  warn_narrow_type: 長度變短：超過的資料會被截斷，或執行失敗
+  warn_change_type_family: 型別不同：現有資料可能無法轉換
+  warn_not_null: 改成 NOT NULL：現有資料如果有 NULL 會失敗
+  warn_unique_idx: 唯一索引：現有資料如果重複會失敗
+  warn_required_no_default: 必填欄位沒有預設值：資料表已有資料會失敗
+  sql_header: "讓「%{target}」的結構跟「%{source}」一樣"
+  sql_not_run: 還沒有執行，請先看過
+  sql_warn: "注意：%{msg}"
+  preview_sql: 預覽 SQL
+  hide_sql: 收起 SQL
+  open_query: 在新查詢開啟
+  select_hint: 勾選要同步的差異
+  footer_summary: "%{n} 個語句，會改 %{target}"
+  footer_risky: "，%{n} 個有風險"
+  cross_engine: "不同資料庫引擎（%{source} → %{target}）：只顯示差異，不產生同步 SQL。"
+  cross_engine_non_sql: 只有 SQL 資料庫能產生同步 SQL。
+  unsup_incomplete_detail: 這張表的細節沒有完整讀到，不能安全產生同步 SQL。
+  unsup_pk_in_indexes: 主鍵變更請在「索引」區塊處理。
+  unsup_generated_col: 產生欄位／計算欄位無法自動同步。
+  unsup_auto_increment: 自動編號無法在這裡自動變更或新增，請手動處理。
+  unsup_comment_kept: 來源沒有註解時會保留目標原本的註解。
+  unsup_sqlite_alter: SQLite 無法直接修改這個欄位定義，需要重建資料表。
+  unsup_sqlite_add_pk: SQLite 無法用 ALTER TABLE 新增主鍵或自動遞增欄位。
+  unsup_sqlite_add_required: SQLite 無法新增沒有預設值的 NOT NULL 欄位。
+  unsup_sqlite_add_expr_default: SQLite 無法新增帶有非常數預設運算式的欄位。
+  unsup_sqlite_drop_pk: SQLite 無法用 ALTER TABLE 刪除主鍵欄位。
+  unsup_sqlite_drop_indexed: SQLite 無法直接刪除屬於索引或 UNIQUE 約束的欄位。
+  unsup_sqlite_autoindex: SQLite 無法直接新增或刪除主鍵／UNIQUE 約束索引，需要重建資料表。
+  unsup_sqlite_fk: SQLite 無法直接新增、刪除或修改外鍵，需要重建資料表。
+  unsup_sqlite_check: SQLite 無法直接新增、刪除或修改檢查條件，需要重建資料表。
+  unsup_unique_constraint_idx: 無法分辨這個唯一索引是否屬於 UNIQUE 約束，請手動處理。
+  unsup_expr_index: 運算式索引無法自動同步。
+  unsup_partial_index: 部分／篩選索引無法自動同步。
+  unsup_idx_kind: "不支援自動同步索引類型「%{kind}」。"
+  note_omitted_generated: "建立資料表時會略過產生欄位「%{name}」"
+  note_omitted_index: "建立資料表時會略過索引「%{name}」（%{reason}）"
+  version_unknown: "讀不到 MySQL／MariaDB 伺服器版本，因此不提供同步 SQL（預設值引號與 CHECK 語法依賴版本）。"
+  view_tinted: "底色"
+  view_plain: "簡潔"
+  truncated_src: 來源讀取被截斷：目標多出的資料表無法確認，不會產生刪除 SQL。
+  truncated_tgt: 目標讀取被截斷：目標缺少的資料表無法確認，不會產生建立 SQL。
+  table_truncated: 這張表的部分結構超過讀取上限，已略過索引、外鍵和檢查條件比對。
+  table_unread_src: "讀不到來源的資料表細節：%{msg}"
+  table_unread_tgt: "讀不到目標的資料表細節：%{msg}"
+  fk_unread_src: "讀不到來源的外鍵：%{msg}"
+  fk_unread_tgt: "讀不到目標的外鍵：%{msg}"
+  no_detail_support: 此驅動程式不提供完整資料表結構，只比對基本欄位資訊。
+  report_src: "來源：%{label}"
+  report_tgt: "目標：%{label}"
+  same_note: "另有 %{n} 個資料表兩邊相同。"
+  identical: "兩邊 %{n} 個資料表完全相同。"
 tblv:
   where_ph: "WHERE 條件，如 email LIKE '%@x.com'（按 Enter 套用）"
   sql: SQL

@@ -5,7 +5,7 @@
 //!
 //! Row layouts (all text, `None` = NULL):
 //! - columns: name, type, nullable `Y`/`N`, default, primary `Y`/`N`,
-//!   auto `Y`/`N`, comment, ordinal, extra (MySQL and SQL Server)
+//!   auto `Y`/`N`, comment, ordinal, extra (MySQL and SQL Server), or `STORED` / `VIRTUAL` for a generated column (PostgreSQL and Oracle)
 //! - indexes: name, column, unique `Y`/`N`, primary `Y`/`N`, type, position
 //! - foreign keys: name, owner schema, owner table, column, ref schema,
 //!   ref table, ref column, on delete, on update, position
@@ -88,7 +88,8 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                 indexes: stmt(
                     format!(
                         "SELECT INDEX_NAME, COALESCE(COLUMN_NAME, '<expr>'), CASE WHEN NON_UNIQUE = 0 THEN 'Y' ELSE 'N' END, \
-                         CASE WHEN INDEX_NAME = 'PRIMARY' THEN 'Y' ELSE 'N' END, INDEX_TYPE, SEQ_IN_INDEX \
+                         CASE WHEN INDEX_NAME = 'PRIMARY' THEN 'Y' ELSE 'N' END, INDEX_TYPE, SEQ_IN_INDEX, \
+                         SUB_PART, COLLATION \
                          FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? \
                          ORDER BY INDEX_NAME, SEQ_IN_INDEX LIMIT {cap}"
                     ),
@@ -123,7 +124,8 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                          pg_get_expr(d.adbin, d.adrelid), \
                          CASE WHEN EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = a.attrelid AND i.indisprimary AND a.attnum = ANY (i.indkey)) THEN 'Y' ELSE 'N' END, \
                          CASE WHEN a.attidentity::text <> '' OR pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%' THEN 'Y' ELSE 'N' END, \
-                         col_description(a.attrelid, a.attnum), a.attnum::text \
+                         col_description(a.attrelid, a.attnum), a.attnum::text, \
+                         CASE to_jsonb(a) ->> 'attgenerated' WHEN 's' THEN 'STORED' WHEN 'v' THEN 'VIRTUAL' END \
                          FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace \
                          LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
                          WHERE n.nspname = ? AND c.relname = ? AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum LIMIT {cap}"
@@ -134,7 +136,14 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                 indexes: stmt(
                     format!(
                         "SELECT ci.relname, pg_get_indexdef(i.indexrelid, k.n, true), CASE WHEN i.indisunique THEN 'Y' ELSE 'N' END, \
-                         CASE WHEN i.indisprimary THEN 'Y' ELSE 'N' END, am.amname, k.n::text \
+                         CASE WHEN i.indisprimary THEN 'Y' ELSE 'N' END, \
+                         am.amname \
+                           || CASE WHEN i.indpred IS NOT NULL THEN ' (partial: ' || pg_get_expr(i.indpred, i.indrelid) || ')' ELSE '' END \
+                           || CASE WHEN i.indnatts > i.indnkeyatts THEN ' (include: ' || (SELECT string_agg(pg_get_indexdef(i.indexrelid, inc.n, true), ', ' ORDER BY inc.n) FROM generate_series(i.indnkeyatts::int + 1, i.indnatts::int) AS inc(n)) || ')' ELSE '' END \
+                           || CASE WHEN EXISTS (SELECT 1 FROM generate_series(1, i.indnkeyatts::int) AS d(n) WHERE (i.indoption[d.n - 1] & 1) = 1) THEN ' (desc: ' || (SELECT string_agg(d.n::text, ',' ORDER BY d.n) FROM generate_series(1, i.indnkeyatts::int) AS d(n) WHERE (i.indoption[d.n - 1] & 1) = 1) || ')' ELSE '' END \
+                           || CASE WHEN EXISTS (SELECT 1 FROM generate_series(1, i.indnkeyatts::int) AS e(n) WHERE i.indkey[e.n - 1] = 0) THEN ' (expr)' ELSE '' END \
+                           || CASE WHEN EXISTS (SELECT 1 FROM pg_constraint con WHERE con.conindid = i.indexrelid AND con.contype = 'u') THEN ' (constraint)' ELSE '' END, \
+                         k.n::text \
                          FROM pg_index i JOIN pg_class ci ON ci.oid = i.indexrelid JOIN pg_class ct ON ct.oid = i.indrelid \
                          JOIN pg_namespace n ON n.oid = ct.relnamespace JOIN pg_am am ON am.oid = ci.relam \
                          CROSS JOIN LATERAL generate_series(1, i.indnkeyatts::int) AS k(n) \
@@ -194,7 +203,9 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                           WHERE pk.OWNER = c.OWNER AND pk.TABLE_NAME = c.TABLE_NAME AND pk.CONSTRAINT_TYPE = 'P' AND pc.COLUMN_NAME = c.COLUMN_NAME) THEN 'Y' ELSE 'N' END, \
                      'N', \
                      (SELECT m.COMMENTS FROM ALL_COL_COMMENTS m WHERE m.OWNER = c.OWNER AND m.TABLE_NAME = c.TABLE_NAME AND m.COLUMN_NAME = c.COLUMN_NAME), \
-                     TO_CHAR(c.COLUMN_ID) \
+                     TO_CHAR(c.COLUMN_ID), \
+                     (SELECT CASE WHEN v.VIRTUAL_COLUMN = 'YES' THEN 'VIRTUAL' END FROM ALL_TAB_COLS v \
+                          WHERE v.OWNER = c.OWNER AND v.TABLE_NAME = c.TABLE_NAME AND v.COLUMN_NAME = c.COLUMN_NAME) \
                      FROM ALL_TAB_COLUMNS c WHERE c.OWNER = ? AND c.TABLE_NAME = ? AND ROWNUM <= TO_NUMBER(?)",
                 ),
                 auto: Some(Stmt {
@@ -207,7 +218,10 @@ pub fn statements(d: Dialect, schema: &str, table: &str, cap: u32) -> StructStmt
                 indexes: with_cap(
                     "SELECT ic.INDEX_NAME, ic.COLUMN_NAME, CASE WHEN i.UNIQUENESS = 'UNIQUE' THEN 'Y' ELSE 'N' END, \
                      CASE WHEN EXISTS (SELECT 1 FROM ALL_CONSTRAINTS p WHERE p.OWNER = i.OWNER AND p.INDEX_NAME = i.INDEX_NAME AND p.CONSTRAINT_TYPE = 'P') THEN 'Y' ELSE 'N' END, \
-                     i.INDEX_TYPE, TO_CHAR(ic.COLUMN_POSITION) \
+                     i.INDEX_TYPE \
+                       || CASE WHEN EXISTS (SELECT 1 FROM ALL_IND_COLUMNS d WHERE d.INDEX_OWNER = i.OWNER AND d.INDEX_NAME = i.INDEX_NAME AND d.DESCEND = 'DESC') THEN ' (desc)' ELSE '' END \
+                       || CASE WHEN EXISTS (SELECT 1 FROM ALL_CONSTRAINTS u WHERE u.OWNER = i.OWNER AND u.INDEX_NAME = i.INDEX_NAME AND u.CONSTRAINT_TYPE = 'U') THEN ' (constraint)' ELSE '' END, \
+                     TO_CHAR(ic.COLUMN_POSITION) \
                      FROM ALL_IND_COLUMNS ic JOIN ALL_INDEXES i ON i.OWNER = ic.INDEX_OWNER AND i.INDEX_NAME = ic.INDEX_NAME \
                      WHERE ic.TABLE_OWNER = ? AND ic.TABLE_NAME = ? AND ROWNUM <= TO_NUMBER(?)",
                 ),
@@ -257,6 +271,15 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
             if d == Dialect::Mssql {
                 default = default.map(|v| bare_check(&v));
             }
+            let extra = match d {
+                Dialect::Mysql | Dialect::Mssql => non_empty(cell(r, 8)),
+                // STORED or VIRTUAL; the expression itself is read as the default.
+                Dialect::Postgres | Dialect::Oracle => non_empty(cell(r, 8))
+                    .zip(default.as_deref())
+                    .map(|(how, expr)| {
+                        format!("GENERATED ALWAYS AS ({}) {how}", bare_check(expr.trim()))
+                    }),
+            };
             let name = text(r, 0);
             StructColumn {
                 auto_increment: yes(r, 5) || identity.contains(&name),
@@ -266,32 +289,75 @@ pub fn fold_columns(d: Dialect, mut rows: Vec<Row>, identity: &[String]) -> Vec<
                 default,
                 primary_key: yes(r, 4),
                 comment: non_empty(cell(r, 6)),
-                extra: matches!(d, Dialect::Mysql | Dialect::Mssql)
-                    .then(|| non_empty(cell(r, 8)))
-                    .flatten(),
+                extra,
             }
         })
         .collect()
 }
 
 /// Rows arrive grouped by index name or not; the columns are ordered by position.
+/// Optional columns 6 (`SUB_PART`) and 7 (`COLLATION`) come from MySQL/MariaDB
+/// `information_schema.STATISTICS` so markers are assembled without correlated subqueries.
 pub fn fold_indexes(mut rows: Vec<Row>) -> Vec<StructIndex> {
     rows.sort_by_key(|r| pos(r, 5));
-    let mut out: Vec<StructIndex> = Vec::new();
+    let mut acc: Vec<(StructIndex, Vec<(i64, String)>, Vec<i64>)> = Vec::new();
     for r in &rows {
         let name = text(r, 0);
         let col = text(r, 1);
-        match out.iter_mut().find(|i| i.name == name) {
-            Some(i) => i.columns.push(col),
-            None => out.push(StructIndex {
-                name,
-                columns: vec![col],
-                unique: yes(r, 2),
-                primary: yes(r, 3),
-                kind: text(r, 4),
-            }),
+        let seq = pos(r, 5);
+        let sub_part = non_empty(cell(r, 6));
+        let is_desc = cell(r, 7).is_some_and(|c| c.trim().eq_ignore_ascii_case("D"));
+        let entry = match acc.iter_mut().find(|(i, _, _)| i.name == name) {
+            Some(e) => {
+                e.0.columns.push(col);
+                e
+            }
+            None => {
+                acc.push((
+                    StructIndex {
+                        name,
+                        columns: vec![col],
+                        unique: yes(r, 2),
+                        primary: yes(r, 3),
+                        kind: text(r, 4),
+                    },
+                    Vec::new(),
+                    Vec::new(),
+                ));
+                acc.last_mut().unwrap()
+            }
+        };
+        if let Some(sp) = sub_part {
+            entry.1.push((seq, sp));
+        }
+        if is_desc {
+            entry.2.push(seq);
         }
     }
+    let mut out: Vec<StructIndex> = acc
+        .into_iter()
+        .map(|(mut idx, mut prefixes, mut descs)| {
+            if !prefixes.is_empty() {
+                prefixes.sort_by_key(|(s, _)| *s);
+                let list = prefixes
+                    .into_iter()
+                    .map(|(s, sp)| format!("{s}={sp}"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                idx.kind.push_str(&format!(" (prefix:{list})"));
+            }
+            if !descs.is_empty() {
+                descs.sort_unstable();
+                let list = descs
+                    .into_iter()
+                    .map(|s| s.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                idx.kind.push_str(&format!(" (desc:{list})"));
+            }
+            idx
+        })
+        .collect();
     // Primary key first, then by name.
     out.sort_by(|a, b| {
         b.primary
@@ -581,5 +647,61 @@ mod tests {
             }]
         );
         assert!(log.lock().unwrap().iter().any(|s| s.contains("TRIGGERS")));
+    }
+
+    #[test]
+    fn dict_queries_include_index_metadata() {
+        let my = statements(Dialect::Mysql, "s", "t", 50).indexes.sql;
+        assert!(
+            my.contains("SUB_PART"),
+            "MySQL index SQL missing SUB_PART: {my}"
+        );
+        assert!(
+            my.contains("COLLATION"),
+            "MySQL index SQL missing COLLATION: {my}"
+        );
+
+        let pg = statements(Dialect::Postgres, "s", "t", 50).indexes.sql;
+        assert!(pg.contains("indpred"), "PG index SQL missing indpred: {pg}");
+        assert!(
+            pg.contains("indnatts"),
+            "PG index SQL missing indnatts: {pg}"
+        );
+        assert!(
+            pg.contains("indoption"),
+            "PG index SQL missing indoption: {pg}"
+        );
+        assert!(
+            pg.contains("pg_constraint"),
+            "PG index SQL missing pg_constraint: {pg}"
+        );
+
+        let ora = statements(Dialect::Oracle, "s", "t", 50).indexes.sql;
+        assert!(
+            ora.contains("DESCEND"),
+            "Oracle index SQL missing DESCEND: {ora}"
+        );
+        assert!(
+            ora.contains("ALL_CONSTRAINTS"),
+            "Oracle index SQL missing ALL_CONSTRAINTS: {ora}"
+        );
+
+        let ms = statements(Dialect::Mssql, "s", "t", 50).indexes.sql;
+        assert!(
+            ms.contains("has_filter"),
+            "MSSQL index SQL missing has_filter: {ms}"
+        );
+        assert!(
+            ms.contains("is_included_column"),
+            "MSSQL index SQL missing is_included_column: {ms}"
+        );
+        assert!(
+            ms.contains("is_descending_key"),
+            "MSSQL index SQL missing is_descending_key: {ms}"
+        );
+        assert!(
+            ms.contains("is_unique_constraint"),
+            "MSSQL index SQL missing is_unique_constraint: {ms}"
+        );
     }
 }

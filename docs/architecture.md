@@ -34,7 +34,7 @@ The dependency order is:
 | `util/` | `fmt`, `hexfmt`, `copyfmt`, `tabfit`, `palette_scope`, `keymap` |
 | `grid/` | `rowfilter`, `colfilter`, `colfilter_store`, `selstats`, `rowcap`, `viewer`, `fknav` |
 | `connection/` | `store`, `engine`, `creds`, `sshcfg`, `tunnel`, `driver`, `pool`, `guard`, `audit`, `activity`, `dbeaver`, `schema_diff` |
-| `query/` | `params`, `vars`, `split`, `plan`, `runview`, `status`, `apply`, `txn`, `joinsug`, `sqlrefs`, `rename` |
+| `query/` | `params`, `vars`, `split`, `plan`, `runview`, `status`, `apply`, `txn`, `joinsug`, `sqlrefs`, `rename`, `schema_sync` |
 | `data_io/` | `export`, `export_stream`, `export_xlsx`, `export_tests`, `import/` |
 | `workspace/` | `history`, `saved`, `snippet`, `spaces`, `groups`, `space_theme`, `model` |
 | `redis/` | `redis`, `redis_edit` |

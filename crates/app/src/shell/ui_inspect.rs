@@ -3734,4 +3734,11 @@ mod tests {
             assert!(dy.abs() <= 1.0, "label off-centre by {dy}");
         });
     }
+
+    #[gpui_kit::test]
+    fn layout_sweep_schema_compare(cx: &mut TestAppContext) {
+        sweep_after(cx, "schema-compare", |l, window, cx| {
+            l.open_schema_compare("d1".into(), "main".into(), window, cx);
+        });
+    }
 }

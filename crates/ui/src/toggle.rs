@@ -72,6 +72,7 @@ pub struct Toggle {
     /// The accessible name when there is no visible text.
     spoken: Option<SharedString>,
     checked: bool,
+    indeterminate: bool,
     disabled: bool,
     /// (one-based position, size) of a radio in its group.
     position: Option<(usize, usize)>,
@@ -86,6 +87,7 @@ impl Toggle {
             label: None,
             spoken: None,
             checked: false,
+            indeterminate: false,
             disabled: false,
             position: None,
             on_change: None,
@@ -110,6 +112,12 @@ impl Toggle {
         self
     }
 
+    /// Mixed state for a checkbox (filled with a minus mark).
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
+        self
+    }
+
     /// Dimmed, with no click and no focus.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -126,12 +134,14 @@ impl Toggle {
     fn indicator(&self, focused: bool, window: &mut Window, cx: &mut App) -> AnyElement {
         let t = theme::tokens(cx);
         let on = self.checked;
+        let mixed = self.kind == Kind::Checkbox && self.indeterminate;
+        let filled = on || mixed;
         let disabled = self.disabled;
         let none = gpui_kit::transparent_black();
         // The off state is told apart by its border alone: at least 3:1 on the dialog,
         // page and panel backgrounds. Dark `tx5` falls short of that on dialogs.
         let off = if t.dark { t.tx4 } else { t.tx5 };
-        let (bg, border) = match (on, self.kind) {
+        let (bg, border) = match (filled, self.kind) {
             (true, _) => (t.acc, t.acc),
             (false, Kind::Switch) => (t.on, off),
             (false, _) => (none, off),
@@ -153,7 +163,7 @@ impl Toggle {
             .bg(bg)
             .when(!disabled, |d| {
                 d.group_hover(HOVER, move |s| {
-                    if on {
+                    if filled {
                         s.bg(t.acc_hover).border_color(t.acc_hover)
                     } else {
                         s.border_color(t.tx2)
@@ -161,13 +171,23 @@ impl Toggle {
                 })
             });
         shape = match self.kind {
-            Kind::Checkbox => shape.justify_center().rounded(px(R_TAG)).when(on, |d| {
-                d.child(
-                    Icon::new(IconName::Check)
-                        .size(px(BOX - 2.0))
-                        .text_color(t.acc_fg),
-                )
-            }),
+            Kind::Checkbox => shape
+                .justify_center()
+                .rounded(px(R_TAG))
+                .when(mixed, |d| {
+                    d.child(
+                        Icon::new(IconName::Minus)
+                            .size(px(BOX - 2.0))
+                            .text_color(t.acc_fg),
+                    )
+                })
+                .when(on && !mixed, |d| {
+                    d.child(
+                        Icon::new(IconName::Check)
+                            .size(px(BOX - 2.0))
+                            .text_color(t.acc_fg),
+                    )
+                }),
             Kind::Radio => shape.justify_center().rounded_full().when(on, |d| {
                 d.child(div().size(px(BOX - 8.0)).rounded_full().bg(t.acc_fg))
             }),
@@ -217,7 +237,7 @@ impl RenderOnce for Toggle {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let t = theme::tokens(cx);
         let disabled = self.disabled;
-        let checked = self.checked;
+        let checked = self.checked && !self.indeterminate;
         let focus = window
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
             .read(cx)

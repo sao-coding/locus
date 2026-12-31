@@ -377,6 +377,7 @@ jobs:
         run: >
           cargo test --locked --no-run -p db-sidecar-client -p locus-core --test mssql_live
           --test mssql_objects_live --test import --test txn --test structure_editor_live
+          --test schema_sync_live
       # A throwaway password per run (a fixed one in this file trips secret scanners). The container
       # reports running before the server accepts logins, so wait for a login.
       - name: SQL Server
@@ -397,7 +398,7 @@ jobs:
       - name: live tests (Rust)
         run: |
           cargo test --locked -p db-sidecar-client -p locus-core --test mssql_live --test mssql_objects_live -- --ignored
-          cargo test --locked -p db-sidecar-client -p locus-core --test import --test txn --test structure_editor_live -- sql_server mssql
+          cargo test --locked -p db-sidecar-client -p locus-core --test import --test txn --test structure_editor_live --test schema_sync_live -- sql_server mssql
 
   # Oracle the same way: the Go backend (transactions, DBMS_OUTPUT), then the Rust side (catalog,
   # compile errors of stored code, table structure).
@@ -445,7 +446,7 @@ jobs:
       - name: build the tests
         run: >
           cargo test --locked --no-run -p db-sidecar-client --test oracle_live --test routines_live
-          --test structure_live
+          --test structure_live -p locus-core --test schema_sync_live
       - name: server is up
         timeout-minutes: 5
         run: until docker logs oracle 2>&1 | grep -q 'DATABASE IS READY TO USE'; do sleep 2; done
@@ -462,9 +463,9 @@ jobs:
         working-directory: sidecar
         run: go test -count=1 -run '^TestLive' -v ./internal/backend/oracle/
       - name: live tests (Rust)
-        run: >
-          cargo test --locked -p db-sidecar-client --test oracle_live --test routines_live
-          --test structure_live -- --ignored
+        run: |
+          cargo test --locked -p db-sidecar-client --test oracle_live --test routines_live --test structure_live -- --ignored
+          cargo test --locked -p locus-core --test schema_sync_live -- oracle
 
   workflows:
     name: workflows (actionlint · zizmor)

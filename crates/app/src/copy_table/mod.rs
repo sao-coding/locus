@@ -2,7 +2,7 @@
 //! connection. One dialog: the target and what changes on the way, then the progress,
 //! then the result. Types, SQL and the copy itself are
 //! `locus_core::data_io::table_copy`. The write passes the Production gate first.
-use crate::connections::compare::{Side, driver_of};
+use crate::compare::load::{SideConn, driver_of};
 use crate::connections::meta::Badge;
 use crate::shell::scale::*;
 use crate::shell::*;
@@ -269,7 +269,7 @@ impl CopyTables {
         };
         let side = self
             .wb
-            .update(cx, |wb, _| wb.compare_side((id, String::new())))
+            .update(cx, |wb, _| wb.compare_side_conn(&id, ""))
             .ok()
             .flatten();
         let Some(side) = side else { return };
@@ -578,7 +578,7 @@ fn is_system_schema(engine: locus_core::connection::store::DbKind, name: &str) -
 
 /// Connects, lists the schemas and picks the one to start with.
 async fn read_target(
-    side: Side,
+    side: SideConn,
     rt: tokio::runtime::Handle,
 ) -> Result<(Arc<DriverHandle>, Vec<String>, String), String> {
     let d = driver_of(&side, &rt).await.map_err(|e| e.message)?;

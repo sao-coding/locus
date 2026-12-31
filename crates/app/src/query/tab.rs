@@ -395,6 +395,9 @@ impl QueryTab {
             Some(locus_core::workspace::spaces::TabPage::Saved) => {
                 return t!("sq.tab_title").into_owned();
             }
+            Some(locus_core::workspace::spaces::TabPage::SchemaCompare) => {
+                return t!("schema_compare.title").into_owned();
+            }
             Some(
                 locus_core::workspace::spaces::TabPage::Redis
                 | locus_core::workspace::spaces::TabPage::Activity

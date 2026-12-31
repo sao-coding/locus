@@ -16,3 +16,4 @@ onnection = "onnection" # substring match of "Connection"/"connection" in redis/
 iy = "iy"       # y of the table icon in er-diagram
 fnd = "fnd"     # Oracle E-Business Suite table prefix (FND_USER) in completion tests
 FND = "FND"
+brin = "brin"   # PostgreSQL BRIN index access method

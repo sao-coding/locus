@@ -1927,30 +1927,103 @@ rename:
   failed: "名前の変更に失敗しました：%{msg}"
 
 schema_compare:
-  menu_base: 比較の基準に設定
-  menu_with: "%{schema} (%{conn}) と構造を比較"
-  base_set: "比較の基準：%{schema} (%{conn})。別のスキーマを右クリックすると、それと比較します。"
+  menu: 構造を比較…
   title: 構造を比較
-  side_a: "A：%{conn} · %{schema}"
-  side_b: "B：%{conn} · %{schema}"
+  source: 比較元
+  target: 比較先
+  pick_target: 比較先を選択…
+  choose_source: 比較元を選択
+  choose_target: 比較先を選択
+  swap: 比較元と比較先を入れ替え
+  refresh: 両側を再読み込み
+  copy: 差分レポートをコピー
+  copied: 差分レポートをコピーしました。
+  search_ph: テーブル・列を検索
+  flt_diff: "差分 %{n}"
+  flt_same: "同一 %{n}"
+  flt_all: "すべて %{n}"
+  group_missing: "比較先に不足 %{n}"
+  group_diff: "変更あり %{n}"
+  group_extra: "比較先のみ %{n}"
+  group_same: "同一 %{n}"
+  no_match: 一致するテーブルがありません
+  no_target_title: 比較先のスキーマを選択してください
+  no_target_hint: 比較する接続とスキーマを選びます。同期 SQL は比較先を比較元に合わせます。
+  restored_title: まだ読み込まれていません
+  restored_hint: 前回のセッションから復元されました（自動接続はしません）。「両側を再読み込み」を押して比較してください。
   reading: 両方のスキーマの構造を読み取り中…
+  reading_progress: "読み取り中：比較元 %{sd}/%{st}、比較先 %{td}/%{tt}…"
   failed: "%{conn} を読み取れませんでした：%{msg}"
-  copy: テキストとしてコピー
-  copied: コピーしました。
-  close: 閉じる
-  only_a_tables: "A にのみあるテーブル (%{n})"
-  only_b_tables: "B にのみあるテーブル (%{n})"
-  changed_tables: "列が異なるテーブル (%{n})"
-  only_a_col: "A にのみ存在：%{col}"
-  only_b_col: "B にのみ存在：%{col}"
-  type: "%{col}：型 %{a} → %{b}"
-  nullable: "%{col}：NULL 可 %{a} → %{b}"
-  pk: "%{col}：主キー %{a} → %{b}"
-  "yes": "はい"
-  "no": "いいえ"
-  same: "%{n} 個のテーブルは同じです。"
-  identical: "両側でテーブルと列が同じです（%{n} テーブル）。"
-  truncated: "片側の列数が 1 回の読み取りの上限を超えています。最後のテーブルが読み取られず、存在しないように見える場合があります。"
+  desc_missing: 比較先に存在しないため作成されます
+  desc_extra: 比較先にのみ存在します（既定では残します）
+  desc_diff: "%{n} 件の差分"
+  desc_same: 両側で同一
+  show_same: 同じ項目も表示
+  col_name: 名前
+  col_src: "比較元 · %{label}"
+  col_tgt: "比較先 · %{label}"
+  sec_columns: 列
+  sec_indexes: インデックス
+  sec_fks: 外部キー
+  sec_checks: CHECK 制約
+  section_skipped: 未比較（片側で取得不可または未対応）
+  absent: なし
+  warn_drop_table: このテーブルと全データを削除します
+  warn_drop_col: この列とデータを削除します
+  warn_drop_idx: このインデックスを削除します
+  warn_drop_fk: この外部キーを削除します
+  warn_drop_check: この CHECK 制約を削除します
+  warn_narrow_type: 型が縮小されます：既存の値が切り詰められるか失敗する可能性があります
+  warn_change_type_family: 型の種別が異なります：既存の値が変換できない可能性があります
+  warn_not_null: NOT NULL に変更：NULL が含まれていると失敗します
+  warn_unique_idx: 一意インデックス：重複データがあると失敗します
+  warn_required_no_default: 既定値なしの必須列：既存行があると失敗します
+  sql_header: "「%{target}」の構造を「%{source}」に合わせる"
+  sql_not_run: まだ実行されていません。内容を確認してください
+  sql_warn: "注意：%{msg}"
+  preview_sql: SQL をプレビュー
+  hide_sql: SQL を閉じる
+  open_query: 新しいクエリで開く
+  select_hint: 同期する差分を選択してください
+  footer_summary: "%{n} 文、%{target} を変更します"
+  footer_risky: "、%{n} 件にリスクあり"
+  cross_engine: "異なるデータベースエンジン（%{source} → %{target}）：差分表示のみ、同期 SQL は生成しません。"
+  cross_engine_non_sql: 同期 SQL は SQL データベースでのみ利用できます。
+  unsup_incomplete_detail: テーブルの詳細を完全に読み取れなかったため、安全に同期できません。
+  unsup_pk_in_indexes: 主キーの変更は「インデックス」セクションで行います。
+  unsup_generated_col: 生成列・計算列は自動同期できません。
+  unsup_auto_increment: 自動採番はここでは自動的に変更・追加できません。手動で行ってください。
+  unsup_comment_kept: 比較元にコメントがないため、比較先のコメントを保持します。
+  unsup_sqlite_alter: SQLite ではテーブルを再構築せずにこの列定義を変更できません。
+  unsup_sqlite_add_pk: SQLite では ALTER TABLE で主キーや自動採番列を追加できません。
+  unsup_sqlite_add_required: SQLite では既定値なしの NOT NULL 列を追加できません。
+  unsup_sqlite_add_expr_default: SQLite では非定数の既定値式を持つ列を追加できません。
+  unsup_sqlite_drop_pk: SQLite では ALTER TABLE で主キー列を削除できません。
+  unsup_sqlite_drop_indexed: SQLite ではインデックスまたは UNIQUE 制約に属する列を直接削除できません。
+  unsup_sqlite_autoindex: SQLite では主キー／UNIQUE 制約インデックスを直接追加・削除できません。
+  unsup_sqlite_fk: SQLite では外部キーを直接追加・削除・変更できません。
+  unsup_sqlite_check: SQLite では CHECK 制約を直接追加・削除・変更できません。
+  unsup_unique_constraint_idx: この一意インデックスが UNIQUE 制約に属するか判別できないため、手動で処理してください。
+  unsup_expr_index: 式インデックスは自動同期できません。
+  unsup_partial_index: 部分・フィルターインデックスは自動同期できません。
+  unsup_idx_kind: "インデックス種別「%{kind}」は自動同期に対応していません。"
+  note_omitted_generated: "CREATE TABLE から生成列「%{name}」は省略されます"
+  note_omitted_index: "インデックス「%{name}」は省略されます（%{reason}）"
+  version_unknown: "MySQL/MariaDB のサーバーバージョンを取得できないため、同期 SQL を生成できません（デフォルト値の引用符と CHECK 構文がバージョンに依存します）。"
+  view_tinted: "背景色"
+  view_plain: "シンプル"
+  truncated_src: 比較元の読み取りが上限で打ち切られました。比較先のみにあるテーブルは未確認のため削除 SQL を生成しません。
+  truncated_tgt: 比較先の読み取りが上限で打ち切られました。比較先に不足しているテーブルは未確認のため作成 SQL を生成しません。
+  table_truncated: このテーブルの一部の構造が上限に達したため、インデックス・外部キー・CHECK 制約の比較をスキップしました。
+  table_unread_src: "比較元のテーブル詳細を読み取れませんでした：%{msg}"
+  table_unread_tgt: "比較先のテーブル詳細を読み取れませんでした：%{msg}"
+  fk_unread_src: "比較元の外部キーを読み取れませんでした：%{msg}"
+  fk_unread_tgt: "比較先の外部キーを読み取れませんでした：%{msg}"
+  no_detail_support: このドライバーは詳細なテーブル構造を提供しないため、基本の列情報のみ比較します。
+  report_src: "比較元：%{label}"
+  report_tgt: "比較先：%{label}"
+  same_note: "他に %{n} 個のテーブルが同一です。"
+  identical: "両側の %{n} 個のテーブルが完全に一致しています。"
 tblv:
   where_ph: "WHERE 条件（例：email LIKE '%@x.com'、Enter で適用）"
   sql: SQL

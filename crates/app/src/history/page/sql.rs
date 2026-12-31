@@ -78,6 +78,16 @@ const KEYWORDS: &[&str] = &[
     "FOREIGN",
     "REFERENCES",
     "DEFAULT",
+    "COLUMN",
+    "MODIFY",
+    "ADD",
+    "CONSTRAINT",
+    "UNIQUE",
+    "CHECK",
+    "AUTO_INCREMENT",
+    "IDENTITY",
+    "GENERATED",
+    "COMMENT",
     "CALL",
     "GRANT",
     "REVOKE",
@@ -169,10 +179,9 @@ fn span_color(s: Span, dark: bool) -> Hsla {
     }
 }
 
-/// `text` as styled text with SQL colours.
-pub(crate) fn highlighted(text: SharedString, dark: bool) -> StyledText {
-    let spans = sql_spans(&text);
-    let runs: Vec<(Range<usize>, HighlightStyle)> = spans
+/// Precomputed highlight runs for `text` (so callers can cache them once per plan/theme).
+pub(crate) fn highlight_runs(text: &str, dark: bool) -> Vec<(Range<usize>, HighlightStyle)> {
+    sql_spans(text)
         .into_iter()
         .map(|(r, s)| {
             let mut st = HighlightStyle {
@@ -184,7 +193,12 @@ pub(crate) fn highlighted(text: SharedString, dark: bool) -> StyledText {
             }
             (r, st)
         })
-        .collect();
+        .collect()
+}
+
+/// `text` as styled text with SQL colours (uses theme dark/light mode).
+pub(crate) fn highlighted(text: SharedString, dark: bool) -> StyledText {
+    let runs = highlight_runs(&text, dark);
     StyledText::new(text).with_highlights(runs)
 }
 

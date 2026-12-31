@@ -258,6 +258,7 @@ impl Locus {
             Some(TabPage::Redis) => self.attach_redis(tab, data, window, cx),
             Some(TabPage::Activity) => self.attach_activity(tab, data, window, cx),
             Some(TabPage::Diff) => self.attach_diff(tab, data, window, cx),
+            Some(TabPage::SchemaCompare) => self.attach_schema_compare(tab, data, window, cx),
             None => {}
         }
     }
@@ -265,6 +266,7 @@ impl Locus {
     /// Connections of every Space for the History tab's filter and badges.
     pub(crate) fn sync_pages(&mut self, cx: &mut Context<Self>) {
         self.sync_saved_page(cx);
+        self.sync_compare_pages(cx);
         let Some(v) = self.history_view(cx) else {
             return;
         };
@@ -387,6 +389,11 @@ impl Locus {
                 t!("git.diff_tab"),
                 t!("git.diff_subtitle"),
             ),
+            TabPage::SchemaCompare => (
+                crate::shell::theme::TabKind::Compare,
+                t!("schema_compare.title"),
+                t!("schema_compare.title"),
+            ),
         };
         crate::shell::header::header_bar()
             .border_color(t.ln)
@@ -453,7 +460,7 @@ fn page_search_spaces(page: TabPage, active: usize, count: usize) -> Vec<usize> 
     match page {
         TabPage::Saved => (0..count).collect(),
         TabPage::Settings | TabPage::History => vec![active],
-        TabPage::Redis | TabPage::Activity | TabPage::Diff => Vec::new(),
+        TabPage::Redis | TabPage::Activity | TabPage::Diff | TabPage::SchemaCompare => Vec::new(),
     }
 }
 

@@ -332,6 +332,7 @@ pub(crate) fn tab_kind(t: &QueryTab) -> crate::shell::theme::TabKind {
             | locus_core::workspace::spaces::TabPage::Activity => TabKind::Table,
             locus_core::workspace::spaces::TabPage::Saved
             | locus_core::workspace::spaces::TabPage::Diff => TabKind::Script,
+            locus_core::workspace::spaces::TabPage::SchemaCompare => TabKind::Compare,
         }
     } else if t.diagram.is_some() {
         TabKind::Schema

@@ -85,6 +85,7 @@ GRANT ALL ON bench.* TO bench@'127.0.0.1';
 GRANT ALL ON erfk.* TO bench@'127.0.0.1';
 GRANT ALL ON wbimport.* TO bench@'127.0.0.1';
 GRANT ALL ON wbexport.* TO bench@'127.0.0.1';
+GRANT ALL ON ``locus\_cmp\_%``.* TO bench@'127.0.0.1';
 GRANT PROCESS, CONNECTION ADMIN ON *.* TO bench@'127.0.0.1';
 GRANT SELECT ON mysql.proc TO bench@'127.0.0.1';
 FLUSH PRIVILEGES;

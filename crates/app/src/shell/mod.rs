@@ -740,8 +740,8 @@ impl Locus {
             crate::connections::objects::ObjectsEvent::OpenDiagram { conn_id, schema } => {
                 this.open_diagram(conn_id.clone(), schema.clone(), window, cx)
             }
-            crate::connections::objects::ObjectsEvent::CompareSchemas { a, b } => {
-                this.compare_schemas(a.clone(), b.clone(), window, cx)
+            crate::connections::objects::ObjectsEvent::CompareSchema { conn_id, schema } => {
+                this.open_schema_compare(conn_id.clone(), schema.clone(), window, cx)
             }
         }
     }
