@@ -17,6 +17,7 @@ pub(crate) mod fonts;
 mod keys;
 mod manage;
 mod parts;
+mod paths;
 mod preview;
 mod render;
 mod reset;

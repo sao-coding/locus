@@ -18,8 +18,8 @@ sidebar:
   remove_conn: Remove from this Space
   group_by_conn: Group tabs by connection
   no_conn: No connection
-  tls_unverified_tip: "Encrypted, but the server certificate is not checked: someone who can intercept the connection could pose as the server."
-  tls_disabled_tip: "Not encrypted: the password and every row travel in plain text."
+  tls_unverified_tip: "Encrypted; server certificate is not verified."
+  tls_disabled_tip: "TLS is off; connection is unencrypted."
 space:
   default: My Space
   new: New Space
@@ -261,10 +261,10 @@ conn:
   program_note: "Sent as the program this connection reports (v$session.program). Set it to a name your Oracle logon trigger admits, such as sqlplus.exe, when the server allows only certain client programs."
   tls_required: "Required"
   tls_unverified: "Don't verify"
-  tls_unverified_warning: "The connection is encrypted, but the server's certificate is not checked. Use this only for servers with a self-signed certificate on a network you trust: someone who can intercept the connection could pose as the server."
+  tls_unverified_warning: "Encrypts the connection without verifying the server certificate (for example, self-signed certificates)."
   tls_legacy_certs: Accept certificates with a negative serial number
-  tls_legacy_certs_note: "Some SQL Server certificates on private networks have a negative serial number, which the driver rejects by default. Turn this on only for such a server on a network you trust."
-  tls_warning: "TLS is off. The user name, the password and every row you read travel over the network in plain text, readable by anyone on the path."
+  tls_legacy_certs_note: "Allows SQL Server certificates with a negative serial number, which the driver rejects by default."
+  tls_warning: "TLS is off. The connection is unencrypted."
   test: Test connection
   engine: Database
   url_filled: "Filled from the URL. Check the fields, then Test or Save."
@@ -274,6 +274,10 @@ conn:
   tls_oracle_note: Oracle connections go through the bundled sidecar; native network encryption is configured on the server.
   color: Accent colour
   custom_color: Custom
+  color_picker_tab: Picker
+  color_swatches_tab: Swatches
+  color_copy: Copy hex
+  color_copied: Copied
   icon: Icon
   icon_search: Search icons
   icon_initials: Initials
@@ -905,6 +909,18 @@ set:
   g_query: "Queries"
   g_sources: "Sources and tools"
   s_tabs: "Tabs"
+  s_files: "Files and logs"
+  path_config: "Config file"
+  d_path_config: "Preferences are stored in settings.json."
+  path_log: "Log file"
+  d_path_log: "Runtime logs are written to locus.log (previous log: locus.old.log)."
+  path_copy: "Copy path"
+  path_copied: "Path copied"
+  path_open: "Open folder"
+  path_unavailable: "Unavailable"
+  path_missing: "This folder has not been created yet."
+  path_mode_portable: "Portable mode"
+  path_mode_override: "Set by LOCUS_DATA_DIR"
   s_window: "Sidebar and title bar"
   s_layout: "Layout"
   sides: "Sides"

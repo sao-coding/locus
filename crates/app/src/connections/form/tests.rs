@@ -650,3 +650,83 @@ fn a_copied_string_fills_a_new_connection_with_the_same_fields(cx: &mut TestAppC
     assert_eq!(d.kind(), DbKind::Sqlite);
     assert_eq!(d.text(|f| &f.path), "C:/data/my app #1.db");
 }
+
+#[gpui_kit::test]
+fn custom_color_picker_switches_tabs_picks_swatch_and_closes_on_escape(cx: &mut TestAppContext) {
+    let mut d = Dialog::open(cx, Vec::new(), false);
+    d.click(("engine", 1usize));
+    d.click("conn-fold-look");
+    assert!(d.shown("conn-color-custom"));
+
+    // Preset swatches and the custom trigger stay on one row at the default dialog width.
+    let (first_swatch, trigger) = d.with(|_, w, _| {
+        (
+            w.find(("conn-color", 0usize)).bounds(),
+            w.find("conn-color-custom").bounds(),
+        )
+    });
+    assert!(
+        (first_swatch.center().y - trigger.center().y).abs() < px(1.0),
+        "custom trigger should align on the swatch row: {first_swatch:?} vs {trigger:?}"
+    );
+    assert!(trigger.left() > first_swatch.right());
+
+    // Opening the popover shows the custom SV pad and hue bar.
+    d.click("conn-color-custom");
+    assert!(d.shown("conn-color-panel"));
+    assert!(d.shown("conn-color-pad"));
+    assert!(d.shown("conn-color-hue"));
+    let custom_h = d.with(|_, w, _| w.find("conn-color-panel").bounds().size.height);
+
+    // Switching to the swatch grid keeps the popover height steady.
+    d.click("conn-color-tab-swatches");
+    assert!(d.shown("conn-color-grid"));
+    let swatches_h = d.with(|_, w, _| w.find("conn-color-panel").bounds().size.height);
+    assert!(
+        (custom_h - swatches_h).abs() < px(1.0),
+        "popover height should not jump between tabs: {custom_h:?} vs {swatches_h:?}"
+    );
+
+    // Escape closes the popover without closing the dialog.
+    d.press("escape");
+    assert!(!d.shown("conn-color-panel"));
+    assert!(d.open_dialog());
+
+    // Clicking a swatch commits it and closes the popover.
+    d.click("conn-color-custom");
+    d.click(("conn-palette-swatch", 4usize));
+    assert!(!d.shown("conn-color-panel"));
+    let expected = super::color::SWATCH_GRID[0][4];
+    assert_eq!(d.form(|f, _, _| f.color.clone()).as_deref(), Some(expected));
+    assert!(super::color::is_custom_color(
+        &d.form(|f, _, _| f.color.clone())
+    ));
+
+    // Clicking a preset swatch updates the colour back to a preset.
+    d.click(("conn-color", 0usize));
+    assert_eq!(
+        d.form(|f, _, _| f.color.clone()).as_deref(),
+        Some(super::CONN_COLORS[0])
+    );
+    assert!(!super::color::is_custom_color(
+        &d.form(|f, _, _| f.color.clone())
+    ));
+}
+
+#[gpui_kit::test]
+fn custom_color_picker_accepts_typed_hex_and_commits_on_enter(cx: &mut TestAppContext) {
+    let mut d = Dialog::open(cx, Vec::new(), false);
+    d.click(("engine", 1usize));
+    d.click("conn-fold-look");
+    d.click("conn-color-custom");
+    d.click("conn-color-hex");
+    d.press("ctrl-a");
+    d.input("#1a2b3c");
+    assert_eq!(
+        d.form(|f, _, _| f.color.clone()).as_deref(),
+        Some("#1a2b3c")
+    );
+    d.press("enter");
+    assert!(!d.shown("conn-color-panel"));
+    assert!(d.open_dialog());
+}

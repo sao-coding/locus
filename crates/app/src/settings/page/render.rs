@@ -134,6 +134,15 @@ impl SettingsPage {
     /// The sections of one category that `show` lists.
     pub(super) fn sections(&self, cat: Cat, show: Show, cx: &mut Context<Self>) -> Vec<Section> {
         match cat {
+            Cat::General => {
+                let mut out: Vec<Section> = self
+                    .setting_sections(cat, show, cx)
+                    .into_iter()
+                    .map(|(_, s)| s)
+                    .collect();
+                out.extend(self.path_sections(show, cx));
+                out
+            }
             Cat::Shortcuts => self.shortcut_sections(show, cx),
             Cat::Spaces => self.spaces_sections(show, cx),
             Cat::Connections => self.conns_sections(show, cx),

@@ -5,6 +5,7 @@
 //! shown inside a component `Dialog` and reports what happened through
 //! `ConnFormEvent`.
 
+mod color;
 mod pick;
 mod render;
 pub(crate) use render::pressable;
@@ -13,7 +14,6 @@ mod tests;
 mod views;
 
 use crate::shell::scale::*;
-use gpui_kit::component::color_picker::{ColorPickerEvent, ColorPickerState};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{Icon, IconName, Sizable as _, StyledExt as _};
 use gpui_kit::*;
@@ -179,7 +179,7 @@ pub struct ConnForm {
     redis_index: Entity<InputState>,
     program: Entity<InputState>,
     icon_search: Entity<InputState>,
-    picker: Entity<ColorPickerState>,
+    palette: color::PaletteState,
     tls: Tls,
     /// The user chose `tls`: switching the kind leaves it alone.
     tls_picked: bool,
@@ -273,13 +273,7 @@ impl ConnForm {
         let icon_search = input(none(), t!("conn.icon_search").into_owned());
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
         let color = e.and_then(|c| c.color.clone());
-        let picker = cx.new(|cx| {
-            let s = ColorPickerState::new(window, cx);
-            match color.as_deref().and_then(parse_hex) {
-                Some(c) => s.default_value(c),
-                None => s,
-            }
-        });
+        let palette = color::PaletteState::new(color.as_deref().and_then(parse_hex), window, cx);
         let ssh = super::ssh::SshForm::new(editing.as_ref(), window, cx);
         let mut subs = Vec::new();
         subs.push(
@@ -288,15 +282,6 @@ impl ConnForm {
                     this.highlight = 0;
                     this.by_keys = false;
                     this.results_scroll.scroll_to_item(0);
-                    cx.notify();
-                }
-            }),
-        );
-        subs.push(
-            cx.subscribe(&picker, |this: &mut Self, _, ev: &ColorPickerEvent, cx| {
-                let ColorPickerEvent::Change(c) = ev;
-                if let Some(c) = c {
-                    this.color = Some(to_hex(*c));
                     cx.notify();
                 }
             }),
@@ -364,7 +349,7 @@ impl ConnForm {
             redis_index,
             program,
             icon_search,
-            picker,
+            palette,
             kind,
             color,
             fold: None,
@@ -559,8 +544,12 @@ impl ConnForm {
         }
     }
 
-    /// Escape: clear the search, then leave the step. `true` closes the dialog.
+    /// Escape: close an open colour picker, clear the search, then leave the step.
+    /// `true` closes the dialog.
     pub(crate) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.palette.close_if_open(cx) {
+            return false;
+        }
         if self.step == Step::Fields {
             return true;
         }

@@ -18,8 +18,8 @@ sidebar:
   remove_conn: このスペースから削除
   group_by_conn: 接続ごとにまとめる
   no_conn: 接続なし
-  tls_unverified_tip: "暗号化されていますが、サーバー証明書は検証されません。通信を傍受できる人がサーバーになりすませます。"
-  tls_disabled_tip: "暗号化されていません。パスワードもすべての行も平文で送られます。"
+  tls_unverified_tip: "暗号化されていますが、サーバー証明書は検証されません。"
+  tls_disabled_tip: "TLS がオフです。接続は暗号化されません。"
 space:
   default: マイスペース
   new: 新しいスペース
@@ -253,10 +253,10 @@ conn:
   program_note: "この接続が報告するプログラム名（v$session.program）として送信します。サーバーが特定のクライアントプログラムのみ許可している場合に、Oracle のログオントリガーが許可する名前（sqlplus.exe など）を設定してください。"
   tls_required: "必須"
   tls_unverified: "検証しない"
-  tls_unverified_warning: "接続は暗号化されますが、サーバーの証明書は検証されません。信頼できるネットワーク上の自己署名証明書のサーバーにのみ使用してください。通信を傍受できる人がサーバーになりすませます。"
+  tls_unverified_warning: "接続を暗号化しますが、サーバー証明書は検証しません（自己署名証明書など）。"
   tls_legacy_certs: シリアル番号が負の証明書を受け入れる
-  tls_legacy_certs_note: "プライベートネットワーク上の一部の SQL Server の証明書にはシリアル番号が負のものがあり、ドライバーは既定で拒否します。信頼できるネットワーク上のそのようなサーバーにのみオンにしてください。"
-  tls_warning: "TLS がオフです。ユーザー名、パスワード、読み取るすべての行が平文でネットワークを流れ、経路上の誰でも読み取れます。"
+  tls_legacy_certs_note: "シリアル番号が負の SQL Server 証明書を受け入れます（ドライバーは既定で拒否します）。"
+  tls_warning: "TLS がオフです。接続は暗号化されません。"
   test: 接続をテスト
   engine: データベース
   url_filled: URL から入力しました。項目を確認して、テストまたは保存してください。
@@ -266,6 +266,10 @@ conn:
   tls_oracle_note: Oracle 接続は同梱のサイドカー経由で行われます。ネットワークのネイティブ暗号化はサーバー側で設定します。
   color: アクセントカラー
   custom_color: カスタム
+  color_picker_tab: ピッカー
+  color_swatches_tab: スウォッチ
+  color_copy: カラーコードをコピー
+  color_copied: コピー済み
   icon: アイコン
   icon_search: アイコンを検索
   icon_initials: イニシャル
@@ -905,6 +909,18 @@ set:
   g_query: "クエリ"
   g_sources: "データソースとツール"
   s_tabs: "タブ"
+  s_files: "ファイルとログ"
+  path_config: "設定ファイルの場所"
+  d_path_config: "環境設定は settings.json に保存されます。"
+  path_log: "ログファイルの場所"
+  d_path_log: "実行ログは locus.log に書き込まれます（前のログ: locus.old.log）。"
+  path_copy: "パスをコピー"
+  path_copied: "パスをコピーしました"
+  path_open: "フォルダーを開く"
+  path_unavailable: "取得できません"
+  path_missing: "このフォルダーはまだ作成されていません。"
+  path_mode_portable: "ポータブルモード"
+  path_mode_override: "LOCUS_DATA_DIR で指定"
   s_window: "サイドバーとタイトルバー"
   s_layout: "レイアウト"
   sides: "左右の配置"

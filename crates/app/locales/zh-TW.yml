@@ -18,8 +18,8 @@ sidebar:
   remove_conn: 從這個空間移除
   group_by_conn: 依連線分組
   no_conn: 未指定連線
-  tls_unverified_tip: "連線有加密，但不檢查伺服器憑證：能攔截連線的人可以冒充伺服器。"
-  tls_disabled_tip: "未加密：密碼和每一筆資料都以明文傳輸。"
+  tls_unverified_tip: "已加密，但不驗證伺服器憑證。"
+  tls_disabled_tip: "TLS 已停用，連線未加密。"
 space:
   default: 我的空間
   new: 新增空間
@@ -261,10 +261,10 @@ conn:
   program_note: "作為此連線回報的程式名稱（v$session.program）送出。當伺服器只允許特定用戶端程式時，請填入 Oracle 登入觸發器允許的名稱，例如 sqlplus.exe。"
   tls_required: "必須加密"
   tls_unverified: "不驗證憑證"
-  tls_unverified_warning: "連線會加密，但不會檢查伺服器的憑證。只適合在你信任的網路上連到使用自簽憑證的伺服器：能攔截連線的人可以冒充伺服器。"
+  tls_unverified_warning: "加密連線，但不驗證伺服器憑證（例如自簽憑證）。"
   tls_legacy_certs: 接受序號為負數的憑證
-  tls_legacy_certs_note: "內網的 SQL Server 有些憑證序號為負數，驅動程式預設會拒絕。只有在你信任的網路上連到這類伺服器時才開啟。"
-  tls_warning: "TLS 已停用。使用者名稱、密碼和讀取的每一筆資料都會以明文在網路上傳輸，路徑上的任何人都能讀取。"
+  tls_legacy_certs_note: "允許序號為負數的 SQL Server 憑證（驅動程式預設會拒絕）。"
+  tls_warning: "TLS 已停用，連線未加密。"
   test: 測試連線
   engine: 資料庫
   url_filled: 已從 URL 填入。請確認欄位，再測試或儲存。
@@ -274,6 +274,10 @@ conn:
   tls_oracle_note: Oracle 連線透過內附的 sidecar；網路加密請在伺服器端設定。
   color: 強調色
   custom_color: 自訂
+  color_picker_tab: 調色盤
+  color_swatches_tab: 色票
+  color_copy: 複製色碼
+  color_copied: 已複製
   icon: 圖示
   icon_search: 搜尋圖示
   icon_initials: 縮寫
@@ -905,6 +909,18 @@ set:
   g_query: "查詢"
   g_sources: "資料來源與工具"
   s_tabs: "分頁"
+  s_files: "檔案與紀錄"
+  path_config: "設定檔位置"
+  d_path_config: "偏好設定儲存在 settings.json。"
+  path_log: "Log 位置"
+  d_path_log: "執行紀錄寫入 locus.log（前一份為 locus.old.log）。"
+  path_copy: "複製路徑"
+  path_copied: "已複製路徑"
+  path_open: "開啟資料夾"
+  path_unavailable: "無法取得"
+  path_missing: "這個資料夾尚未建立。"
+  path_mode_portable: "可攜模式"
+  path_mode_override: "由 LOCUS_DATA_DIR 指定"
   s_window: "側邊欄與標題列"
   s_layout: "版面配置"
   sides: "左右位置"
