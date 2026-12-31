@@ -531,6 +531,7 @@ impl QueryTab {
         let table = cx.new(|cx| {
             let mut g = ResultGrid::new();
             g.reset(cols);
+            g.engine = self.driver.as_ref().map(|d| d.engine_kind());
             self.cv_grid(&mut g);
             let tab_sort = tab_weak.clone();
             g.on_up = Some(std::rc::Rc::new(move |m, cx| {

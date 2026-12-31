@@ -7,6 +7,7 @@
 //! and hands them to a writer thread through a bounded channel; the server
 //! path (`export_stream`) streams batches straight from a driver.
 
+use crate::grid::colfilter::quote_ident;
 use crate::util::copyfmt::{self, Dialect, Value};
 use std::io::Write;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -153,16 +154,12 @@ pub fn csv_field(v: &Option<String>) -> String {
     }
 }
 
-/// Identifier quoting for the INSERT target: backticks for MySQL, double
-/// quotes elsewhere. `a.b` is quoted per part.
+/// Quoting of the INSERT target as typed in the dialog: `schema.table` is quoted per part.
+/// A column name is one identifier, dots included: use `quote_ident` for it.
 pub fn quote_name(d: Dialect, name: &str) -> String {
-    let q = |p: &str| match d {
-        Dialect::Mysql => format!("`{}`", p.replace('`', "``")),
-        _ => format!("\"{}\"", p.replace('"', "\"\"")),
-    };
     name.split('.')
         .filter(|p| !p.is_empty())
-        .map(q)
+        .map(|p| quote_ident(d, p))
         .collect::<Vec<_>>()
         .join(".")
 }
@@ -445,7 +442,7 @@ impl TextWriter {
                         .spec
                         .columns
                         .iter()
-                        .map(|c| quote_name(self.spec.dialect, c))
+                        .map(|c| quote_ident(self.spec.dialect, c))
                         .collect::<Vec<_>>()
                         .join(", ");
                     writeln!(

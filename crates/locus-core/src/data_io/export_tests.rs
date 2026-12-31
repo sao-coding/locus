@@ -155,6 +155,18 @@ fn sql_insert_batches_quoting_and_literals() {
 }
 
 #[test]
+fn sql_column_name_with_a_dot_is_one_identifier() {
+    let mut sp = spec(&[ColKind::Number]);
+    sp.dialect = Dialect::Postgres;
+    sp.table = "public.t".into();
+    sp.columns = vec!["a.b".into()];
+    assert_eq!(
+        write(Format::Sql, sp, &[vec![s("1")]]),
+        "INSERT INTO \"public\".\"t\" (\"a.b\") VALUES\n(1);\n"
+    );
+}
+
+#[test]
 fn sql_oracle_one_row_per_statement_and_date_literals() {
     let mut sp = spec(&[ColKind::Date, ColKind::Date]);
     sp.dialect = Dialect::Oracle;
