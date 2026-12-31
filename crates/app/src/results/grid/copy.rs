@@ -73,43 +73,36 @@ impl ResultGrid {
         out.join("\r\n")
     }
 
+    /// One INSERT per row, in the SQL of the engine the result came from.
     pub fn copy_ids_insert(&self, ids: &[RowId]) -> String {
-        let cols = self
-            .rs
-            .columns()
-            .iter()
-            .map(|c| format!("`{}`", c.name.replace('`', "``")))
-            .collect::<Vec<_>>()
-            .join(", ");
-        ids.iter()
-            .map(|&id| {
-                let vals = (0..self.rs.columns().len())
-                    .map(|c| match id {
-                        RowId::Src(s) if !self.staged.cells.contains_key(&(s, c)) => {
-                            match self.rs.cell(s, c) {
-                                Cell::Bytes(b) => hex(b, usize::MAX),
-                                _ => sql_literal(self.value_id(id, c)),
-                            }
-                        }
-                        _ => sql_literal(self.value_id(id, c)),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!(
-                    "INSERT INTO {} ({cols}) VALUES ({vals});",
-                    self.insert_table
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\r\n")
-    }
-}
-
-/// A value of "copy as INSERT": NULL or a quoted string.
-fn sql_literal(v: Option<String>) -> String {
-    match v {
-        None => "NULL".into(),
-        Some(s) => format!("'{}'", s.replace('\\', "\\\\").replace('\'', "''")),
+        use locus_core::connection::{engine, store::DbKind};
+        use locus_core::util::copyfmt;
+        let spec = engine::spec(self.engine.unwrap_or(DbKind::Mysql));
+        let metas = self.rs.columns();
+        let table = copyfmt::Table {
+            columns: metas.iter().map(|c| c.name.clone()).collect(),
+            numeric: metas
+                .iter()
+                .map(|c| copyfmt::is_numeric_type(&c.type_name))
+                .collect(),
+            rows: ids
+                .iter()
+                .map(|&id| {
+                    (0..metas.len())
+                        .map(|c| match id {
+                            RowId::Src(src) => self.copy_value(src, c),
+                            RowId::New(_) => self
+                                .value_id(id, c)
+                                .map_or(copyfmt::Value::Null, copyfmt::Value::Text),
+                        })
+                        .collect()
+                })
+                .collect(),
+        };
+        let name = self.origin_table().unwrap_or_else(|| "table".into());
+        copyfmt::insert(&table, &name, spec.copy_dialect, &|n| {
+            spec.quote_identifier(n)
+        })
     }
 }
 
@@ -123,5 +116,67 @@ impl ResultGrid {
             return Some(hex(b, usize::MAX));
         }
         self.value(r, c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{ResultGrid, RowId};
+    use locus_core::connection::db::{BatchBuilder, ColumnMeta, ColumnOrigin};
+    use locus_core::connection::store::DbKind;
+
+    fn insert(engine: DbKind) -> String {
+        let meta = |name: &str, type_name: &str| ColumnMeta {
+            name: name.into(),
+            type_name: type_name.into(),
+            nullable: None,
+            origin: Some(ColumnOrigin {
+                schema: "s".into(),
+                table: "my t".into(),
+                column: name.into(),
+            }),
+        };
+        let mut g = ResultGrid::new();
+        g.reset(vec![
+            meta("id", "INT"),
+            meta("a.b", "VARCHAR"),
+            meta("raw", "BLOB"),
+        ]);
+        g.engine = Some(engine);
+        let mut b = BatchBuilder::new(3);
+        b.push(Some(b"7"));
+        b.push(Some(br"C:\it's"));
+        b.push(Some(&[0xca, 0xfe, 0xff]));
+        b.end_row();
+        g.push(b.finish());
+        g.copy_ids_insert(&[RowId::Src(0)])
+    }
+
+    #[test]
+    fn copied_inserts_are_in_the_sql_of_the_engine() {
+        for (engine, want) in [
+            (
+                DbKind::Mysql,
+                r"INSERT INTO `my t` (`id`, `a.b`, `raw`) VALUES (7, 'C:\\it''s', 0xCAFEFF);",
+            ),
+            (
+                DbKind::Postgres,
+                r#"INSERT INTO "my t" ("id", "a.b", "raw") VALUES (7, 'C:\it''s', '\xCAFEFF');"#,
+            ),
+            (
+                DbKind::Oracle,
+                r#"INSERT INTO "my t" ("id", "a.b", "raw") VALUES (7, 'C:\it''s', HEXTORAW('CAFEFF'));"#,
+            ),
+            (
+                DbKind::SqlServer,
+                r"INSERT INTO [my t] ([id], [a.b], [raw]) VALUES (7, 'C:\it''s', 0xCAFEFF);",
+            ),
+            (
+                DbKind::Sqlite,
+                r#"INSERT INTO "my t" ("id", "a.b", "raw") VALUES (7, 'C:\it''s', X'CAFEFF');"#,
+            ),
+        ] {
+            assert_eq!(insert(engine), want, "{engine:?}");
+        }
     }
 }

@@ -137,8 +137,8 @@ pub struct ResultGrid {
     pub staged: Staged,
     /// The cell being edited, or the popup showing a multi-line value (`valuepop.rs`).
     editing: Option<CellEdit>,
-    /// Text of the source table for "copy as INSERT" when not editable.
-    pub insert_table: String,
+    /// Engine the result came from, for the SQL of "copy row as INSERT". Kept across `reset`.
+    pub engine: Option<locus_core::connection::store::DbKind>,
     /// Range selection (anchor, end) in display rows / columns.
     pub range: Option<((usize, usize), (usize, usize))>,
     /// Page shown: (first row, page size) over the fetched rows; `None` = all.
@@ -203,7 +203,7 @@ impl ResultGrid {
             read_only_reason: None,
             staged: Staged::default(),
             editing: None,
-            insert_table: String::new(),
+            engine: None,
             range: None,
             page: None,
             view: None,
@@ -235,14 +235,6 @@ impl ResultGrid {
                 (text * UNIT_W + HEAD_ROOM).clamp(MIN_COL_W, MAX_COL_W)
             })
             .collect();
-        self.insert_table = columns
-            .iter()
-            .find_map(|c| {
-                c.origin
-                    .as_ref()
-                    .map(|o| format!("`{}`", o.table.replace('`', "``")))
-            })
-            .unwrap_or_else(|| "`table`".into());
         self.rs = ResultSet::new(columns);
         self.widths_from_data = false;
         self.order = None;
