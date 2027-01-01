@@ -53,8 +53,8 @@ native-tls = { version = "=0.2.18", features = ["vendored"] }
 futures-util = { version = "=0.3.34", default-features = false }
 mysql_async = { version = "=0.37.1", default-features = false, features = ["minimal", "native-tls-tls"] }
 rusqlite = { version = "=0.43.0", features = ["bundled", "column_decltype", "column_metadata"] }
-redis = { version = "=1.8.4", default-features = false, features = ["tokio-comp", "tokio-native-tls-comp"] }
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "io-util", "net"] }
+redis = { version = "=1.8.5", default-features = false, features = ["tokio-comp", "tokio-native-tls-comp"] }
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "macros", "time", "sync", "process", "io-util", "net"] }
 rust-i18n = "=4.2.4"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
@@ -74,12 +74,12 @@ rust_xlsxwriter = { version = "=0.105.0", features = ["constant_memory"] }
 jiff = "=1.1.1"
 semver = "=1.0.28"
 # Checks the minisign signature of an update before it is installed.
-minisign-verify = "=0.3.1"
+minisign-verify = "=0.3.2"
 # Update check only. native-tls (schannel, like the database drivers) with the Windows root
 # store, and the Windows system proxy as well as the *_PROXY variables.
 ureq = { version = "=3.6.0", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
 parking_lot = "=0.13.0"
-uuid = { version = "=1.29.3", features = ["v7"] }
+uuid = { version = "=1.30.0", features = ["v7"] }
 hex = "=0.4.3"
 sha2 = "=0.11.3"
 # Reads DBeaver's credentials-config.json (AES-128-CBC). The versions russh already pulls in.
