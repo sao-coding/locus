@@ -125,15 +125,22 @@ impl Locus {
             .tooltip(t!("objects.refresh").into_owned())
             .on_click(cx.listener(|this, _, _, cx| this.objects.update(cx, |o, cx| o.refresh(cx))))
             .into_any_element();
-        // Without a title row, refresh stands beside the search. There the field starts
-        // where the tree's rows do.
-        let (actions, beside, inset) = match Self::panel_side(cx) {
+        // Without a title row, refresh stands beside the search, at the panel's edge under the
+        // rail's buttons. Alone, the field is as wide as the tree's rows, which keep room for
+        // the scrollbar at the right.
+        let (actions, beside, end) = match Self::panel_side(cx) {
             Side::Left => (Vec::new(), Some(refresh), scale::S4),
-            Side::Right => (vec![refresh], None, scale::S5),
+            Side::Right => (
+                vec![refresh],
+                None,
+                scale::S4 + crate::connections::objects::BAR_ROOM,
+            ),
         };
         let search = h_flex()
+            .id("schema-search-row")
             .flex_none()
-            .px(px(inset))
+            .pl(px(scale::S4))
+            .pr(px(end))
             .pb(px(scale::S4))
             .gap(px(scale::S2))
             .items_center()
@@ -144,6 +151,7 @@ impl Locus {
                     .child(input::search(&self.schema_search)),
             )
             .children(beside)
+            .test_support()
             .into_any_element();
         let tree = div()
             .flex_1()

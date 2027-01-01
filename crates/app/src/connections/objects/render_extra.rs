@@ -261,7 +261,7 @@ impl ObjectTree {
                 )
             })
             .when(!actions.is_empty(), |r| {
-                r.child(row_actions(ix, actions, cx))
+                r.child(row_actions(ix, selected, actions, cx))
             })
             .tooltip(crate::shell::style::tip(tip))
             .on_click(cx.listener(move |t, e: &ClickEvent, window, cx| {

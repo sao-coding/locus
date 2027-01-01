@@ -316,7 +316,7 @@ const ROW_GAP: f32 = 4.0;
 /// Extra left padding per tree level.
 const INDENT: f32 = 14.0;
 /// Room kept free at the right and bottom edge for the scrollbars, which are drawn over the list.
-const BAR_ROOM: f32 = 12.0;
+pub(crate) const BAR_ROOM: f32 = 12.0;
 /// Longest name (a function's argument list) and detail (an index's columns) a row makes the
 /// tree scroll for; the tooltip has the rest.
 const NAME_MAX: f32 = 560.0;

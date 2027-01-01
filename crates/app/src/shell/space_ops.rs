@@ -168,7 +168,7 @@ impl Locus {
                                 .child(div().flex_1())
                                 .child(
                                     btn::secondary("delete-space-cancel")
-                                        .label(t!("conn.cancel").to_string())
+                                        .label(t!("common.cancel").to_string())
                                         .on_click(|_, window, cx| window.close_dialog(cx)),
                                 )
                                 .child(

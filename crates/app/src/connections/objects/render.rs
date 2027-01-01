@@ -31,19 +31,37 @@ pub(super) fn detail_cell(id: (&'static str, usize), text: String) -> Stateful<D
 
 /// Buttons shown over the right end of a hovered row (group `obj-row-{ix}`), so they take no
 /// room from its text. Hover only: visibility changes, never display (gpui-fast panics on that).
-pub(super) fn row_actions(ix: usize, buttons: Vec<AnyElement>, cx: &App) -> AnyElement {
-    h_flex()
+/// The strip covers the text with the panel and then the row's own tint (selected or hovered),
+/// so it does not stand out as a box of another colour.
+pub(super) fn row_actions(
+    ix: usize,
+    selected: bool,
+    buttons: Vec<AnyElement>,
+    cx: &App,
+) -> AnyElement {
+    let tint = if selected {
+        crate::shell::theme::tokens(cx).sel
+    } else {
+        cx.theme().background.opacity(0.5)
+    };
+    div()
         .id(("obj-actions", ix))
         .absolute()
         .top_0()
         .bottom_0()
         .right_0()
-        .pl(px(ROW_GAP))
         .rounded(px(R_CONTROL))
         .bg(crate::shell::theme::tokens(cx).panel)
         .invisible()
         .group_hover(SharedString::from(format!("obj-row-{ix}")), |s| s.visible())
-        .children(buttons)
+        .child(
+            h_flex()
+                .h_full()
+                .pl(px(ROW_GAP))
+                .rounded(px(R_CONTROL))
+                .bg(tint)
+                .children(buttons),
+        )
         .test_support()
         .into_any_element()
 }
@@ -456,7 +474,7 @@ impl ObjectTree {
                     ),
                 None => div().flex_1().min_w_0().truncate().child(obj.name.clone()),
             })
-            .child(row_actions(ix, actions, cx))
+            .child(row_actions(ix, selected, actions, cx))
             .tooltip(crate::shell::style::tip(format!(
                 "{}\n{}",
                 obj.name,
